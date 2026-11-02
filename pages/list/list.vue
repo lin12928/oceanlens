@@ -2,8 +2,8 @@
 	<view class="content">
 		<view class="top-bar">
 			<view class="search-box">
-				<input class="search-input" type="text" placeholder="2502580009" v-model="searchText" confirm-type="search"
-					@confirm="handleSearch" />
+				<input class="search-input" type="text" placeholder="搜索物种名称，如：海豚" v-model="searchText"
+					confirm-type="search" @confirm="handleSearch" />
 				<view class="search-btn" @click="handleSearch">搜索</view>
 			</view>
 			<view class="chat-entry" @click="goToChat">
@@ -18,12 +18,12 @@
 
 		<view class="card-list-header">
 			<view>物种列表</view>
-			<view>共{{ allData.length }}种</view>
+			<view>共{{ total }}种</view>
 		</view>
 
 		<view class="card-list" :class="isListView ? 'list-view' : 'grid-view'">
-			<view class="card" :class="'card-style-' + (index % 3)" v-for="(item, index) in list" :key="item.id"
-				@click="goToDetail(item)">
+			<view class="card" :class="!isListView ? 'card-style-' + (index % 3) : ''" v-for="(item, index) in list"
+				:key="item.id" @click="goToDetail(item)">
 
 				<!-- 网格模式 -->
 				<template v-if="!isListView">
@@ -51,21 +51,21 @@
 		</view>
 
 		<view class="load-more" v-if="isLoading">加载中...</view>
-		<view class="load-more" v-if="!hasMore && list.length > 0">没有更多了~</view>
-		<view style="height: 60vh; width: 100%;"></view>
+		<view class="empty" v-else-if="!list.length">没有找到「{{ keyword }}」相关物种</view>
+		<view class="load-more" v-else-if="!hasMore">没有更多了~</view>
 	</view>
 </template>
 
 <script>
 	import { fetchSpeciesList } from '@/api/species.js'
-	import { speciesList } from '@/mock/data.js'
 
 	export default {
 		data() {
 			return {
-				allData: speciesList, // 修复：定义 allData
 				list: [],
+				total: 0,
 				searchText: '',
+				keyword: '',
 				page: 1,
 				pageSize: 10,
 				isLoading: false,
@@ -73,47 +73,61 @@
 				isListView: false
 			}
 		},
-		onLoad() {
-			this.loadMoreData();
+		onLoad(options) {
+			const query = options || {}
+			if (query.keyword) {
+				try {
+					this.keyword = decodeURIComponent(query.keyword)
+				} catch (e) {
+					this.keyword = query.keyword
+				}
+				this.searchText = this.keyword
+			}
+			this.loadMoreData()
 		},
-		onPullDownRefresh() {
-			this.page = 1;
-			this.list = [];
-			this.hasMore = true;
-			this.loadMoreData();
-			uni.stopPullDownRefresh();
+		async onPullDownRefresh() {
+			try {
+				await this.reload()
+			} finally {
+				uni.stopPullDownRefresh()
+			}
 		},
 		onReachBottom() {
-			if (!this.hasMore || this.isLoading) return;
-			this.loadMoreData();
+			if (!this.hasMore || this.isLoading) return
+			this.loadMoreData()
 		},
 		methods: {
-			// 第 7 周：物种百科顶部 AI 问答入口
 			goToChat() {
-				uni.navigateTo({ url: '/pages/chat/chat' });
+				uni.navigateTo({ url: '/pages/chat/chat' })
 			},
-			toggleView() { this.isListView = !this.isListView; },
+			toggleView() {
+				this.isListView = !this.isListView
+			},
 			goToDetail(item) {
-				uni.navigateTo({ url: '/pages/detail/detail?id=' + item.id });
+				uni.navigateTo({ url: '/pages/detail/detail?id=' + item.id })
 			},
-			// 修复：补全 handleSearch 方法
+			async reload() {
+				this.page = 1
+				this.list = []
+				this.hasMore = true
+				await this.loadMoreData()
+			},
 			handleSearch() {
-				if (!this.searchText.trim()) {
-					uni.showToast({ title: '请输入搜索内容', icon: 'none' });
-					return;
-				}
-				uni.showToast({ title: '搜索：' + this.searchText, icon: 'none' });
+				this.keyword = this.searchText.trim()
+				this.reload()
 			},
 			async loadMoreData() {
-				if (this.isLoading) return;
-				this.isLoading = true;
+				if (this.isLoading) return
+				this.isLoading = true
 				try {
-					const res = await fetchSpeciesList(this.page, this.pageSize)
+					const res = await fetchSpeciesList(this.page, this.pageSize, this.keyword)
 					this.list = [...this.list, ...res.data]
+					this.total = res.total
 					this.hasMore = res.hasMore
 					if (this.hasMore) this.page++
 				} catch (error) {
 					console.error('请求失败', error)
+					uni.showToast({ title: '加载失败，请下拉重试', icon: 'none' })
 				} finally {
 					this.isLoading = false
 				}
@@ -200,7 +214,7 @@
 	/* ==================== 网格布局 ==================== */
 	.grid-view {
 		display: grid;
-		grid-template-columns: repeat(4, 1fr);
+		grid-template-columns: repeat(3, 1fr);
 		gap: 20rpx;
 	}
 
@@ -313,6 +327,13 @@
 		font-size: 24rpx;
 		color: #999;
 		padding: 20rpx 0;
+	}
+
+	.empty {
+		padding: 100rpx 0;
+		text-align: center;
+		font-size: 26rpx;
+		color: #999;
 	}
 		.grid-img {
 			width: 100rpx;

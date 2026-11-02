@@ -1,0 +1,388 @@
+<template>
+	<view class="register-page">
+		<view class="bg-glow"></view>
+
+		<cxk-navbar transparent title="" :show-back="true" theme="dark" />
+
+		<view class="brand">
+			<view class="brand-logo">
+				<text class="brand-mark">海</text>
+			</view>
+			<view class="brand-name">创建账号</view>
+			<view class="brand-slogan">加入海洋生物识别，保存你的探索记录</view>
+		</view>
+
+		<view class="form-card">
+			<auth-field label="账号" v-model="formData.username" placeholder="4–20 位数字 / 字母 / 下划线"
+				:error="errors.username" :maxlength="20" confirm-type="next" />
+
+			<auth-field label="昵称（可选）" v-model="formData.nickname" placeholder="默认：海洋探索者"
+				:error="errors.nickname" :maxlength="12" confirm-type="next" />
+
+			<auth-field label="密码" v-model="formData.password" placeholder="6–20 位，需含字母和数字" password
+				:visible="showPassword" @update:visible="showPassword = $event" :error="errors.password"
+				:maxlength="20" confirm-type="next" />
+
+			<view class="strength-row" v-if="formData.password">
+				<view class="strength-bars">
+					<view class="strength-bar" :class="{ active: strength.level >= 1, weak: strength.level === 1 }"></view>
+					<view class="strength-bar" :class="{ active: strength.level >= 2, medium: strength.level === 2 }"></view>
+					<view class="strength-bar" :class="{ active: strength.level >= 3, strong: strength.level === 3 }"></view>
+				</view>
+				<text class="strength-text">密码强度：{{ strength.label }}</text>
+			</view>
+
+			<auth-field label="确认密码" v-model="formData.confirm" placeholder="再次输入密码" password
+				:visible="showConfirm" @update:visible="showConfirm = $event" :error="errors.confirm"
+				:maxlength="20" confirm-type="done" @confirm="handleRegister" />
+
+			<view class="agree-row" @click="agree = !agree">
+				<view class="checkbox" :class="{ 'is-checked': agree }">
+					<text v-if="agree" class="check-mark">✓</text>
+				</view>
+				<text class="agree-text">我已阅读并同意</text>
+				<text class="agree-link" @click.stop="showAgreement">《用户协议》</text>
+			</view>
+			<view class="agree-error" v-if="errors.agree">{{ errors.agree }}</view>
+
+			<view class="submit-btn" :class="{ 'is-loading': submitting }" @click="handleRegister">
+				<text class="submit-text">{{ submitting ? '注册中…' : '注 册' }}</text>
+			</view>
+
+			<view class="card-foot">
+				<text class="foot-text">已有账号？</text>
+				<text class="foot-link" @click="goLogin">返回登录</text>
+			</view>
+		</view>
+
+		<view class="page-foot">学号 {{ studentId }} · v{{ version }}</view>
+	</view>
+</template>
+
+<script>
+	import { APP_INFO } from '@/config/app.js'
+	import { register } from '@/store/user.js'
+	import { isUsername, isPassword, hasLetterAndDigit, isNickname, passwordStrength } from '@/utils/validate.js'
+	import { toast, toastError } from '@/utils/toast.js'
+
+	export default {
+		data() {
+			return {
+				studentId: APP_INFO.studentId,
+				version: APP_INFO.version,
+				formData: {
+					username: '',
+					nickname: '',
+					password: '',
+					confirm: ''
+				},
+				showPassword: false,
+				showConfirm: false,
+				agree: false,
+				submitting: false,
+				errors: {}
+			}
+		},
+		computed: {
+			strength() {
+				return passwordStrength(this.formData.password)
+			}
+		},
+		methods: {
+			validate() {
+				const errors = {}
+				const username = this.formData.username.trim()
+				const nickname = this.formData.nickname.trim()
+
+				if (!username) {
+					errors.username = '请输入账号'
+				} else if (!isUsername(username)) {
+					errors.username = '账号为 4–20 位数字 / 字母 / 下划线'
+				}
+
+				if (nickname && !isNickname(nickname)) {
+					errors.nickname = '昵称为 2–12 个字'
+				}
+
+				if (!this.formData.password) {
+					errors.password = '请输入密码'
+				} else if (!isPassword(this.formData.password)) {
+					errors.password = '密码为 6–20 位且不含空格'
+				} else if (!hasLetterAndDigit(this.formData.password)) {
+					errors.password = '密码需同时包含字母和数字'
+				}
+
+				if (!this.formData.confirm) {
+					errors.confirm = '请再次输入密码'
+				} else if (this.formData.confirm !== this.formData.password) {
+					errors.confirm = '两次输入的密码不一致'
+				}
+
+				if (!this.agree) {
+					errors.agree = '请先阅读并同意用户协议'
+				}
+
+				this.errors = errors
+				return Object.keys(errors).length === 0
+			},
+			async handleRegister() {
+				if (this.submitting) return
+				if (!this.validate()) {
+					toastError(Object.values(this.errors)[0])
+					return
+				}
+
+				this.submitting = true
+				try {
+					const username = this.formData.username.trim()
+					await register({
+						username: username,
+						password: this.formData.password,
+						nickname: this.formData.nickname.trim(),
+						studentId: username
+					})
+					toast('注册成功，请登录', 'success')
+					setTimeout(() => {
+						uni.redirectTo({
+							url: '/pages/login/login?username=' + encodeURIComponent(username)
+						})
+					}, 600)
+				} catch (e) {
+					if (e && e.code === 1002) {
+						this.errors = { username: '该账号已被注册' }
+						toastError('该账号已被注册')
+					} else {
+						toastError((e && e.message) || '注册失败，请重试')
+					}
+				} finally {
+					this.submitting = false
+				}
+			},
+			showAgreement() {
+				uni.showModal({
+					title: '用户协议（演示版）',
+					content: '1. 本应用为课程作业，账号与资料只保存在本机。\n2. 请勿使用真实重要密码注册。\n3. 清除浏览器数据会同时清除账号与记录。',
+					showCancel: false,
+					confirmText: '我知道了'
+				})
+			},
+			goLogin() {
+				const pages = getCurrentPages()
+				if (pages.length > 1) {
+					uni.navigateBack({ delta: 1 })
+					return
+				}
+				uni.redirectTo({ url: '/pages/login/login' })
+			}
+		}
+	}
+</script>
+
+<style scoped>
+	.register-page {
+		position: relative;
+		min-height: 100vh;
+		padding: 0 48rpx 60rpx;
+		background: linear-gradient(165deg, #E7F4F7 0%, #F4F7F9 42%, #EDF3F5 100%);
+		overflow: hidden;
+	}
+
+	.bg-glow {
+		position: absolute;
+		top: -160rpx;
+		right: -150rpx;
+		width: 420rpx;
+		height: 420rpx;
+		border-radius: 50%;
+		background: radial-gradient(circle, rgba(14, 140, 158, 0.22), rgba(14, 140, 158, 0));
+		pointer-events: none;
+	}
+
+	.brand,
+	.form-card,
+	.page-foot {
+		position: relative;
+		width: 100%;
+		max-width: 480px;
+		margin-left: auto;
+		margin-right: auto;
+	}
+
+	.brand {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding-top: 8rpx;
+	}
+
+	.brand-logo {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 112rpx;
+		height: 112rpx;
+		border-radius: 36rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 14rpx 34rpx rgba(14, 140, 158, 0.26);
+	}
+
+	.brand-mark {
+		font-size: 54rpx;
+		font-weight: 700;
+		line-height: 1;
+		color: #FFFFFF;
+	}
+
+	.brand-name {
+		margin-top: 18rpx;
+		font-size: 36rpx;
+		font-weight: 700;
+		color: #14304A;
+	}
+
+	.brand-slogan {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: #6B8792;
+	}
+
+	.form-card {
+		margin-top: 30rpx;
+		padding: 34rpx 36rpx 28rpx;
+		background-color: #FFFFFF;
+		border-radius: 32rpx;
+		box-shadow: 0 18rpx 50rpx rgba(20, 48, 74, 0.10);
+	}
+
+	.strength-row {
+		display: flex;
+		align-items: center;
+		margin: -6rpx 0 14rpx;
+	}
+
+	.strength-bars {
+		display: flex;
+		flex: 1;
+	}
+
+	.strength-bar {
+		flex: 1;
+		height: 8rpx;
+		margin-right: 8rpx;
+		background-color: #E6EEF1;
+		border-radius: 4rpx;
+	}
+
+	.strength-bar:last-child {
+		margin-right: 0;
+	}
+
+	.strength-bar.active {
+		background-color: #E8B14C;
+	}
+
+	.strength-bar.active.medium {
+		background-color: #4CAF7D;
+	}
+
+	.strength-bar.active.strong {
+		background-color: #0E8C9E;
+	}
+
+	.strength-text {
+		margin-left: 16rpx;
+		font-size: 22rpx;
+		color: #8EA3AC;
+	}
+
+	.agree-row {
+		display: flex;
+		align-items: center;
+		margin-top: 10rpx;
+		padding: 6rpx 0;
+	}
+
+	.checkbox {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 32rpx;
+		height: 32rpx;
+		background-color: #FFFFFF;
+		border: 2rpx solid #C3D3D9;
+		border-radius: 8rpx;
+	}
+
+	.checkbox.is-checked {
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		border-color: transparent;
+	}
+
+	.check-mark {
+		font-size: 20rpx;
+		color: #FFFFFF;
+	}
+
+	.agree-text {
+		margin-left: 12rpx;
+		font-size: 22rpx;
+		color: #5B7280;
+	}
+
+	.agree-link {
+		font-size: 22rpx;
+		color: #0E8C9E;
+	}
+
+	.agree-error {
+		margin: 4rpx 0 10rpx;
+		font-size: 22rpx;
+		color: #D9534F;
+	}
+
+	.submit-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 92rpx;
+		margin-top: 18rpx;
+		border-radius: 46rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 12rpx 28rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.submit-btn.is-loading {
+		opacity: 0.7;
+	}
+
+	.submit-text {
+		font-size: 32rpx;
+		font-weight: 600;
+		letter-spacing: 4rpx;
+		color: #FFFFFF;
+	}
+
+	.card-foot {
+		margin-top: 24rpx;
+		text-align: center;
+	}
+
+	.foot-text {
+		font-size: 24rpx;
+		color: #8EA3AC;
+	}
+
+	.foot-link {
+		margin-left: 8rpx;
+		font-size: 24rpx;
+		font-weight: 600;
+		color: #0E8C9E;
+	}
+
+	.page-foot {
+		margin-top: 28rpx;
+		text-align: center;
+		font-size: 22rpx;
+		color: #A7B7BF;
+	}
+</style>

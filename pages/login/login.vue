@@ -1,0 +1,399 @@
+<template>
+	<view class="login-page">
+		<view class="bg-glow bg-glow-a"></view>
+		<view class="bg-glow bg-glow-b"></view>
+
+		<cxk-navbar transparent title="" :show-back="true" theme="dark" />
+
+		<view class="brand">
+			<view class="brand-logo">
+				<text class="brand-mark">海</text>
+			</view>
+			<view class="brand-name">{{ appName }}</view>
+			<view class="brand-slogan">探索蓝色家园 · 认识海洋生物</view>
+		</view>
+
+		<view class="form-card">
+			<view class="card-head">
+				<view class="card-title">账号登录</view>
+				<view class="card-sub">登录后可同步识别记录与收藏</view>
+			</view>
+
+			<auth-field label="账号" v-model="formData.username" placeholder="请输入账号 / 学号" :error="errors.username"
+				:maxlength="20" confirm-type="next" />
+
+			<auth-field label="密码" v-model="formData.password" placeholder="请输入密码" password
+				:visible="showPassword" @update:visible="showPassword = $event" :error="errors.password"
+				:maxlength="20" confirm-type="done" @confirm="handleLogin" />
+
+			<view class="remember-row">
+				<view class="remember-left" @click="rememberMe = !rememberMe">
+					<view class="checkbox" :class="{ 'is-checked': rememberMe }">
+						<text v-if="rememberMe" class="check-mark">✓</text>
+					</view>
+					<text class="remember-text">记住密码</text>
+				</view>
+				<text class="forgot-link" @click="handleForgot">忘记密码？</text>
+			</view>
+
+			<view class="submit-btn" :class="{ 'is-loading': submitting }" @click="handleLogin">
+				<text class="submit-text">{{ submitting ? '登录中…' : '登 录' }}</text>
+			</view>
+
+			<view class="card-foot">
+				<text class="foot-text">还没有账号？</text>
+				<text class="foot-link" @click="goRegister">立即注册</text>
+			</view>
+		</view>
+
+		<view class="footer">
+			<view class="guest-entry" @click="goHome">游客先逛逛 →</view>
+			<view class="copyright">学号 {{ studentId }} · v{{ version }}</view>
+		</view>
+	</view>
+</template>
+
+<script>
+	import { APP_INFO, HOME_PAGE, PROFILE_PAGE } from '@/config/app.js'
+	import { login } from '@/store/user.js'
+	import { KEYS, readJSON, writeJSON, remove } from '@/utils/storage.js'
+	import { isUsername, isPassword } from '@/utils/validate.js'
+	import { toast, toastError } from '@/utils/toast.js'
+
+	export default {
+		data() {
+			return {
+				appName: APP_INFO.name,
+				studentId: APP_INFO.studentId,
+				version: APP_INFO.version,
+				formData: {
+					username: '',
+					password: ''
+				},
+				// 课件同款字段：勾选才存 rememberLogin，不勾就清
+				rememberMe: false,
+				// 只控制密码框的明文/圆点，不碰 formData.password
+				showPassword: false,
+				submitting: false,
+				errors: {},
+				redirect: ''
+			}
+		},
+		onLoad(options) {
+			const query = options || {}
+			if (query.redirect) {
+				try {
+					this.redirect = decodeURIComponent(query.redirect)
+				} catch (e) {
+					this.redirect = ''
+				}
+			}
+			if (query.username) {
+				try {
+					this.formData.username = decodeURIComponent(query.username)
+				} catch (e) {
+					this.formData.username = query.username
+				}
+			}
+			this.restoreRemembered()
+		},
+		methods: {
+			/** 课件同款：进页面读取 rememberLogin 回填 */
+			restoreRemembered() {
+				const saved = readJSON(KEYS.REMEMBER, null)
+				if (!saved || !saved.username) return
+				if (!this.formData.username) this.formData.username = saved.username
+				this.formData.password = saved.password || ''
+				this.rememberMe = true
+			},
+			/** 课件同款：勾选才存，不勾就清（只在登录成功后调用） */
+			saveRemembered() {
+				if (this.rememberMe) {
+					writeJSON(KEYS.REMEMBER, {
+						username: this.formData.username.trim(),
+						password: this.formData.password
+					})
+				} else {
+					remove(KEYS.REMEMBER)
+				}
+			},
+			validate() {
+				const errors = {}
+				const username = this.formData.username.trim()
+				if (!username) {
+					errors.username = '请输入账号'
+				} else if (!isUsername(username)) {
+					errors.username = '账号为 4–20 位数字 / 字母 / 下划线'
+				}
+				if (!this.formData.password) {
+					errors.password = '请输入密码'
+				} else if (!isPassword(this.formData.password)) {
+					errors.password = '密码为 6–20 位且不含空格'
+				}
+				this.errors = errors
+				return Object.keys(errors).length === 0
+			},
+			async handleLogin() {
+				if (this.submitting) return
+				if (!this.validate()) {
+					toastError(Object.values(this.errors)[0])
+					return
+				}
+
+				this.submitting = true
+				try {
+					await login(this.formData.username.trim(), this.formData.password)
+					this.saveRemembered()
+					toast('登录成功', 'success')
+					setTimeout(() => this.afterLogin(), 400)
+				} catch (e) {
+					if (e && e.code === 1003) {
+						this.errors = { password: '账号或密码错误' }
+						toastError('账号或密码错误')
+					} else if (e && e.code === 1005) {
+						this.errors = { username: '账号未注册，请先注册' }
+						toastError('账号未注册，请先注册')
+					} else {
+						toastError((e && e.message) || '登录失败，请重试')
+					}
+				} finally {
+					this.submitting = false
+				}
+			},
+			afterLogin() {
+				const pages = getCurrentPages()
+				if (this.redirect) {
+					uni.redirectTo({ url: this.redirect })
+					return
+				}
+				if (pages.length > 1) {
+					uni.navigateBack({ delta: 1 })
+					return
+				}
+				uni.reLaunch({ url: PROFILE_PAGE })
+			},
+			handleForgot() {
+				uni.showModal({
+					title: '忘记密码',
+					content: '当前是本地演示版本，没有接入短信 / 邮箱找回。你可以注册一个新账号，或使用演示账号登录。',
+					showCancel: false,
+					confirmText: '知道了'
+				})
+			},
+			goRegister() {
+				uni.navigateTo({ url: '/pages/register/register' })
+			},
+			goHome() {
+				uni.reLaunch({ url: HOME_PAGE })
+			}
+		}
+	}
+</script>
+
+<style scoped>
+	.login-page {
+		position: relative;
+		min-height: 100vh;
+		padding: 0 48rpx 60rpx;
+		background: linear-gradient(165deg, #E7F4F7 0%, #F4F7F9 42%, #EDF3F5 100%);
+		overflow: hidden;
+	}
+
+	.bg-glow {
+		position: absolute;
+		border-radius: 50%;
+		pointer-events: none;
+	}
+
+	.bg-glow-a {
+		top: -140rpx;
+		right: -160rpx;
+		width: 440rpx;
+		height: 440rpx;
+		background: radial-gradient(circle, rgba(14, 140, 158, 0.24), rgba(14, 140, 158, 0));
+	}
+
+	.bg-glow-b {
+		top: 360rpx;
+		left: -180rpx;
+		width: 380rpx;
+		height: 380rpx;
+		background: radial-gradient(circle, rgba(242, 105, 90, 0.16), rgba(242, 105, 90, 0));
+	}
+
+	.brand,
+	.form-card,
+	.footer {
+		position: relative;
+		width: 100%;
+		max-width: 480px;
+		margin-left: auto;
+		margin-right: auto;
+	}
+
+	.brand {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding-top: 16rpx;
+	}
+
+	.brand-logo {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 132rpx;
+		height: 132rpx;
+		overflow: hidden;
+		border-radius: 44rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 16rpx 40rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.brand-mark {
+		font-size: 62rpx;
+		font-weight: 700;
+		line-height: 1;
+		color: #FFFFFF;
+	}
+
+	.brand-name {
+		margin-top: 22rpx;
+		font-size: 40rpx;
+		font-weight: 700;
+		letter-spacing: 2rpx;
+		color: #14304A;
+	}
+
+	.brand-slogan {
+		margin-top: 8rpx;
+		font-size: 24rpx;
+		color: #6B8792;
+	}
+
+	.form-card {
+		margin-top: 36rpx;
+		padding: 40rpx 36rpx 30rpx;
+		background-color: #FFFFFF;
+		border-radius: 32rpx;
+		box-shadow: 0 18rpx 50rpx rgba(20, 48, 74, 0.10);
+	}
+
+	.card-head {
+		margin-bottom: 26rpx;
+	}
+
+	.card-title {
+		font-size: 34rpx;
+		font-weight: 700;
+		color: #14304A;
+	}
+
+	.card-sub {
+		margin-top: 6rpx;
+		font-size: 22rpx;
+		color: #8EA3AC;
+	}
+
+	.remember-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin: 4rpx 0 30rpx;
+	}
+
+	.remember-left {
+		display: flex;
+		align-items: center;
+		padding: 6rpx 0;
+	}
+
+	.checkbox {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 34rpx;
+		height: 34rpx;
+		background-color: #FFFFFF;
+		border: 2rpx solid #C3D3D9;
+		border-radius: 8rpx;
+	}
+
+	.checkbox.is-checked {
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		border-color: transparent;
+	}
+
+	.check-mark {
+		font-size: 22rpx;
+		color: #FFFFFF;
+	}
+
+	.remember-text {
+		margin-left: 12rpx;
+		font-size: 24rpx;
+		color: #5B7280;
+	}
+
+	.forgot-link {
+		font-size: 24rpx;
+		color: #0E8C9E;
+	}
+
+	.submit-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 92rpx;
+		border-radius: 46rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 12rpx 28rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.submit-btn.is-loading {
+		opacity: 0.7;
+	}
+
+	.submit-text {
+		font-size: 32rpx;
+		font-weight: 600;
+		letter-spacing: 4rpx;
+		color: #FFFFFF;
+	}
+
+	.card-foot {
+		margin-top: 26rpx;
+		text-align: center;
+	}
+
+	.foot-text {
+		font-size: 24rpx;
+		color: #8EA3AC;
+	}
+
+	.foot-link {
+		margin-left: 8rpx;
+		font-size: 24rpx;
+		font-weight: 600;
+		color: #0E8C9E;
+	}
+
+	.footer {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		margin-top: 32rpx;
+	}
+
+	.guest-entry {
+		padding: 10rpx 20rpx;
+		font-size: 24rpx;
+		color: #6B8792;
+	}
+
+	.copyright {
+		margin-top: 16rpx;
+		font-size: 22rpx;
+		color: #A7B7BF;
+	}
+</style>

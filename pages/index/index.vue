@@ -1,8 +1,8 @@
 <template>
 	<view class="content">
-		<!-- 轮播图： -->
+		<!-- 轮播图 -->
 		<swiper class="banner-swiper" indicator-dots autoplay circular indicator-active-color="#ffffff">
-			<swiper-item v-for="item in bannerList" :key="item.id">
+			<swiper-item v-for="item in bannerList" :key="item.id" @click="handleBanner(item)">
 				<view class="banner-item" :style="{ background: item.bg }">
 					<view class="banner-title">{{ item.title }}</view>
 					<view class="banner-subtitle">{{ item.subtitle }}</view>
@@ -10,13 +10,14 @@
 			</swiper-item>
 		</swiper>
 
-		<!-- 搜索框：占位符为学号 -->
+		<!-- 搜索框 -->
 		<view class="search-box">
-			<input class="search-input" type="text" placeholder="2502580009" v-model="searchText" confirm-type="search"
-				@confirm="handleSearch" />
+			<input class="search-input" type="text" placeholder="搜索物种名称，如：海豚" v-model="searchText"
+				confirm-type="search" @confirm="handleSearch" />
 			<view class="search-btn" @click="handleSearch">搜索</view>
 		</view>
 
+		<!-- 四个功能入口（对齐课件：拍照识别 / 物种百科 / AI问答 / 个人中心） -->
 		<view class="menu-grid">
 			<view class="menu-item" @click="goToRecognize">
 				<view class="menu-icon">📷</view>
@@ -30,6 +31,10 @@
 				<view class="menu-icon">💬</view>
 				<text class="menu-text">AI问答</text>
 			</view>
+			<view class="menu-item" @click="goToProfile">
+				<view class="menu-icon">👤</view>
+				<text class="menu-text">个人中心</text>
+			</view>
 		</view>
 
 		<view class="card-list-header">
@@ -39,100 +44,74 @@
 
 		<!-- 卡片列表 -->
 		<view class="card-list">
-			<view class="card" :class="'card-style-' + (index % 3)" v-for="(item, index) in list" :key="item.id">
+			<view class="card" :class="'card-style-' + (index % 3)" v-for="(item, index) in list" :key="item.id"
+				@click="goToDetail(item)">
 				<view class="hot-tag" v-if="item.isHot">热点</view>
 				<view class="emoji">{{ item.icon }}</view>
 				<view class="card-name">{{ item.name }}</view>
 				<view class="card-desc">{{ item.category }}</view>
 			</view>
 		</view>
+
 		<!-- 开发人员信息 -->
 		<view class="about">
 			<view class="about-title">开发人员</view>
-			<view class="about-text">姓名：陈宏毅</view>
-			<view class="about-text">学号：2502580009</view>
+			<view class="about-text">姓名：{{ author }}</view>
+			<view class="about-text">学号：{{ studentId }}</view>
 		</view>
-
 	</view>
 </template>
 
 <script>
-	// 1. 引入 mock 数据
-	import {
-		bannerList,
-		speciesList
-	} from '@/mock/data.js'
+	import { APP_INFO } from '@/config/app.js'
+	import { bannerList, speciesList } from '@/mock/data.js'
 
 	export default {
 		data() {
 			return {
-				bannerList: bannerList, // 轮播数据
+				bannerList: bannerList,
 				searchText: '',
-				// 首页只展示前6个热门物种，保持页面整洁
+				author: APP_INFO.author,
+				studentId: APP_INFO.studentId,
+				// 首页只展示前 6 个热门物种，保持页面整洁
 				list: speciesList.filter(item => item.isHot).slice(0, 6)
 			}
 		},
 		methods: {
 			handleSearch() {
-				if (!this.searchText.trim()) {
-					uni.showToast({
-						title: '请输入搜索内容',
-						icon: 'none'
-					});
-					return;
+				const keyword = this.searchText.trim()
+				if (!keyword) {
+					uni.showToast({ title: '请输入搜索内容', icon: 'none' })
+					return
 				}
-				uni.showToast({
-					title: '搜索：' + this.searchText,
-					icon: 'none'
-				});
+				uni.navigateTo({
+					url: '/pages/list/list?keyword=' + encodeURIComponent(keyword)
+				})
 			},
-			// 第 7 周：AI 问答页面入口
+			handleBanner(item) {
+				if (!item || !item.link) return
+				uni.navigateTo({ url: item.link })
+			},
+			goToDetail(item) {
+				uni.navigateTo({ url: '/pages/detail/detail?id=' + item.id })
+			},
 			goToChat() {
-				uni.navigateTo({ url: '/pages/chat/chat' });
+				uni.navigateTo({ url: '/pages/chat/chat' })
 			},
 			goToList() {
-				uni.navigateTo({
-					url: '/pages/list/list'
-				});
+				uni.navigateTo({ url: '/pages/list/list' })
 			},
 			goToRecognize() {
-				uni.navigateTo({
-					url: '/pages/identify/identify'
-				});
+				uni.navigateTo({ url: '/pages/identify/identify' })
 			},
+			goToProfile() {
+				uni.navigateTo({ url: '/pages/profile/profile' })
+			}
 		}
 	}
 </script>
 
 <style scoped>
-	.banner-item {
-		width: 100%;
-		height: 100%;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		align-items: center;
-		color: white;
-	}
-
-	.banner-title {
-		font-size: 38rpx;
-		font-weight: bold;
-		margin-bottom: 10rpx;
-	}
-
-	.banner-subtitle {
-		font-size: 26rpx;
-		opacity: 0.9;
-	}
-
-	.card-desc {
-		font-size: 22rpx;
-		color: #888;
-		margin-top: 6rpx;
-	}
-
-	/* 其他按钮、搜索框、卡片样式 */
 	.content {
 		padding: 20rpx;
 		padding-bottom: 50rpx;
@@ -146,35 +125,33 @@
 	}
 
 	.banner-item {
-		width: 100%;
-		height: 100%;
 		display: flex;
+		flex-direction: column;
 		justify-content: center;
 		align-items: center;
-		color: white;
-		font-size: 36rpx;
+		width: 100%;
+		height: 100%;
+		color: #FFFFFF;
 	}
 
-	.banner1 {
-		background: linear-gradient(to right, #4facfe, #00f2fe);
+	.banner-title {
+		font-size: 38rpx;
+		font-weight: bold;
+		margin-bottom: 10rpx;
 	}
 
-	.banner2 {
-		background: linear-gradient(to right, #43e97b, #38f9d7);
+	.banner-subtitle {
+		font-size: 26rpx;
+		opacity: 0.9;
 	}
-
-	.banner3 {
-		background: linear-gradient(to right, #fa709a, #fee140);
-	}
-
 
 	.search-box {
 		display: flex;
 		align-items: center;
-		background-color: #f5f5f5;
-		border-radius: 40rpx;
-		padding: 10rpx 20rpx;
 		margin: 20rpx 0;
+		padding: 10rpx 20rpx;
+		background-color: #F5F5F5;
+		border-radius: 40rpx;
 	}
 
 	.search-input {
@@ -184,40 +161,40 @@
 	}
 
 	.search-btn {
-		color: #007aff;
-		font-size: 28rpx;
 		padding: 0 10rpx;
+		font-size: 28rpx;
+		color: #0E8C9E;
 	}
-
 
 	.menu-grid {
 		display: flex;
 		justify-content: space-around;
 		margin: 30rpx 0;
-		padding: 0 20rpx;
+		padding: 0 4rpx;
 	}
 
 	.menu-item {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+		width: 25%;
 	}
 
 	.menu-icon {
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		width: 100rpx;
 		height: 100rpx;
-		background-color: #eef2f7;
-		border-radius: 30rpx;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		font-size: 50rpx;
 		margin-bottom: 10rpx;
+		font-size: 50rpx;
+		background-color: #EEF2F7;
+		border-radius: 30rpx;
 	}
 
 	.menu-text {
 		font-size: 26rpx;
-		color: #333;
+		color: #333333;
 	}
 
 	.card-list-header {
@@ -235,27 +212,27 @@
 
 	.card {
 		box-sizing: border-box;
-		border-radius: 10rpx;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		padding: 20rpx 0;
+		border-radius: 10rpx;
 		position: relative;
 	}
 
 	.card-style-0 {
-		background-color: #f0f8ff;
-		border: 1rpx solid #b3d8ff;
+		background-color: #F0F8FF;
+		border: 1rpx solid #B3D8FF;
 	}
 
 	.card-style-1 {
-		background-color: #fff0f6;
-		border: 1rpx solid #ffb3c6;
+		background-color: #FFF0F6;
+		border: 1rpx solid #FFB3C6;
 	}
 
 	.card-style-2 {
-		background-color: #f6ffed;
-		border: 1rpx solid #b7eb8f;
+		background-color: #F6FFED;
+		border: 1rpx solid #B7EB8F;
 	}
 
 	.hot-tag {
@@ -263,33 +240,39 @@
 		top: 4rpx;
 		left: 8rpx;
 		font-size: 22rpx;
-		color: red;
+		color: #FF4D4F;
 	}
 
 	.emoji {
-		font-size: 60rpx;
 		margin: 10rpx 0;
+		font-size: 60rpx;
 	}
 
 	.card-name {
 		font-size: 26rpx;
 	}
 
+	.card-desc {
+		margin-top: 6rpx;
+		font-size: 22rpx;
+		color: #888888;
+	}
+
 	.about {
 		margin-top: 60rpx;
 		padding: 30rpx;
-		border: 1rpx solid #ddd;
+		border: 1rpx solid #DDDDDD;
 		border-radius: 12rpx;
 	}
 
 	.about-title {
+		margin-bottom: 20rpx;
 		font-size: 36rpx;
 		font-weight: bold;
-		margin-bottom: 20rpx;
 	}
 
 	.about-text {
-		font-size: 30rpx;
 		margin: 10rpx 0;
+		font-size: 30rpx;
 	}
 </style>

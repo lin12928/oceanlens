@@ -1,122 +1,144 @@
 <template>
 	<view class="detail-content" v-if="detail">
-		<!-- 1. 自定义导航栏 (解决返回失效BUG) -->
-		<view class="custom-nav">
-			<view class="back-btn" @click="goBack">
-				<text>←</text>
+		<!-- 自定义导航：路由已配置 navigationStyle: custom，避免与系统导航叠加 -->
+		<view class="custom-nav" :style="{ paddingTop: statusBarHeight + 'px' }">
+			<view class="nav-bar">
+				<view class="nav-side" @click="goBack">
+					<text class="nav-back">‹</text>
+				</view>
+				<view class="nav-title">{{ detail.name }}</view>
+				<view class="nav-side"></view>
 			</view>
-			<view class="nav-title">{{ detail.name }}</view>
-			<view class="nav-placeholder"></view>
+		</view>
+		<view class="nav-spacer" :style="{ height: (statusBarHeight + 44) + 'px' }"></view>
+
+		<!-- 头部卡片：大图 + 名称 + 分类 + 热门 -->
+		<view class="header-card">
+			<view class="hot-badge" v-if="detail.isHot">🔥 热门</view>
+			<view class="icon-wrap">
+				<image class="big-img" :src="detail.bigImage" mode="aspectFill"></image>
+			</view>
+			<view class="name-wrap">
+				<text class="species-name">{{ detail.name }}</text>
+				<text class="species-cat">{{ detail.category }}</text>
+			</view>
 		</view>
 
-		<!-- 2. 头部卡片 (图1的头部区: icon + 名称 + 分类 + 热门) -->
-				<view class="header-card">
-					<view class="hot-badge" v-if="detail.isHot">🔥 热门</view>
-					<view class="icon-wrap">
-						<!-- 替换为真实大图 -->
-						<image class="big-img" :src="detail.bigImage" mode="aspectFill"></image>
-					</view>
-					<view class="name-wrap">
-						<text class="species-name">{{ detail.name }}</text>
-						<text class="species-cat">{{ detail.category }}</text>
-					</view>
-				</view>
-
-		<!-- 3. 属性卡 (图1的属性区: v-for遍历 stats 对象) -->
-		<view class="stats-card" v-if="Object.keys(detail.stats).length > 0">
-			<!-- 遍历 detail.stats 对象，key 是属性名(体长/体重等)，val 是属性值(2-4米等) -->
+		<!-- 属性卡：遍历 stats 对象 -->
+		<view class="stats-card" v-if="detail.stats && Object.keys(detail.stats).length > 0">
 			<view class="stat-item" v-for="(val, key) in detail.stats" :key="key">
 				<view class="stat-value">{{ val }}</view>
 				<view class="stat-label">{{ key }}</view>
 			</view>
 		</view>
 
-		<!-- 4. 详细介绍区 (图3的富文本内容) -->
+		<!-- 详细介绍 -->
 		<view class="rich-content">
 			<view class="section-title">📖 物种介绍</view>
-			<!-- 使用 rich-text 渲染节点数组，老师 data.js 里已经写好了 descriptionNodes -->
 			<rich-text :nodes="detail.descriptionNodes"></rich-text>
 		</view>
-				<!-- 新增：海洋生物展示图版块 -->
-				<view class="gallery-section">
-					<view class="section-title">🌊 海洋生物展示图</view>
-					<!-- 使用 swiper 实现轮播效果，体验更好 -->
-					<!-- 数据源改为 detail.images（mock 已提供），缺图时自动回退占位图 -->
-					<swiper class="gallery-swiper" indicator-dots autoplay circular indicator-active-color="#1A4B5C">
-						<swiper-item v-for="(img, index) in galleryList" :key="index">
-							<image class="gallery-img" :src="img" mode="aspectFill" @error="onGalleryError(index)"></image>
-						</swiper-item>
-					</swiper>
-				</view>
-				<view>学号：2502580009</view>
 
-		<!-- 5. 底部操作栏 (图3底部的收藏和分享) -->
+		<!-- 展示图 -->
+		<view class="gallery-section">
+			<view class="section-title">🌊 海洋生物展示图</view>
+			<swiper class="gallery-swiper" indicator-dots autoplay circular indicator-active-color="#1A4B5C">
+				<swiper-item v-for="(img, index) in galleryList" :key="index">
+					<image class="gallery-img" :src="img" mode="aspectFill" @error="onGalleryError(index)"></image>
+				</swiper-item>
+			</swiper>
+		</view>
+
+		<!-- 底部操作 -->
 		<view class="bottom-actions">
-			<view class="action-btn favorite">
-				<text>♡ 收藏</text>
+			<view class="action-btn favorite" :class="{ active: favorited }" @click="toggleFavorite">
+				<text>{{ favorited ? '♥ 已收藏' : '♡ 收藏' }}</text>
 			</view>
-			<view class="action-btn share">
+			<view class="action-btn share" @click="shareSpecies">
 				<text>➤ 分享</text>
 			</view>
 		</view>
+
+		<view class="page-sign">学号 {{ studentId }} · 数据仅用于课程演示</view>
 	</view>
 </template>
 
 <script>
-	// 引入模拟 API
 	import { fetchSpeciesDetail } from '@/api/species.js'
+	import { APP_INFO } from '@/config/app.js'
+	import { userState } from '@/store/user.js'
+	import { requireLogin } from '@/utils/auth-guard.js'
+	import { isFavorite, toggleFavorite } from '@/utils/favorites.js'
+	import { toast } from '@/utils/toast.js'
 
 	export default {
 		data() {
 			return {
-				detail: null, // 存放 API 返回的详情数据
-				galleryList: [] // 展示图（缺图时用占位图补齐）
+				statusBarHeight: uni.getSystemInfoSync().statusBarHeight || 0,
+				studentId: APP_INFO.studentId,
+				detail: null,
+				galleryList: [],
+				favorited: false
 			}
 		},
 		onLoad(options) {
-			// 获取列表页传过来的 id，如果没有则默认查看 id=1
 			const id = options.id || 1
 			this.loadDetail(id)
 		},
+		onShow() {
+			// 从登录页返回后，收藏状态可能已经可以显示了
+			if (this.detail) this.syncFavorite()
+		},
 		methods: {
-			// 调用 API 获取详情
 			async loadDetail(id) {
 				uni.showLoading({ title: '加载中...' })
 				try {
 					this.detail = await fetchSpeciesDetail(id)
-					this.galleryList = this.buildGallery(this.detail);
+					this.galleryList = this.buildGallery(this.detail)
+					this.syncFavorite()
 				} catch (e) {
 					uni.showToast({ title: '加载失败', icon: 'none' })
 				} finally {
 					uni.hideLoading()
 				}
 			},
-			// 展示图列表：优先用接口给的 images，缺失/加载失败时回退到占位图
 			buildGallery(detail) {
-				const fallback = '/static/species/1-gallery.png';
-				const placeholder = '/static/species/placeholder-1.png';
-				// gallery-3.png 未随工程提供，直接替换掉，避免裂图
+				const placeholder = '/static/species/placeholder-1.png'
 				const list = (detail && Array.isArray(detail.images) ? detail.images : [])
 					.slice(0, 3)
-					.map(src => (src.indexOf('gallery-3.png') >= 0 ? placeholder : src));
-				while (list.length < 3) list.push(placeholder);
-				return list.length ? list : [fallback, placeholder];
+					.filter((src) => src && src.indexOf('gallery-3.png') < 0)
+				while (list.length < 3) list.push(placeholder)
+				return list
 			},
-
 			onGalleryError(index) {
-				// splice 在 Vue2/Vue3 都是响应式的
 				if (this.galleryList[index] !== '/static/species/placeholder-1.png') {
-					this.galleryList.splice(index, 1, '/static/species/placeholder-1.png');
+					this.galleryList.splice(index, 1, '/static/species/placeholder-1.png')
 				}
 			},
-
-			// 修复返回失效
+			syncFavorite() {
+				if (!this.detail) return
+				const uid = userState.user ? userState.user.id : ''
+				this.favorited = isFavorite(uid, this.detail.id)
+			},
+			toggleFavorite() {
+				if (!requireLogin('/pages/detail/detail?id=' + (this.detail ? this.detail.id : 1))) return
+				const result = toggleFavorite(userState.user.id, this.detail.id)
+				this.favorited = result
+				toast(result ? '已加入收藏' : '已取消收藏')
+			},
+			shareSpecies() {
+				const text = this.detail.name + '（' + this.detail.category + '）— 海洋生物识别'
+				uni.setClipboardData({
+					data: text,
+					success: () => {
+						// setClipboardData 自带"内容已复制"提示，这里不再重复 toast
+					}
+				})
+			},
 			goBack() {
 				const pages = getCurrentPages()
 				if (pages.length > 1) {
 					uni.navigateBack({ delta: 1 })
 				} else {
-					// 如果直接通过链接进入详情，没有上一页，则重定向回列表页
 					uni.redirectTo({ url: '/pages/list/list' })
 				}
 			}
@@ -127,142 +149,226 @@
 <style scoped>
 	.detail-content {
 		min-height: 100vh;
-		background-color: #f4f7f9; /* 浅灰蓝背景，区分卡片 */
+		background-color: #F4F7F9;
 		padding-bottom: 60rpx;
 	}
 
-	/* 自定义顶部导航栏 */
+	/* 固定导航 + 占位，避免遮挡内容 */
 	.custom-nav {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 100;
+		background-color: #1A4B5C;
+	}
+
+	.nav-bar {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		height: 88rpx;
-		background-color: #1A4B5C; /* 配合图1的深青色 */
+		height: 44px;
 		padding: 0 20rpx;
-		position: sticky;
-		top: 0;
-		z-index: 100;
 	}
-	.back-btn { width: 60rpx; height: 60rpx; color: #fff; font-size: 36rpx; display: flex; align-items: center; }
-	.nav-title { font-size: 32rpx; font-weight: bold; color: #fff; }
-	.nav-placeholder { width: 60rpx; }
 
-	/* 头部卡片 (图1) */
+	.nav-side {
+		display: flex;
+		align-items: center;
+		width: 60px;
+	}
+
+	.nav-back {
+		font-size: 40rpx;
+		color: #FFFFFF;
+	}
+
+	.nav-title {
+		flex: 1;
+		text-align: center;
+		font-size: 32rpx;
+		font-weight: bold;
+		color: #FFFFFF;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.nav-spacer {
+		width: 100%;
+	}
+
+	/* 头部卡片 */
 	.header-card {
-		background-color: #1A4B5C;
-		padding: 40rpx 0 60rpx;
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		position: relative;
+		padding: 40rpx 0 60rpx;
+		background-color: #1A4B5C;
 		border-bottom-left-radius: 40rpx;
 		border-bottom-right-radius: 40rpx;
 	}
+
 	.hot-badge {
 		position: absolute;
 		top: 20rpx;
 		right: 30rpx;
-		background-color: #F2695A; /* 图1的红色标签 */
-		color: white;
-		font-size: 22rpx;
 		padding: 6rpx 16rpx;
+		font-size: 22rpx;
+		color: #FFFFFF;
+		background-color: #F2695A;
 		border-radius: 20rpx;
 	}
+
 	.icon-wrap {
-			width: 200rpx;
-			height: 200rpx;
-			background-color: rgba(255, 255, 255, 0.1);
-			border-radius: 50%;
-			display: flex;
-			justify-content: center;
-			align-items: center;
-			margin-bottom: 20rpx;
-			overflow: hidden;
-		}
-		.big-img {
-			width: 100%;
-			height: 100%;
-		}
-	.species-name { font-size: 44rpx; font-weight: bold; color: #fff; display: block; text-align: center; }
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 200rpx;
+		height: 200rpx;
+		margin-bottom: 20rpx;
+		overflow: hidden;
+		background-color: rgba(255, 255, 255, 0.1);
+		border-radius: 50%;
+	}
+
+	.big-img {
+		width: 100%;
+		height: 100%;
+	}
+
+	.species-name {
+		display: block;
+		text-align: center;
+		font-size: 44rpx;
+		font-weight: bold;
+		color: #FFFFFF;
+	}
+
 	.species-cat {
+		display: inline-block;
+		padding: 4rpx 16rpx;
+		margin-top: 10rpx;
 		font-size: 24rpx;
 		color: #8BC5D6;
 		background: rgba(255, 255, 255, 0.1);
-		padding: 4rpx 16rpx;
 		border-radius: 12rpx;
-		margin-top: 10rpx;
-		display: inline-block;
 	}
 
-	/* 属性卡 (图1的属性区) */
+	/* 属性卡 */
 	.stats-card {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr); /* 3列网格 */
+		grid-template-columns: repeat(3, 1fr);
 		gap: 20rpx;
-		margin: -30rpx 20rpx 0; /* 向上重叠头部卡片 */
-		background-color: #fff;
-		border-radius: 20rpx;
+		margin: -30rpx 20rpx 0;
 		padding: 30rpx;
+		background-color: #FFFFFF;
+		border-radius: 20rpx;
 		box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
 		position: relative;
 		z-index: 10;
 	}
-	.stat-item { display: flex; flex-direction: column; align-items: center; }
-	.stat-value { font-size: 28rpx; font-weight: bold; color: #1A4B5C; text-align: center; }
-	.stat-label { font-size: 22rpx; color: #999; margin-top: 8rpx; }
 
-	/* 富文本内容区 (图3) */
+	.stat-item {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+
+	/* 5 个属性：第 4 个（分布）跨两列，第二行正好填满 */
+	.stat-item:nth-child(4) {
+		grid-column: span 2;
+	}
+
+	.stat-value {
+		font-size: 28rpx;
+		font-weight: bold;
+		color: #1A4B5C;
+		text-align: center;
+	}
+
+	.stat-label {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: #999999;
+	}
+
+	/* 富文本 */
 	.rich-content {
 		margin: 30rpx 20rpx;
 		padding: 30rpx;
-		background-color: #fff;
+		background-color: #FFFFFF;
 		border-radius: 20rpx;
 		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.03);
 	}
+
 	.section-title {
+		margin-bottom: 20rpx;
+		padding-left: 16rpx;
 		font-size: 34rpx;
 		font-weight: bold;
 		color: #14304A;
-		margin-bottom: 20rpx;
-		border-left: 8rpx solid #1A4B5C; /* 左侧青色装饰线，区别于老师模板 */
-		padding-left: 16rpx;
+		border-left: 8rpx solid #1A4B5C;
 	}
-		/* 新增版块样式 */
-		.gallery-section {
-			margin: 30rpx 20rpx;
-			padding: 30rpx;
-			background-color: #fff;
-			border-radius: 20rpx;
-			box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.03);
-		}
-		.gallery-swiper {
-			width: 100%;
-			height: 350rpx; /* 根据占位图比例调整高度 */
-			border-radius: 16rpx;
-			overflow: hidden;
-			margin-top: 20rpx;
-		}
-		.gallery-img {
-			width: 100%;
-			height: 100%;
-		}
 
-	/* 底部操作栏 (图3底部) */
+	/* 展示图 */
+	.gallery-section {
+		margin: 30rpx 20rpx;
+		padding: 30rpx;
+		background-color: #FFFFFF;
+		border-radius: 20rpx;
+		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.03);
+	}
+
+	.gallery-swiper {
+		width: 100%;
+		height: 350rpx;
+		margin-top: 20rpx;
+		overflow: hidden;
+		border-radius: 16rpx;
+	}
+
+	.gallery-img {
+		width: 100%;
+		height: 100%;
+	}
+
+	/* 底部操作 */
 	.bottom-actions {
 		display: flex;
 		margin: 40rpx 20rpx 0;
 		gap: 20rpx;
 	}
+
 	.action-btn {
 		flex: 1;
-		height: 88rpx;
-		border-radius: 44rpx;
 		display: flex;
-		justify-content: center;
 		align-items: center;
+		justify-content: center;
+		height: 88rpx;
 		font-size: 30rpx;
 		font-weight: bold;
+		border-radius: 44rpx;
 	}
-	.favorite { background-color: #E8F0F2; color: #1A4B5C; }
-	.share { background-color: #1A4B5C; color: #fff; }
+
+	.favorite {
+		color: #1A4B5C;
+		background-color: #E8F0F2;
+	}
+
+	.favorite.active {
+		color: #FFFFFF;
+		background-color: #F2695A;
+	}
+
+	.share {
+		color: #FFFFFF;
+		background-color: #1A4B5C;
+	}
+
+	.page-sign {
+		margin-top: 24rpx;
+		text-align: center;
+		font-size: 22rpx;
+		color: #A7B7BF;
+	}
 </style>

@@ -336,38 +336,13 @@ function buildStats(species) {
   return profile ? profile.stats : {}
 }
 
-// 生成图片画廊（首图为真实物种图 static/species/{id}-gallery.png，后两张为本地占位图；
-// 后期可替换为真实图片；离线可运行）
+// 生成图片画廊：首图为物种真实图，第二张为本地占位图。
+// 详情页会按需补齐到 3 张，这里不再引用不存在的 gallery-3.png。
 function buildImages(id) {
   return [
     '/static/species/' + id + '-gallery.png',
-    '/static/species/gallery-2.png',
-    '/static/species/gallery-3.png'
+    '/static/species/gallery-2.png'
   ]
-}
-
-// 生成富文本介绍——字符串写法（保留对照）：返回 HTML 字符串，是 rich-text nodes 的另一种格式。
-// rich-text 拿到字符串后要在组件内部解析一次；App-nvue 与支付宝小程序不支持字符串格式
-function buildDescription(species, stats, images) {
-  const profile = speciesProfiles[species.id] || {}
-  const intro = profile.intro || ''
-  const morphology = profile.morphology || ''
-  const habits = (profile.habits || []).map(item =>
-    '<li style="margin:8rpx 0;"><strong>' + item[0] + '</strong>：' + item[1] + '</li>'
-  ).join('')
-  const conservation = profile.conservation || ''
-  return '<h3 style="font-size:32rpx;font-weight:700;color:#14304A;margin:28rpx 0 14rpx;">物种简介</h3>' +
-    '<p style="font-size:28rpx;color:#37506A;line-height:1.8;margin:14rpx 0;">' + species.desc + '。' + intro + '</p>' +
-    '<h3 style="font-size:32rpx;font-weight:700;color:#14304A;margin:28rpx 0 14rpx;">形态特征</h3>' +
-    '<p style="font-size:28rpx;color:#37506A;line-height:1.8;margin:14rpx 0;">' + morphology + '</p>' +
-    '<img style="max-width:100%;border-radius:16rpx;margin:16rpx 0;display:block;" src="' + images[0] + '" />' +
-    '<h3 style="font-size:32rpx;font-weight:700;color:#14304A;margin:28rpx 0 14rpx;">生活习性</h3>' +
-    '<p style="font-size:28rpx;color:#37506A;line-height:1.8;margin:14rpx 0;">' + species.name + '主要分布于' + stats['分布'] + '，寿命约 ' + stats['寿命'] + '。</p>' +
-    '<ul style="font-size:28rpx;color:#37506A;line-height:1.9;padding-left:40rpx;margin:14rpx 0;">' +
-      habits +
-    '</ul>' +
-    '<h3 style="font-size:32rpx;font-weight:700;color:#14304A;margin:28rpx 0 14rpx;">保护现状</h3>' +
-    '<p style="font-size:28rpx;color:#37506A;line-height:1.8;margin:14rpx 0;">目前' + species.name + '的保护等级为 <strong style="color:#F2695A;">' + stats['保护等级'] + '</strong>。' + conservation + '</p>'
 }
 
 // === 节点数组写法（当前使用，官方推荐）===
@@ -390,9 +365,12 @@ function pNode(content) {
   }
 }
 
-// 生成富文本介绍——节点数组写法：与上方字符串写法 buildDescription 内容完全一致，可对照阅读
+// 生成富文本介绍（节点数组）
 function buildDescriptionNodes(species, stats, images) {
   const profile = speciesProfiles[species.id] || {}
+  const distribution = stats['分布'] || '相关海域'
+  const lifespan = stats['寿命'] || '未知'
+  const conservationLevel = stats['保护等级'] || '未评估'
   const habits = (profile.habits || []).map(item => ({
     name: 'li',
     attrs: { style: 'margin:8rpx 0;' },
@@ -409,12 +387,12 @@ function buildDescriptionNodes(species, stats, images) {
     // 卡内图片限宽，避免撑破卡片
     { name: 'img', attrs: { style: 'max-width:100%;border-radius:16rpx;margin:16rpx 0;display:block;', src: images[0] } },
     h3Node('生活习性'),
-    pNode(species.name + '主要分布于' + stats['分布'] + '，寿命约 ' + stats['寿命'] + '。'),
+    pNode(species.name + '主要分布于' + distribution + '，寿命约 ' + lifespan + '。'),
     { name: 'ul', attrs: { style: 'font-size:28rpx;color:#37506A;line-height:1.9;padding-left:40rpx;margin:14rpx 0;' }, children: habits },
     h3Node('保护现状'),
     pNode([
       { type: 'text', text: '目前' + species.name + '的保护等级为 ' },
-      { name: 'strong', attrs: { style: 'color:#F2695A;' }, children: [{ type: 'text', text: stats['保护等级'] }] },
+      { name: 'strong', attrs: { style: 'color:#F2695A;' }, children: [{ type: 'text', text: conservationLevel }] },
       { type: 'text', text: '。' + (profile.conservation || '') }
     ])
   ]
@@ -423,9 +401,8 @@ function buildDescriptionNodes(species, stats, images) {
 export function getSpeciesDetail(id) {
   const numId = Number(id) || 1
   const species = speciesList.find(item => item.id === numId) || speciesList[0]
-  const images = buildImages(numId)
+  const images = buildImages(species.id)
   const stats = buildStats(species)
-  const description = buildDescription(species, stats, images) // 字符串写法（保留对照）
-  const descriptionNodes = buildDescriptionNodes(species, stats, images) // 节点数组写法（当前使用）
-  return { ...species, images, stats, description, descriptionNodes }
+  const descriptionNodes = buildDescriptionNodes(species, stats, images)
+  return { ...species, images, stats, descriptionNodes }
 }

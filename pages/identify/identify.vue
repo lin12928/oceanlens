@@ -54,7 +54,7 @@
 						<view class="score-label">% 置信度</view>
 					</view>
 				</view>
-				<view class="check-detail">点击查看物种详情 ></view>
+				<view class="check-detail">{{ resultData.best.unknown ? '该物种暂未收录，已记录识别名称' : '点击查看物种详情 >' }}</view>
 			</view>
 
 			<!-- 其他可能 -->
@@ -138,7 +138,6 @@
 					this.calcFileSize();
 					// 生成持久缩略图（H5 的 blob 地址刷新即失效，不能存历史）
 					this.thumbData = await this.makeThumb(fileObj);
-					this.saveHistory();
 					uni.hideLoading();
 					uni.showToast({ title: '图片处理完成', icon: 'success' });
 				};
@@ -165,7 +164,6 @@
 							success: (r) => {
 								this.base64Data = 'data:image/jpeg;base64,' + r.data;
 								this.calcFileSize();
-								this.saveHistory();
 								uni.hideLoading();
 								uni.showToast({ title: '图片处理完成', icon: 'success' });
 							},
@@ -173,6 +171,31 @@
 								uni.hideLoading();
 								uni.showToast({ title: 'Base64转换失败', icon: 'none' });
 							}
+						});
+						// #endif
+
+						// #ifdef APP-PLUS
+						plus.io.resolveLocalFileSystemURL(compressedPath, (entry) => {
+							entry.file((file) => {
+								const reader = new plus.io.FileReader();
+								reader.onloadend = (event) => {
+									this.base64Data = String((event && event.target && event.target.result) || '');
+									this.calcFileSize();
+									uni.hideLoading();
+									uni.showToast({ title: '图片处理完成', icon: 'success' });
+								};
+								reader.onerror = () => {
+									uni.hideLoading();
+									uni.showToast({ title: '图片读取失败', icon: 'none' });
+								};
+								reader.readAsDataURL(file);
+							}, () => {
+								uni.hideLoading();
+								uni.showToast({ title: '读取文件失败', icon: 'none' });
+							});
+						}, () => {
+							uni.hideLoading();
+							uni.showToast({ title: '读取文件失败', icon: 'none' });
 						});
 						// #endif
 					},
@@ -221,42 +244,46 @@
 			},
 
 			// 真实调用百度 AI 识别
-						// 真实调用百度 AI 识别
-						async startRecognize() {
-							if (!this.imagePath) return;
-							this.isRecognizing = true;
-							uni.showLoading({ title: 'AI 识别中...' });
-			
-							try {
-								// 调用 API (注意：baiduai.js 内部会自己转换 Base64，我们只需要传本地路径)
-								const res = await baiduAI.recognize(this.imagePath);
-			
-								if (res && res.results && res.results.length > 0) {
-									// 匹配本地数据
-									const best = this.matchSpecies(res.results[0]);
-									const others = res.results.slice(1).map(item => this.matchSpecies(item));
-			
-									this.resultData = { best, others };
-									uni.hideLoading();
-									uni.showToast({ title: '识别完成', icon: 'success' });
-								} else {
-									uni.hideLoading();
-									uni.showToast({ title: '未识别出物种', icon: 'none' });
-								}
-							} catch (error) {
-								uni.hideLoading();
-								console.error('百度AI识别失败：', error);
-								uni.showToast({ title: '识别失败，请重试', icon: 'none' });
-							} finally {
-								this.isRecognizing = false;
-							}
-						},
+			async startRecognize() {
+				if (!this.imagePath) return;
+				this.isRecognizing = true;
+				uni.showLoading({ title: 'AI 识别中...' });
+
+				try {
+					// baiduai.js 内部负责把图片转成 Base64，这里只传本地路径
+					const res = await baiduAI.recognize(this.imagePath);
+
+					if (res && res.results && res.results.length > 0) {
+						const best = this.matchSpecies(res.results[0]);
+						const others = res.results.slice(1).map(item => this.matchSpecies(item));
+
+						this.resultData = { best, others };
+						// 识别成功后才写历史，避免"选过图"被当成"识别过"
+						this.saveHistory(this.resultData);
+						uni.hideLoading();
+						uni.showToast({ title: '识别完成', icon: 'success' });
+					} else {
+						uni.hideLoading();
+						uni.showToast({ title: '未识别出物种', icon: 'none' });
+					}
+				} catch (error) {
+					uni.hideLoading();
+					console.error('百度AI识别失败：', error);
+					uni.showToast({
+						title: (error && error.message) || '识别失败，请重试',
+						icon: 'none',
+						duration: 2500
+					});
+				} finally {
+					this.isRecognizing = false;
+				}
+			},
 
 			// 将百度识别的名字匹配到本地 mock 数据
 			matchSpecies(resultItem) {
-				// 简单匹配逻辑：找到名字包含或者被包含的
+				const name = String((resultItem && resultItem.name) || '');
 				const local = speciesList.find(s =>
-					s.name.includes(resultItem.name) || resultItem.name.includes(s.name)
+					s.name.includes(name) || name.includes(s.name)
 				);
 
 				if (local) {
@@ -264,32 +291,38 @@
 						id: local.id,
 						name: local.name,
 						category: local.category,
-						image: local.image, // 使用本地图片
+						image: local.image,
 						score: resultItem.score
 					};
 				}
 
-				// 找不到就返回默认值
+				// 本地未收录：不伪造 id，避免点进错误的物种详情
 				return {
-					id: 1,
-					name: resultItem.name,
-					category: '未知分类',
-					image: '/static/species/1.png',
-					score: resultItem.score
+					id: null,
+					name: name || '未知物种',
+					category: '暂未收录',
+					image: '/static/species/placeholder-1.png',
+					score: resultItem ? resultItem.score : '',
+					unknown: true
 				};
 			},
 
 			goToSpeciesDetail(id) {
+				if (!id) {
+					uni.showToast({ title: '该物种暂未收录，无法查看详情', icon: 'none' });
+					return;
+				}
 				uni.navigateTo({ url: '/pages/detail/detail?id=' + id });
 			},
 
 			// 写入识别历史（H5 的 blob: 地址是临时句柄，刷新即失效，禁止落盘）
-			saveHistory() {
+			saveHistory(resultData) {
 				if (!this.imagePath && !this.base64Data) return;
 
 				let historyList = uni.getStorageSync('recognize_history');
 				if (!Array.isArray(historyList)) historyList = [];
 
+				const best = (resultData && resultData.best) || {};
 				const newRecord = {
 					id: Date.now(),
 					// #ifdef H5
@@ -300,7 +333,10 @@
 					// #endif
 					thumb: this.thumbData || '', // 缩略图 dataURL（持久，历史列表显示用）
 					base64Data: this.base64Data,
-					time: new Date().toLocaleString()
+					time: new Date().toLocaleString(),
+					resultId: best.id || null,
+					resultName: best.name || '',
+					resultScore: best.score || ''
 				};
 
 				historyList.unshift(newRecord);

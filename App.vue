@@ -1,17 +1,39 @@
 <script>
+	import { restore } from '@/store/user.js'
+
 	export default {
 		onLaunch: function() {
-			console.log('App Launch')
+			// 启动就恢复登录态：个人中心、首页入口都能立即拿到用户
+			restore().catch((e) => {
+				console.warn('[App] 恢复会话失败:', e)
+			})
 		},
-		onShow: function() {
-			console.log('App Show')
-		},
-		onHide: function() {
-			console.log('App Hide')
+		onShow: function() {},
+		onHide: function() {},
+		onError: function(err) {
+			console.error('[App] 未捕获错误:', err)
 		}
 	}
 </script>
 
 <style>
-	/*每个页面公共css */
+	/* 全局设计变量：新页面统一用 var(--c-xxx, 兜底值) 取值 */
+	page {
+		--c-primary: #0E8C9E;
+		--c-deep: #1A4B5C;
+		--c-ink: #14304A;
+		--c-mint: #8BC5D6;
+		--c-accent: #F2695A;
+		--c-bg: #F4F7F9;
+		--c-card: #FFFFFF;
+		--c-sub: #5B7280;
+		--c-muted: #9AABB3;
+		--c-line: rgba(26, 75, 92, 0.10);
+	}
+
+	view,
+	text,
+	input {
+		box-sizing: border-box;
+	}
 </style>

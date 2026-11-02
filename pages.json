@@ -4,7 +4,7 @@
 			"path": "pages/index/index",
 			"style": {
 				"navigationBarTitleText": "海洋生物识别APP",
-				"navigationBarBackgroundColor": "#F8F8F8",
+				"navigationBarBackgroundColor": "#1A4B5C",
 				"navigationBarTextStyle": "white"
 			}
 		},
@@ -20,6 +20,7 @@
 		{
 			"path": "pages/detail/detail",
 			"style": {
+				"navigationStyle": "custom",
 				"navigationBarTitleText": "物种详细",
 				"navigationBarBackgroundColor": "#F8F8F8"
 			}
@@ -33,19 +34,47 @@
 			}
 		},
 		{
-					"path": "pages/identify/history",
-					"style": {
-						"navigationBarTitleText": "识别历史",
-						"navigationBarBackgroundColor": "#1A4B5C",
-						"navigationBarTextStyle": "white"
-					}
-				},
+			"path": "pages/identify/history",
+			"style": {
+				"navigationBarTitleText": "识别历史",
+				"navigationBarBackgroundColor": "#1A4B5C",
+				"navigationBarTextStyle": "white"
+			}
+		},
 		{
 			"path": "pages/chat/chat",
 			"style": {
 				"navigationStyle": "custom",
 				"navigationBarTitleText": "AI问答",
 				"backgroundColor": "#f6fafb"
+			}
+		},
+		{
+			"path": "pages/login/login",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#F4F7F9"
+			}
+		},
+		{
+			"path": "pages/register/register",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#F4F7F9"
+			}
+		},
+		{
+			"path": "pages/profile/profile",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#F4F7F9"
+			}
+		},
+		{
+			"path": "pages/profile/favorites",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#F4F7F9"
 			}
 		}
 	],
@@ -54,6 +83,5 @@
 		"navigationBarTitleText": "海洋生物识别APP",
 		"navigationBarBackgroundColor": "#F8F8F8",
 		"backgroundColor": "#F8F8F8"
-	},
-	"uniIdRouter": {}
+	}
 }
