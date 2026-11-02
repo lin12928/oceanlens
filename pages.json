@@ -1,0 +1,59 @@
+{
+	"pages": [
+		{
+			"path": "pages/index/index",
+			"style": {
+				"navigationBarTitleText": "海洋生物识别APP",
+				"navigationBarBackgroundColor": "#F8F8F8",
+				"navigationBarTextStyle": "white"
+			}
+		},
+		{
+			"path": "pages/list/list",
+			"style": {
+				"navigationBarTitleText": "物种百科",
+				"navigationBarBackgroundColor": "#F8F8F8",
+				"enablePullDownRefresh": true,
+				"onReachBottomDistance": 200
+			}
+		},
+		{
+			"path": "pages/detail/detail",
+			"style": {
+				"navigationBarTitleText": "物种详细",
+				"navigationBarBackgroundColor": "#F8F8F8"
+			}
+		},
+		{
+			"path": "pages/identify/identify",
+			"style": {
+				"navigationBarTitleText": "拍照识别",
+				"navigationBarBackgroundColor": "#1A4B5C",
+				"navigationBarTextStyle": "white"
+			}
+		},
+		{
+					"path": "pages/identify/history",
+					"style": {
+						"navigationBarTitleText": "识别历史",
+						"navigationBarBackgroundColor": "#1A4B5C",
+						"navigationBarTextStyle": "white"
+					}
+				},
+		{
+			"path": "pages/chat/chat",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "AI问答",
+				"backgroundColor": "#f6fafb"
+			}
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "海洋生物识别APP",
+		"navigationBarBackgroundColor": "#F8F8F8",
+		"backgroundColor": "#F8F8F8"
+	},
+	"uniIdRouter": {}
+}
