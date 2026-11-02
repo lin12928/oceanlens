@@ -96,7 +96,7 @@ node tools/screenshot.mjs
 ## 安全说明（重要）
 
 - 本项目的"记住密码"按课件要求保存**账号 + 密码明文**到 `rememberLogin`，仅用于教学演示，默认不勾选；真实项目应只保存账号，或使用系统安全存储。
-- 百度 AI 密钥放在 `config/secret.local.js`，该文件已被 `.gitignore` 忽略；仓库里只有 `secret.example.js`。如需公开分享工程，请先到百度云控制台重置 Key。
+- 百度 AI 密钥放在 `config/secret.local.js`（已被 `.gitignore` 忽略），工程用 Vite 的可选加载读取它：**没有这个文件也能正常构建**，只是拍照识别会提示"未配置密钥"。公开分享时可只保留 `secret.example.js`。
 - 本地 mock 的密码散列是演示级实现，不能替代服务端 bcrypt / scrypt / argon2。
 
 ## 已知限制

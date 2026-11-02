@@ -1,12 +1,18 @@
-import secret from './secret.local.js'
-
 /**
  * 百度 AI 配置。
- * 把密钥从 api/baiduai.js 里挪出来，接口层只关心"怎么调"，不关心"密钥是什么"。
+ *
+ * 用 Vite 的 glob 可选加载本地密钥：
+ * - 有 secret.local.js 时正常读取；
+ * - 没有时构建也不会失败，识别会提示"未配置密钥"。
+ * 这样把工程发给别人时，不必连带私钥一起提交。
  */
+const localModules = import.meta.glob('./secret.local.js', { eager: true })
+const localModule = localModules['./secret.local.js']
+const local = (localModule && localModule.default) || localModule || {}
+
 export const BAIDU_AI = {
-	apiKey: (secret && secret.apiKey) || '',
-	secretKey: (secret && secret.secretKey) || ''
+	apiKey: local.apiKey || '',
+	secretKey: local.secretKey || ''
 }
 
 export function hasBaiduKeys() {
