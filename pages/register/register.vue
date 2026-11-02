@@ -88,6 +88,21 @@
 				return passwordStrength(this.formData.password)
 			}
 		},
+		watch: {
+			formData: {
+				deep: true,
+				handler() {
+					if (Object.keys(this.errors).length) this.errors = {}
+				}
+			},
+			agree(value) {
+				if (value && this.errors.agree) {
+					const next = Object.assign({}, this.errors)
+					delete next.agree
+					this.errors = next
+				}
+			}
+		},
 		methods: {
 			validate() {
 				const errors = {}
@@ -142,20 +157,20 @@
 						studentId: username
 					})
 					toast('注册成功，请登录', 'success')
+					// 成功后保持 disabled，直到页面跳走
 					setTimeout(() => {
 						uni.redirectTo({
 							url: '/pages/login/login?username=' + encodeURIComponent(username)
 						})
 					}, 600)
 				} catch (e) {
+					this.submitting = false
 					if (e && e.code === 1002) {
 						this.errors = { username: '该账号已被注册' }
 						toastError('该账号已被注册')
 					} else {
 						toastError((e && e.message) || '注册失败，请重试')
 					}
-				} finally {
-					this.submitting = false
 				}
 			},
 			showAgreement() {

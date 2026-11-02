@@ -79,6 +79,15 @@
 				redirect: ''
 			}
 		},
+		watch: {
+			// 用户重新输入时清掉上一次的字段错误，避免红字一直挂着
+			formData: {
+				deep: true,
+				handler() {
+					if (Object.keys(this.errors).length) this.errors = {}
+				}
+			}
+		},
 		onLoad(options) {
 			const query = options || {}
 			if (query.redirect) {
@@ -145,8 +154,10 @@
 					await login(this.formData.username.trim(), this.formData.password)
 					this.saveRemembered()
 					toast('登录成功', 'success')
+					// 成功后保持 disabled，直到页面跳走，避免连点触发两次登录
 					setTimeout(() => this.afterLogin(), 400)
 				} catch (e) {
+					this.submitting = false
 					if (e && e.code === 1003) {
 						this.errors = { password: '账号或密码错误' }
 						toastError('账号或密码错误')
@@ -156,8 +167,6 @@
 					} else {
 						toastError((e && e.message) || '登录失败，请重试')
 					}
-				} finally {
-					this.submitting = false
 				}
 			},
 			afterLogin() {
