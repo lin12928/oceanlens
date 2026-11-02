@@ -1,99 +1,104 @@
-import { reactive } from 'vue'
+import { defineStore } from 'pinia'
 import * as auth from '@/api/auth.js'
 import { KEYS, read, readJSON, write, writeJSON, remove } from '@/utils/storage.js'
+import { syncFavorites } from '@/utils/favorites.js'
 
 /**
- * 登录态单例。
- * 页面只读 userState / 调这里的方法，不直接碰 auth_token、auth_user。
+ * 全局唯一 user 状态容器（Pinia）。
+ *
+ * 课件要求：token / userInfo / isLogin 只放在这里，不重复存第三份；
+ * Storage 只负责持久化，页面通过 Pinia 自动获得响应式更新。
  */
-export const userState = reactive({
-	token: '',
-	user: null,
-	ready: false
+export const useUserStore = defineStore('user', {
+	state: () => ({
+		token: '',
+		userInfo: null,
+		ready: false
+	}),
+	getters: {
+		isLogin: (state) => !!state.token,
+		displayName: (state) => (state.userInfo && state.userInfo.nickname) || '海洋探索者'
+	},
+	actions: {
+		setSession(session) {
+			this.token = session.token
+			this.userInfo = session.user
+			write(KEYS.TOKEN, session.token)
+			writeJSON(KEYS.USER, session.user)
+		},
+
+		clearSession() {
+			this.token = ''
+			this.userInfo = null
+			remove(KEYS.TOKEN)
+			remove(KEYS.USER)
+		},
+
+		/**
+		 * App 启动恢复会话：先用本地缓存点亮界面，再让后端校验一次。
+		 * 校验失败（1004）清会话；网络错误保留缓存，避免离线直接变游客。
+		 */
+		async restore() {
+			if (this.ready) return this.userInfo
+
+			const token = read(KEYS.TOKEN, '')
+			const cached = readJSON(KEYS.USER, null)
+			if (token && cached) {
+				this.token = token
+				this.userInfo = cached
+			}
+			this.ready = true
+			if (!token) return null
+
+			try {
+				const result = await auth.me()
+				this.userInfo = result.user
+				writeJSON(KEYS.USER, result.user)
+				this.syncUserFavorites()
+				return this.userInfo
+			} catch (e) {
+				if (e && e.code === 1004) this.clearSession()
+				return this.userInfo
+			}
+		},
+
+		async login(username, password) {
+			const session = await auth.login(username, password)
+			this.setSession(session)
+			// 后台把服务端收藏并回本地，不阻塞登录跳转
+			this.syncUserFavorites()
+			return session.user
+		},
+
+		async register(payload) {
+			return auth.register(payload)
+		},
+
+		async logout() {
+			try {
+				await auth.logout()
+			} catch (e) {
+				// 退出接口失败也要清本地，否则用户卡在"已登录"
+				console.warn('[user] 退出接口失败:', e)
+			}
+			this.clearSession()
+		},
+
+		updateUser(user) {
+			this.userInfo = user
+			writeJSON(KEYS.USER, user)
+		},
+
+		/** 仅 http 模式有实际请求；local 模式会直接返回 */
+		async syncUserFavorites() {
+			if (!this.userInfo || !this.userInfo.id) return
+			try {
+				await syncFavorites(this.userInfo.id)
+			} catch (e) {
+				console.warn('[user] 收藏同步失败:', e)
+			}
+		}
+	}
 })
 
-function setSession(session) {
-	userState.token = session.token
-	userState.user = session.user
-	write(KEYS.TOKEN, session.token)
-	writeJSON(KEYS.USER, session.user)
-}
-
-export function clearSession() {
-	userState.token = ''
-	userState.user = null
-	remove(KEYS.TOKEN)
-	remove(KEYS.USER)
-}
-
-export function isLoggedIn() {
-	return !!userState.token
-}
-
-/**
- * App 启动时恢复会话。
- * 先用本地缓存把界面点亮，再向 auth.me() 校验一次：
- * 校验失败（过期 / 账号被删）就清掉，避免"看起来登录了，接口全 401"。
- */
-export async function restore() {
-	if (userState.ready) return userState.user
-
-	const token = read(KEYS.TOKEN, '')
-	const cached = readJSON(KEYS.USER, null)
-	if (token && cached) {
-		userState.token = token
-		userState.user = cached
-	}
-	userState.ready = true
-	if (!token) return null
-
-	try {
-		const result = await auth.me()
-		userState.user = result.user
-		writeJSON(KEYS.USER, result.user)
-		return result.user
-	} catch (e) {
-		if (e && e.code === 1004) clearSession()
-		return userState.user
-	}
-}
-
-export async function login(username, password) {
-	const session = await auth.login(username, password)
-	setSession(session)
-	return session.user
-}
-
-export async function register(payload) {
-	return auth.register(payload)
-}
-
-export async function logout() {
-	try {
-		await auth.logout()
-	} catch (e) {
-		// 退出接口失败也要清本地会话，否则用户会卡在"已登录"
-		console.warn('[user] 退出接口失败:', e)
-	}
-	clearSession()
-}
-
-export function updateUser(user) {
-	userState.user = user
-	writeJSON(KEYS.USER, user)
-}
-
-if (typeof uni !== 'undefined' && typeof uni.$on === 'function') {
-	uni.$on('auth:expired', clearSession)
-}
-
-export default {
-	state: userState,
-	restore: restore,
-	login: login,
-	register: register,
-	logout: logout,
-	clearSession: clearSession,
-	updateUser: updateUser,
-	isLoggedIn: isLoggedIn
-}
+export default useUserStore

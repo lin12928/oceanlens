@@ -65,12 +65,15 @@
 <script>
 	import { fetchSpeciesDetail } from '@/api/species.js'
 	import { APP_INFO } from '@/config/app.js'
-	import { userState } from '@/store/user.js'
+	import { useUserStore } from '@/store/user.js'
 	import { requireLogin } from '@/utils/auth-guard.js'
 	import { isFavorite, toggleFavorite } from '@/utils/favorites.js'
 	import { toast } from '@/utils/toast.js'
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				statusBarHeight: uni.getSystemInfoSync().statusBarHeight || 0,
@@ -116,12 +119,13 @@
 			},
 			syncFavorite() {
 				if (!this.detail) return
-				const uid = userState.user ? userState.user.id : ''
+				const user = this.userStore.userInfo
+				const uid = user ? user.id : ''
 				this.favorited = isFavorite(uid, this.detail.id)
 			},
 			toggleFavorite() {
 				if (!requireLogin('/pages/detail/detail?id=' + (this.detail ? this.detail.id : 1))) return
-				const result = toggleFavorite(userState.user.id, this.detail.id)
+				const result = toggleFavorite(this.userStore.userInfo.id, this.detail.id)
 				this.favorited = result
 				toast(result ? '已加入收藏' : '已取消收藏')
 			},

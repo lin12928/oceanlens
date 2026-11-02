@@ -55,12 +55,15 @@
 
 <script>
 	import { APP_INFO, HOME_PAGE, PROFILE_PAGE } from '@/config/app.js'
-	import { login } from '@/store/user.js'
+	import { useUserStore } from '@/store/user.js'
 	import { KEYS, readJSON, writeJSON, remove } from '@/utils/storage.js'
 	import { isUsername, isPassword } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				appName: APP_INFO.name,
@@ -151,7 +154,7 @@
 
 				this.submitting = true
 				try {
-					await login(this.formData.username.trim(), this.formData.password)
+					await this.userStore.login(this.formData.username.trim(), this.formData.password)
 					this.saveRemembered()
 					toast('登录成功', 'success')
 					// 成功后保持 disabled，直到页面跳走，避免连点触发两次登录

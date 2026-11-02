@@ -61,11 +61,14 @@
 
 <script>
 	import { APP_INFO } from '@/config/app.js'
-	import { register } from '@/store/user.js'
+	import { useUserStore } from '@/store/user.js'
 	import { isUsername, isPassword, hasLetterAndDigit, isNickname, passwordStrength } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				studentId: APP_INFO.studentId,
@@ -150,7 +153,7 @@
 				this.submitting = true
 				try {
 					const username = this.formData.username.trim()
-					await register({
+					await this.userStore.register({
 						username: username,
 						password: this.formData.password,
 						nickname: this.formData.nickname.trim(),

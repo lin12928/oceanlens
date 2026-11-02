@@ -15,8 +15,14 @@ app.$mount()
 import {
 	createSSRApp
 } from 'vue'
+import {
+	createPinia
+} from 'pinia'
+
 export function createApp() {
 	const app = createSSRApp(App)
+	// 官方状态容器：全局只有一个 user store，页面自动跟着刷新
+	app.use(createPinia())
 	return {
 		app
 	}

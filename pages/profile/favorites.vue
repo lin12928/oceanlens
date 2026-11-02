@@ -32,11 +32,14 @@
 
 <script>
 	import { speciesList } from '@/mock/data.js'
-	import { userState } from '@/store/user.js'
+	import { useUserStore } from '@/store/user.js'
 	import { listFavorites, toggleFavorite } from '@/utils/favorites.js'
 	import { toast } from '@/utils/toast.js'
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				list: []
@@ -44,10 +47,10 @@
 		},
 		computed: {
 			isLoggedIn() {
-				return !!userState.token
+				return this.userStore.isLogin
 			},
 			uid() {
-				return userState.user ? userState.user.id : ''
+				return this.userStore.userInfo ? this.userStore.userInfo.id : ''
 			}
 		},
 		onShow() {

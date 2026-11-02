@@ -89,7 +89,7 @@
 
 			<view class="note-card">
 				<text class="note-icon">💡</text>
-				<text class="note-text">账号与识别记录只保存在本机，换设备需要重新登录</text>
+				<text class="note-text">{{ authMode === 'http' ? '账号与收藏已同步到本地后端，换浏览器登录可恢复' : '账号与识别记录只保存在本机，换设备需要重新登录' }}</text>
 			</view>
 
 			<view class="logout-btn" v-if="isLoggedIn" @click="handleLogout">退出登录</view>
@@ -100,38 +100,46 @@
 </template>
 
 <script>
-	import { APP_INFO, HOME_PAGE, PROFILE_PAGE } from '@/config/app.js'
-	import { userState, logout } from '@/store/user.js'
+	import { APP_INFO, AUTH_MODE, HOME_PAGE, PROFILE_PAGE } from '@/config/app.js'
+	import { useUserStore } from '@/store/user.js'
 	import { KEYS, remove } from '@/utils/storage.js'
 	import { countFavorites } from '@/utils/favorites.js'
+	import { fetchStats } from '@/api/user.js'
 	import { requireLogin } from '@/utils/auth-guard.js'
 	import { toast } from '@/utils/toast.js'
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				statusBarHeight: uni.getSystemInfoSync().statusBarHeight || 0,
 				studentId: APP_INFO.studentId,
 				version: APP_INFO.version,
+				authMode: AUTH_MODE,
 				recognizeCount: 0,
-				favoriteCount: 0
+				favoriteCount: 0,
+				serverJoinDays: 0
 			}
 		},
 		computed: {
 			isLoggedIn() {
-				return !!userState.token
+				return this.userStore.isLogin
 			},
 			displayName() {
-				return (userState.user && userState.user.nickname) || '海洋探索者'
+				return this.userStore.displayName
 			},
 			displayStudentId() {
-				if (userState.user && (userState.user.studentId || userState.user.username)) {
-					return userState.user.studentId || userState.user.username
+				const user = this.userStore.userInfo
+				if (user && (user.studentId || user.username)) {
+					return user.studentId || user.username
 				}
 				return APP_INFO.studentId
 			},
 			joinDays() {
-				const createdAt = userState.user && userState.user.createdAt
+				if (this.serverJoinDays) return this.serverJoinDays
+				const createdAt = this.userStore.userInfo && this.userStore.userInfo.createdAt
 				if (!createdAt) return 1
 				return Math.max(1, Math.ceil((Date.now() - createdAt) / 86400000))
 			},
@@ -143,10 +151,23 @@
 			this.refreshStats()
 		},
 		methods: {
-			refreshStats() {
+			async refreshStats() {
 				const history = uni.getStorageSync(KEYS.HISTORY)
 				this.recognizeCount = Array.isArray(history) ? history.length : 0
-				this.favoriteCount = this.isLoggedIn && userState.user ? countFavorites(userState.user.id) : 0
+				const user = this.userStore.userInfo
+				this.favoriteCount = this.isLoggedIn && user ? countFavorites(user.id) : 0
+				this.serverJoinDays = 0
+
+				if (AUTH_MODE === 'http' && this.isLoggedIn) {
+					try {
+						const stats = await fetchStats()
+						this.favoriteCount = Number(stats.favoriteCount) || 0
+						this.serverJoinDays = Number(stats.joinDays) || 0
+					} catch (e) {
+						// 后端不可用就保留本地统计，页面不崩
+						console.warn('[profile] 读取服务端统计失败:', e)
+					}
+				}
 			},
 			goBack() {
 				const pages = getCurrentPages()
@@ -176,7 +197,7 @@
 			},
 			openAccount() {
 				if (!requireLogin(PROFILE_PAGE)) return
-				const user = userState.user || {}
+				const user = this.userStore.userInfo || {}
 				const created = user.createdAt ? this.formatDate(user.createdAt) : '未知'
 				uni.showModal({
 					title: '账号信息',
@@ -199,9 +220,10 @@
 				})
 			},
 			openAbout() {
+				const dataNote = AUTH_MODE === 'http' ? '账号与收藏保存在本地后端服务' : '数据仅保存在本机'
 				uni.showModal({
 					title: APP_INFO.name,
-					content: '版本：v' + APP_INFO.version + '\n作者：' + APP_INFO.author + '\n学号：' + APP_INFO.studentId + '\n\n本作品为移动应用开发课程作业，数据仅保存在本机。',
+					content: '版本：v' + APP_INFO.version + '\n作者：' + APP_INFO.author + '\n学号：' + APP_INFO.studentId + '\n\n本作品为移动应用开发课程作业，' + dataNote + '。',
 					showCancel: false,
 					confirmText: '知道了'
 				})
@@ -213,7 +235,7 @@
 					confirmText: '退出',
 					success: async (res) => {
 						if (!res.confirm) return
-						await logout()
+						await this.userStore.logout()
 						this.refreshStats()
 						toast('已退出登录')
 					}

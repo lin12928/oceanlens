@@ -9,7 +9,11 @@ export const APP_INFO = {
 	studentId: '2502580009'
 }
 
-/** 认证实现：local = 本地模拟；http = 走 /api（需要 server/ 或真实后端） */
+/**
+ * 认证实现：
+ * - 'local'：本地 mock，打开就能跑，适合课堂演示；
+ * - 'http' ：走 /api（需要先启动 server/，见 README）。
+ */
 export const AUTH_MODE = 'local'
 
 /** HTTP 模式下所有接口的统一前缀 */

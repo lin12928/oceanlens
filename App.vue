@@ -1,12 +1,17 @@
 <script>
-	import { restore } from '@/store/user.js'
+	import { useUserStore } from '@/store/user.js'
 
 	export default {
 		onLaunch: function() {
+			const userStore = useUserStore()
 			// 启动就恢复登录态：个人中心、首页入口都能立即拿到用户
-			restore().catch((e) => {
+			userStore.restore().catch((e) => {
 				console.warn('[App] 恢复会话失败:', e)
 			})
+			// request.js 捕获 401 后广播，这里统一清掉 Pinia 状态
+			if (typeof uni.$on === 'function') {
+				uni.$on('auth:expired', () => userStore.clearSession())
+			}
 		},
 		onShow: function() {},
 		onHide: function() {},
