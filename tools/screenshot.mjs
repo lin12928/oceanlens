@@ -193,7 +193,14 @@ async function main() {
 		cdp.close()
 	} finally {
 		if (process.platform === 'win32') {
+			// Chrome 的子进程会被系统托管，launcher 的 PID 可能已经退出，
+			// 先按 PID 杀树，再按本次专用的 user-data-dir 兜底清理
 			spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' })
+			const psCommand = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${userDataDir}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+			spawnSync('powershell.exe', ['-NoProfile', '-Command', psCommand], { stdio: 'ignore' })
+			try {
+				fs.rmSync(userDataDir, { recursive: true, force: true })
+			} catch (e) {}
 		} else {
 			chrome.kill()
 		}
