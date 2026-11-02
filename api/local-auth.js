@@ -1,6 +1,7 @@
 import { DEMO_ACCOUNT, TOKEN_TTL } from '@/config/app.js'
 import { KEYS, read, readJSON, writeJSON } from '@/utils/storage.js'
 import { hashPassword, randomSalt, verifyPassword } from '@/utils/hash.js'
+import { isPassword, hasLetterAndDigit } from '@/utils/validate.js'
 import { ApiError } from './error.js'
 
 /**
@@ -148,4 +149,30 @@ export async function checkUsername(username) {
 	await sleep(180)
 	const users = seedUsers()
 	return { available: !findUser(users, username) }
+}
+
+export async function changePassword(oldPassword, newPassword) {
+	await latency()
+	if (!isPassword(newPassword) || !hasLetterAndDigit(newPassword)) {
+		throw new ApiError(1001, '新密码为 6–20 位，且同时包含字母和数字')
+	}
+	if (String(oldPassword) === String(newPassword)) {
+		throw new ApiError(1001, '新密码不能与当前密码相同')
+	}
+
+	const current = await me()
+	const users = seedUsers()
+	const user = users.find((item) => item.id === current.user.id)
+	if (!user) throw new ApiError(1004, '账号不存在，请重新登录')
+	if (!verifyPassword(oldPassword, user.salt, user.passwordHash)) {
+		throw new ApiError(1003, '当前密码不正确')
+	}
+
+	const salt = randomSalt()
+	user.salt = salt
+	user.passwordHash = hashPassword(newPassword, salt)
+	if (!writeJSON(KEYS.USERS, users)) {
+		throw new ApiError(1006, '本地存储写入失败，请清理浏览器空间后重试')
+	}
+	return { changed: true }
 }

@@ -6,6 +6,7 @@ const { sendOk, sendError } = require('./lib/http')
 const authRoutes = require('./routes/auth')
 const userRoutes = require('./routes/user')
 const favoriteRoutes = require('./routes/favorites')
+const recognitionRoutes = require('./routes/recognitions')
 
 function health(req, res) {
 	sendOk(res, {
@@ -27,10 +28,16 @@ function registerRoutes() {
 
 	router.add('PATCH', '/api/user/profile', userRoutes.profile)
 	router.add('GET', '/api/user/stats', userRoutes.stats)
+	router.add('POST', '/api/user/password', userRoutes.password)
 
 	router.add('GET', '/api/user/favorites', favoriteRoutes.list)
 	router.add('PUT', '/api/user/favorites/:speciesId', favoriteRoutes.add)
 	router.add('DELETE', '/api/user/favorites/:speciesId', favoriteRoutes.remove)
+
+	router.add('POST', '/api/user/recognitions', recognitionRoutes.create)
+	router.add('GET', '/api/user/recognitions', recognitionRoutes.list)
+	router.add('DELETE', '/api/user/recognitions', recognitionRoutes.clear)
+	router.add('DELETE', '/api/user/recognitions/:id', recognitionRoutes.remove)
 }
 
 function createServer() {

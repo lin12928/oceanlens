@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS recognitions (
 	species_id TEXT,
 	species_name TEXT NOT NULL,
 	score TEXT NOT NULL DEFAULT '',
+	thumb TEXT NOT NULL DEFAULT '',
+	client_id TEXT,
 	created_at INTEGER NOT NULL,
 	FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -49,9 +51,25 @@ function init() {
 	db.exec('PRAGMA journal_mode = WAL')
 	db.exec('PRAGMA foreign_keys = ON')
 	db.exec(SCHEMA)
-	db.exec('PRAGMA user_version = 1')
+	migrate()
 	seed()
 	return db
+}
+
+function migrate() {
+	const columns = db.prepare("SELECT name FROM pragma_table_info('recognitions')").all()
+		.map((row) => row.name)
+	if (!columns.includes('thumb')) {
+		db.exec("ALTER TABLE recognitions ADD COLUMN thumb TEXT NOT NULL DEFAULT ''")
+	}
+	if (!columns.includes('client_id')) {
+		db.exec('ALTER TABLE recognitions ADD COLUMN client_id TEXT')
+	}
+	db.exec(`
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_recognitions_client
+		ON recognitions(user_id, client_id)
+	`)
+	db.exec('PRAGMA user_version = 2')
 }
 
 function seed() {
@@ -145,6 +163,11 @@ function updateProfile(id, patch = {}) {
 	return findById(id)
 }
 
+function updatePassword(id, salt, hash) {
+	db.prepare('UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?')
+		.run(salt, hash, id)
+}
+
 function bumpTokenVersion(id) {
 	db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').run(id)
 }
@@ -170,6 +193,105 @@ function countFavorites(userId) {
 	return row ? Number(row.n) : 0
 }
 
+function toPublicRecognition(row) {
+	if (!row) return null
+	return {
+		id: row.id,
+		clientId: row.client_id || '',
+		speciesId: row.species_id || '',
+		speciesName: row.species_name,
+		score: row.score || '',
+		thumb: row.thumb || '',
+		createdAt: row.created_at
+	}
+}
+
+function findRecognition(userId, id) {
+	return db.prepare('SELECT * FROM recognitions WHERE id = ? AND user_id = ?').get(id, userId)
+}
+
+function insertRecognition({ userId, clientId, speciesId, speciesName, score, thumb }) {
+	const cid = clientId ? String(clientId) : null
+	if (cid) {
+		const existing = db.prepare('SELECT * FROM recognitions WHERE user_id = ? AND client_id = ?')
+			.get(userId, cid)
+		if (existing) return existing
+	}
+
+	const id = 'r_' + crypto.randomUUID()
+	try {
+		db.prepare(`
+			INSERT INTO recognitions (id, user_id, species_id, species_name, score, thumb, client_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`).run(
+			id,
+			userId,
+			speciesId ? String(speciesId) : null,
+			speciesName,
+			score || '',
+			thumb || '',
+			cid,
+			Date.now()
+		)
+	} catch (e) {
+		if (cid && /UNIQUE constraint failed/i.test(String(e && e.message))) {
+			const existing = db.prepare('SELECT * FROM recognitions WHERE user_id = ? AND client_id = ?')
+				.get(userId, cid)
+			if (existing) return existing
+		}
+		throw e
+	}
+
+	trimRecognitions(userId, 50)
+	return findRecognition(userId, id)
+}
+
+function listRecognitions(userId, limit = 20, before = null) {
+	const size = Math.min(50, Math.max(1, Number(limit) || 20))
+	if (before) {
+		return db.prepare(`
+			SELECT * FROM recognitions
+			WHERE user_id = ? AND created_at < ?
+			ORDER BY created_at DESC
+			LIMIT ?
+		`).all(userId, Number(before), size)
+	}
+	return db.prepare(`
+		SELECT * FROM recognitions
+		WHERE user_id = ?
+		ORDER BY created_at DESC
+		LIMIT ?
+	`).all(userId, size)
+}
+
+function countRecognitions(userId) {
+	const row = db.prepare('SELECT COUNT(*) AS n FROM recognitions WHERE user_id = ?').get(userId)
+	return row ? Number(row.n) : 0
+}
+
+function trimRecognitions(userId, max) {
+	const row = db.prepare('SELECT COUNT(*) AS n FROM recognitions WHERE user_id = ?').get(userId)
+	const extra = (row ? Number(row.n) : 0) - max
+	if (extra <= 0) return
+	db.prepare(`
+		DELETE FROM recognitions
+		WHERE id IN (
+			SELECT id FROM recognitions
+			WHERE user_id = ?
+			ORDER BY created_at ASC
+			LIMIT ?
+		)
+	`).run(userId, extra)
+}
+
+function deleteRecognition(userId, id) {
+	db.prepare('DELETE FROM recognitions WHERE id = ? AND user_id = ?').run(id, userId)
+}
+
+function clearRecognitions(userId) {
+	db.prepare('DELETE FROM recognitions WHERE user_id = ?').run(userId)
+}
+
 function healthCheck() {
 	const row = db.prepare('SELECT 1 AS ok').get()
 	return !!(row && Number(row.ok) === 1)
@@ -190,11 +312,20 @@ module.exports = {
 	createUser,
 	touchLogin,
 	updateProfile,
+	updatePassword,
 	bumpTokenVersion,
 	listFavorites,
 	addFavorite,
 	removeFavorite,
 	countFavorites,
+	toPublicRecognition,
+	findRecognition,
+	insertRecognition,
+	listRecognitions,
+	countRecognitions,
+	trimRecognitions,
+	deleteRecognition,
+	clearRecognitions,
 	healthCheck,
 	close
 }

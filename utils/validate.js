@@ -24,6 +24,10 @@ export function isNickname(value) {
 	return length >= 2 && length <= 12
 }
 
+export function isBio(value) {
+	return Array.from(String(value || '')).length <= 60
+}
+
 export function passwordStrength(value) {
 	const password = String(value || '')
 	if (!password) return { level: 0, label: '' }

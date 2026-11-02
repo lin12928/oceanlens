@@ -41,6 +41,15 @@ export function updateProfile(patch) {
 	return request({ url: '/user/profile', method: 'PATCH', data: patch })
 }
 
+export function changePassword(oldPassword, newPassword) {
+	if (AUTH_MODE === 'local') return local.changePassword(oldPassword, newPassword)
+	return request({
+		url: '/user/password',
+		method: 'POST',
+		data: { oldPassword: oldPassword, newPassword: newPassword }
+	})
+}
+
 export function checkUsername(username) {
 	if (AUTH_MODE === 'local') return local.checkUsername(username)
 	return request({

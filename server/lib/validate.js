@@ -31,6 +31,26 @@ function isSpeciesId(value) {
 	return /^\d{1,6}$/.test(asString(value))
 }
 
+function isSpeciesName(value) {
+	const length = Array.from(asString(value).trim()).length
+	return length >= 1 && length <= 40
+}
+
+function isScore(value) {
+	return asString(value).length <= 10
+}
+
+function isThumb(value) {
+	const thumb = asString(value)
+	if (!thumb) return true
+	return thumb.indexOf('data:image/') === 0 && thumb.length <= 48 * 1024
+}
+
+function isClientId(value) {
+	const clientId = asString(value)
+	return !clientId || clientId.length <= 40
+}
+
 module.exports = {
 	asString,
 	isUsername,
@@ -38,5 +58,9 @@ module.exports = {
 	hasLetterAndDigit,
 	isNickname,
 	isBio,
-	isSpeciesId
+	isSpeciesId,
+	isSpeciesName,
+	isScore,
+	isThumb,
+	isClientId
 }

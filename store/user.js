@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import * as auth from '@/api/auth.js'
 import { KEYS, read, readJSON, write, writeJSON, remove } from '@/utils/storage.js'
 import { syncFavorites } from '@/utils/favorites.js'
+import { syncHistory } from '@/utils/recognitions.js'
 
 /**
  * 全局唯一 user 状态容器（Pinia）。
@@ -55,6 +56,7 @@ export const useUserStore = defineStore('user', {
 				this.userInfo = result.user
 				writeJSON(KEYS.USER, result.user)
 				this.syncUserFavorites()
+				this.syncUserHistory()
 				return this.userInfo
 			} catch (e) {
 				if (e && e.code === 1004) this.clearSession()
@@ -65,8 +67,9 @@ export const useUserStore = defineStore('user', {
 		async login(username, password) {
 			const session = await auth.login(username, password)
 			this.setSession(session)
-			// 后台把服务端收藏并回本地，不阻塞登录跳转
+			// 后台把服务端收藏 / 历史并回本地，不阻塞登录跳转
 			this.syncUserFavorites()
+			this.syncUserHistory()
 			return session.user
 		},
 
@@ -89,6 +92,19 @@ export const useUserStore = defineStore('user', {
 			writeJSON(KEYS.USER, user)
 		},
 
+		async updateProfile(patch) {
+			const result = await auth.updateProfile(patch)
+			this.updateUser(result.user)
+			return result.user
+		},
+
+		async changePassword(oldPassword, newPassword) {
+			const result = await auth.changePassword(oldPassword, newPassword)
+			// 改密后旧 token 已失效（http 端 token_version++），本地也强制重新登录
+			this.clearSession()
+			return result
+		},
+
 		/** 仅 http 模式有实际请求；local 模式会直接返回 */
 		async syncUserFavorites() {
 			if (!this.userInfo || !this.userInfo.id) return
@@ -96,6 +112,16 @@ export const useUserStore = defineStore('user', {
 				await syncFavorites(this.userInfo.id)
 			} catch (e) {
 				console.warn('[user] 收藏同步失败:', e)
+			}
+		},
+
+		/** 把本地旧识别历史一次性迁移到服务端（http 模式） */
+		async syncUserHistory() {
+			if (!this.userInfo || !this.userInfo.id) return
+			try {
+				await syncHistory(this.userInfo.id)
+			} catch (e) {
+				console.warn('[user] 识别历史同步失败:', e)
 			}
 		}
 	}

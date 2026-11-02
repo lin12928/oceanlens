@@ -2,12 +2,19 @@
 	<view class="history-container">
 		<view class="header">
 			<view class="header-title">识别历史记录</view>
-			<view class="header-clear" v-if="historyList.length" @click="clearAll">清空</view>
+			<view class="header-right">
+				<text class="sync-badge" :class="'sync-' + syncState">{{ syncText }}</text>
+				<view class="header-clear" v-if="historyList.length" @click="clearAll">清空</view>
+			</view>
 		</view>
 
-		<view v-if="historyList.length === 0" class="empty-state">
+		<view v-if="loading" class="loading-state">
+			<text class="loading-text">正在同步云端记录…</text>
+		</view>
+
+		<view v-else-if="historyList.length === 0" class="empty-state">
 			<text class="empty-icon">📭</text>
-			<text class="empty-text">暂无历史记录，去拍一张吧！</text>
+			<text class="empty-text">{{ emptyText }}</text>
 			<view class="empty-btn" @click="goIdentify">去拍照识别</view>
 		</view>
 
@@ -27,7 +34,7 @@
 					<view class="history-status" v-else-if="!getImageSrc(item)">❌ 图片已失效</view>
 					<view class="history-status pending" v-else>💾 未记录识别结果</view>
 				</view>
-				<view class="delete-btn" @click="deleteRecord(item.id)">删除</view>
+				<view class="delete-btn" @click="deleteRecord(item)">删除</view>
 			</view>
 		</view>
 
@@ -36,19 +43,79 @@
 </template>
 
 <script>
+	import { AUTH_MODE } from '@/config/app.js'
 	import { APP_INFO } from '@/config/app.js'
+	import { useUserStore } from '@/store/user.js'
+	import {
+		readLocalHistory,
+		writeLocalHistory,
+		fetchServerHistory,
+		removeHistoryItem,
+		clearHistory
+	} from '@/utils/recognitions.js'
+	import { toast } from '@/utils/toast.js'
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				studentId: APP_INFO.studentId,
-				historyList: []
+				historyList: [],
+				loading: false,
+				syncState: 'local', // local | cloud | fallback | guest
+				serverMode: false
+			}
+		},
+		computed: {
+			syncText() {
+				const map = {
+					local: '仅本机',
+					cloud: '云端同步',
+					fallback: '云端不可用',
+					guest: '未登录 · 仅本机'
+				}
+				return map[this.syncState] || '仅本机'
+			},
+			emptyText() {
+				if (AUTH_MODE === 'http' && !this.userStore.isLogin) {
+					return '暂无本机记录，登录后可同步云端历史'
+				}
+				return '暂无历史记录，去拍一张吧！'
 			}
 		},
 		onShow() {
-			this.historyList = this.normalizeHistory(uni.getStorageSync('recognize_history'))
+			this.loadHistory()
 		},
 		methods: {
+			async loadHistory() {
+				const httpMode = AUTH_MODE === 'http'
+				const loggedIn = this.userStore.isLogin
+
+				if (httpMode && loggedIn) {
+					this.loading = true
+					try {
+						const list = await fetchServerHistory(20)
+						this.historyList = list
+						this.syncState = 'cloud'
+						this.serverMode = true
+					} catch (e) {
+						console.warn('[history] 云端加载失败，回退本机:', e)
+						this.historyList = this.normalizeHistory(readLocalHistory())
+						this.syncState = 'fallback'
+						this.serverMode = false
+					} finally {
+						this.loading = false
+					}
+					return
+				}
+
+				this.historyList = this.normalizeHistory(readLocalHistory())
+				this.serverMode = false
+				this.syncState = httpMode ? 'guest' : 'local'
+			},
+
 			// 存量迁移：抹掉历史遗留的 blob: 死链（这类地址刷新后必然失效）
 			normalizeHistory(raw) {
 				if (!Array.isArray(raw)) return []
@@ -61,16 +128,8 @@
 					}
 					return item
 				})
-				if (changed) this.persist(list)
+				if (changed) writeLocalHistory(list)
 				return list
-			},
-
-			persist(list) {
-				try {
-					uni.setStorageSync('recognize_history', list)
-				} catch (err) {
-					console.warn('历史数据写入失败', err)
-				}
 			},
 
 			// 图片源回退链：缩略图 -> 原图 base64 -> 非 blob 的本地路径
@@ -82,13 +141,13 @@
 				return src.indexOf('blob:') === 0 ? '' : src
 			},
 
-			// 图片加载失败时清掉失效源并回写，避免下次进入继续裂图
+			// 图片加载失败时清掉失效源；本机记录回写，云端记录只改内存
 			onImageError(item) {
 				if (!item) return
 				if (item.thumb) item.thumb = ''
 				else if (item.base64Data) item.base64Data = ''
 				else item.imagePath = ''
-				this.persist(this.historyList)
+				if (!item.serverId) writeLocalHistory(this.historyList)
 			},
 
 			previewImage(item) {
@@ -100,15 +159,19 @@
 				uni.previewImage({ current: this.getImageSrc(item) || urls[0], urls: urls })
 			},
 
-			deleteRecord(id) {
+			deleteRecord(item) {
 				uni.showModal({
 					title: '提示',
 					content: '确定要删除这条记录吗？',
-					success: (res) => {
+					success: async (res) => {
 						if (!res.confirm) return
-						this.historyList = this.historyList.filter(item => item.id !== id)
-						this.persist(this.historyList)
-						uni.showToast({ title: '已删除', icon: 'success' })
+						try {
+							await removeHistoryItem(item)
+							await this.loadHistory()
+							toast('已删除', 'success')
+						} catch (e) {
+							toast((e && e.message) || '删除失败')
+						}
 					}
 				})
 			},
@@ -116,13 +179,17 @@
 			clearAll() {
 				uni.showModal({
 					title: '清空历史',
-					content: '将删除全部识别历史（不影响账号与收藏），确定继续吗？',
+					content: this.serverMode ? '将清空云端与本机全部识别历史，确定继续吗？' : '将删除本机全部识别历史，确定继续吗？',
 					confirmText: '清空',
-					success: (res) => {
+					success: async (res) => {
 						if (!res.confirm) return
-						this.historyList = []
-						this.persist([])
-						uni.showToast({ title: '已清空', icon: 'success' })
+						try {
+							await clearHistory(this.serverMode)
+							await this.loadHistory()
+							toast('已清空', 'success')
+						} catch (e) {
+							toast((e && e.message) || '清空失败')
+						}
 					}
 				})
 			},
@@ -154,12 +221,52 @@
 		color: #1A4B5C;
 	}
 
+	.header-right {
+		display: flex;
+		align-items: center;
+	}
+
+	.sync-badge {
+		margin-right: 16rpx;
+		padding: 6rpx 14rpx;
+		font-size: 20rpx;
+		border-radius: 20rpx;
+		color: #5B7280;
+		background-color: #E8F0F2;
+	}
+
+	.sync-cloud {
+		color: #0E8C9E;
+		background-color: #E6F5F7;
+	}
+
+	.sync-fallback {
+		color: #B26A00;
+		background-color: #FFF3E0;
+	}
+
+	.sync-guest {
+		color: #8EA3AC;
+		background-color: #F1F5F7;
+	}
+
 	.header-clear {
 		padding: 8rpx 24rpx;
 		font-size: 24rpx;
 		color: #E86A5E;
 		border: 2rpx solid rgba(232, 106, 94, 0.4);
 		border-radius: 30rpx;
+	}
+
+	.loading-state {
+		display: flex;
+		justify-content: center;
+		padding: 160rpx 0;
+	}
+
+	.loading-text {
+		font-size: 26rpx;
+		color: #8EA3AC;
 	}
 
 	.empty-state {

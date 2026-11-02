@@ -9,15 +9,18 @@
 				<view class="nav-side"></view>
 			</view>
 
-			<view class="identity">
-				<view class="avatar">
-					<text class="avatar-emoji">{{ isLoggedIn ? '🐬' : '👤' }}</text>
+			<view class="identity" :class="{ editable: isLoggedIn }" @click="goEdit">
+				<view class="avatar" :style="isLoggedIn ? { background: avatarInfo.bg } : {}">
+					<image v-if="isLoggedIn && avatarInfo.image" class="avatar-img" :src="avatarInfo.image"
+						mode="aspectFill"></image>
+					<text v-else class="avatar-emoji">{{ isLoggedIn ? avatarInfo.emoji : '👤' }}</text>
 				</view>
 				<view class="identity-main">
 					<view class="identity-name">{{ isLoggedIn ? displayName : '未登录' }}</view>
 					<view class="identity-sub">
 						{{ isLoggedIn ? '学号 ' + displayStudentId + ' · 第 ' + joinDays + ' 天' : '登录后同步识别记录与收藏' }}
 					</view>
+					<view class="edit-hint" v-if="isLoggedIn">编辑资料 ›</view>
 				</view>
 			</view>
 
@@ -105,6 +108,7 @@
 	import { KEYS, remove } from '@/utils/storage.js'
 	import { countFavorites } from '@/utils/favorites.js'
 	import { fetchStats } from '@/api/user.js'
+	import { resolveAvatar } from '@/utils/avatar.js'
 	import { requireLogin } from '@/utils/auth-guard.js'
 	import { toast } from '@/utils/toast.js'
 
@@ -145,6 +149,10 @@
 			},
 			joinDaysText() {
 				return this.isLoggedIn ? this.joinDays + ' 天' : '—'
+			},
+			avatarInfo() {
+				const user = this.userStore.userInfo
+				return resolveAvatar(user ? user.avatar : '')
 			}
 		},
 		onShow() {
@@ -162,6 +170,7 @@
 					try {
 						const stats = await fetchStats()
 						this.favoriteCount = Number(stats.favoriteCount) || 0
+						this.recognizeCount = Number(stats.recognizeCount) || 0
 						this.serverJoinDays = Number(stats.joinDays) || 0
 					} catch (e) {
 						// 后端不可用就保留本地统计，页面不崩
@@ -195,16 +204,16 @@
 			goChat() {
 				uni.navigateTo({ url: '/pages/chat/chat' })
 			},
+			goEdit() {
+				if (!this.isLoggedIn) {
+					requireLogin(PROFILE_PAGE)
+					return
+				}
+				uni.navigateTo({ url: '/pages/profile/edit' })
+			},
 			openAccount() {
 				if (!requireLogin(PROFILE_PAGE)) return
-				const user = this.userStore.userInfo || {}
-				const created = user.createdAt ? this.formatDate(user.createdAt) : '未知'
-				uni.showModal({
-					title: '账号信息',
-					content: '账号：' + (user.username || '') + '\n昵称：' + (user.nickname || '') + '\n学号：' + (user.studentId || '') + '\n注册时间：' + created + '\n登录有效期：7 天',
-					showCancel: false,
-					confirmText: '知道了'
-				})
+				uni.navigateTo({ url: '/pages/profile/security' })
 			},
 			handleClearCache() {
 				uni.showModal({
@@ -311,6 +320,21 @@
 	.avatar-emoji {
 		font-size: 54rpx;
 		line-height: 1;
+	}
+
+	.avatar-img {
+		width: 100%;
+		height: 100%;
+	}
+
+	.identity.editable {
+		opacity: 1;
+	}
+
+	.edit-hint {
+		margin-top: 8rpx;
+		font-size: 20rpx;
+		color: #A3DFEA;
 	}
 
 	.identity-main {

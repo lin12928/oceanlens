@@ -1,8 +1,16 @@
 const db = require('../lib/db')
+const rate = require('../lib/rate-limit')
 const { readBody, sendOk } = require('../lib/http')
 const { requireUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
-const { asString, isNickname, isBio } = require('../lib/validate')
+const { hashPassword, verifyPassword } = require('../lib/password')
+const {
+	asString,
+	isNickname,
+	isBio,
+	isPassword,
+	hasLetterAndDigit
+} = require('../lib/validate')
 
 async function profile(req, res) {
 	const row = requireUser(req)
@@ -38,8 +46,41 @@ async function stats(req, res) {
 		favoriteCount: db.countFavorites(row.id),
 		joinDays,
 		lastLoginAt: row.last_login_at || 0,
-		recognizeCount: 0
+		recognizeCount: db.countRecognitions(row.id)
 	})
 }
 
-module.exports = { profile, stats }
+async function password(req, res) {
+	const row = requireUser(req)
+	const body = await readBody(req)
+	const oldPassword = asString(body.oldPassword)
+	const newPassword = asString(body.newPassword)
+
+	if (!oldPassword) {
+		throw new HttpError(CODES.PARAM, '请输入当前密码')
+	}
+	if (!isPassword(newPassword) || !hasLetterAndDigit(newPassword)) {
+		throw new HttpError(CODES.PARAM, '新密码为 6–20 位，且同时包含字母和数字')
+	}
+	if (oldPassword === newPassword) {
+		throw new HttpError(CODES.PARAM, '新密码不能与当前密码相同')
+	}
+
+	const key = 'pwd:' + row.id
+	if (rate.tooMany(key, 5, 60 * 1000)) {
+		throw new HttpError(CODES.RATE_LIMIT, '操作太频繁，请稍后再试', 429)
+	}
+
+	if (!verifyPassword(oldPassword, row.password_salt, row.password_hash)) {
+		rate.record(key)
+		throw new HttpError(CODES.BAD_CREDENTIALS, '当前密码不正确')
+	}
+
+	rate.reset(key)
+	const { salt, hash } = hashPassword(newPassword)
+	db.updatePassword(row.id, salt, hash)
+	db.bumpTokenVersion(row.id)
+	sendOk(res, { changed: true })
+}
+
+module.exports = { profile, stats, password }

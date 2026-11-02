@@ -7,9 +7,12 @@
 - **登录**：账号 / 密码、密码明文切换、"记住密码"、登录态持久化、登录后跳转；
 - **注册**：账号唯一性、昵称、密码强度、确认密码、用户协议；
 - **个人中心**：未登录 / 已登录双态、识别记录数、收藏数、使用天数、功能入口、退出登录；
+- **编辑资料**：昵称、个性签名、6 个预设头像；
+- **账号安全**：修改密码，成功后强制重新登录；
 - **收藏**：详情页收藏 / 取消收藏，个人中心查看收藏列表；
-- **后端**：注册 / 登录 / me / logout / 改资料 / 收藏 / 统计，SQLite 持久化；
-- **既有功能**：拍照识别、物种百科、物种详情、识别历史、AI 问答保持可用。
+- **识别历史**：local 模式存本机；http 模式同步结果 + 240px 缩略图，换浏览器可恢复；
+- **后端**：注册 / 登录 / me / logout / 改资料 / 改密码 / 收藏 / 识别历史 / 统计，SQLite 持久化；
+- **既有功能**：拍照识别、物种百科、物种详情、AI 问答保持可用。
 
 ## 技术栈
 
@@ -74,20 +77,20 @@ export const AUTH_MODE = 'http'
 
 3. **重启 H5**（`manifest.json` 的 `/api` 代理只在 dev 生效）。
 
-之后登录 / 注册 / 退出 / 收藏 / 统计都走 `server/`，后端日志会打印每次请求。
+之后登录 / 注册 / 退出 / 收藏 / 识别历史 / 改密码 / 统计都走 `server/`，后端日志会打印每次请求。
 
 > 默认保持 `local`，老师不启动后端也能直接看页面；要演示真实接口时再切 `http`。
 
 ## 目录
 
 ```
-api/            接口层：auth（契约）、local-auth（本地实现）、user（收藏/统计）、request（HTTP 封装）
+api/            接口层：auth（契约）、local-auth（本地实现）、user（收藏/统计/历史）、request（HTTP 封装）
 components/     cxk-navbar（自定义导航）、auth-field（表单字段）
 config/         app.js（应用常量/AUTH_MODE）、baidu.js、secret.local.js（密钥，gitignore）
 mock/           物种数据（25 种 + 详情资料）
-pages/          index / list / detail / identify / chat / login / register / profile
+pages/          index / list / detail / identify / chat / login / register / profile（含 security / edit）
 store/          user.js：Pinia 全局 user 容器（token / userInfo / isLogin）
-utils/          storage / hash / validate / toast / auth-guard / favorites
+utils/          storage / hash / validate / toast / auth-guard / favorites / recognitions / avatar
 server/         Node + SQLite 后端（零依赖，见 server/README.md）
 docs/           方案、执行计划、变更说明、接口文档、验收、课程检查点、截图
 tools/          screenshot.mjs（CDP 截图脚本，不参与打包）
@@ -118,7 +121,7 @@ export const useUserStore = defineStore('user', {
 | `rememberLogin` | `{username,password}` | 课件约定：勾选才存，不勾即清（明文，仅教学演示） |
 | `cxk_users` | 本地用户表 | 仅 local 模式；口令存盐 + 散列 |
 | `favorites:<uid>` | 收藏物种 id | local 模式为主；http 模式作为本地缓存 |
-| `recognize_history` | 识别历史 | 识别成功后写入，识别图片仍在本机 |
+| `recognize_history` | 识别历史 | local 本地缓存；http 成功后同步服务端（结果 + 缩略图） |
 
 ## 后端
 
@@ -152,10 +155,9 @@ node tools/screenshot.mjs   # 需先启动 H5 开发服务器
 
 ## 已知限制
 
-- 识别历史仍保存在客户端本地，后端只同步账号、收藏与统计；
-- 改密码、头像上传、识别历史服务端化属于 B2，未实现；
-- App 端 base64 分支代码已补，但本机没有 App 运行环境，未实测；
-- 微信小程序端 CSS / emoji 与 H5 存在差异，未逐端实机验证；
+- App / 小程序端还没有做局域网 API_BASE 适配与真机验证；
+- 头像只支持预设，用户自己上传头像（128px base64）还没做；
+- 识别历史只同步结果 + 缩略图，原图仍留在本机；
 - AI 问答配置抽屉里仍保留原工程的 `localhost:5178` 本地转发入口（未参与本次范围）。
 
 ## 文档

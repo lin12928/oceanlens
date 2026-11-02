@@ -97,9 +97,15 @@
 
 <script>
 	import { speciesList } from '@/mock/data.js'
+	import { AUTH_MODE } from '@/config/app.js'
+	import { useUserStore } from '@/store/user.js'
+	import { createRecognition } from '@/api/user.js'
 	import baiduAI from '@/api/baiduai.js' // 引入百度AI封装
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				imagePath: '',
@@ -259,7 +265,7 @@
 
 						this.resultData = { best, others };
 						// 识别成功后才写历史，避免"选过图"被当成"识别过"
-						this.saveHistory(this.resultData);
+						await this.saveHistory(this.resultData);
 						uni.hideLoading();
 						uni.showToast({ title: '识别完成', icon: 'success' });
 					} else {
@@ -315,8 +321,8 @@
 				uni.navigateTo({ url: '/pages/detail/detail?id=' + id });
 			},
 
-			// 写入识别历史（H5 的 blob: 地址是临时句柄，刷新即失效，禁止落盘）
-			saveHistory(resultData) {
+			// 写入识别历史（local 写 Storage；http 额外同步服务端）
+			async saveHistory(resultData) {
 				if (!this.imagePath && !this.base64Data) return;
 
 				let historyList = uni.getStorageSync('recognize_history');
@@ -342,6 +348,22 @@
 				historyList.unshift(newRecord);
 				if (historyList.length > 10) historyList = historyList.slice(0, 10);
 				this.persistHistory(historyList);
+
+				if (AUTH_MODE === 'http' && this.userStore.isLogin) {
+					const thumb = this.thumbData && this.thumbData.length <= 48 * 1024 ? this.thumbData : '';
+					try {
+						await createRecognition({
+							clientId: String(newRecord.id),
+							speciesId: best.id ? String(best.id) : '',
+							speciesName: String(best.name || '未知物种').slice(0, 40),
+							score: String(best.score || ''),
+							thumb: thumb
+						});
+					} catch (error) {
+						console.warn('[recognitions] 云端同步失败:', error);
+						uni.showToast({ title: '已保存本机，云端同步失败', icon: 'none' });
+					}
+				}
 			},
 
 			// 写入 Storage：超配额时逐级降级，避免静默失败

@@ -47,7 +47,7 @@ export const AUTH_MODE = 'http'
 
 2. 确认 `manifest.json` 里已有 `/api/auth/`、`/api/user/`、`/api/health` 三条 devServer 代理（已配置）；
 3. **重启 H5**（改 manifest 必须重启）；
-4. 登录演示账号，个人中心的收藏 / 天数会走服务端。
+4. 登录演示账号，个人中心的收藏 / 识别数 / 天数会走服务端，识别历史会同步。
 
 > 默认保持 `local`，老师不启动后端也能打开页面；要演示真实接口时再切 `http`。
 
@@ -62,10 +62,15 @@ export const AUTH_MODE = 'http'
 | POST | `/api/auth/logout` | Bearer | 退出，旧 token 失效 |
 | GET | `/api/auth/check-username?username=` | 否 | 账号是否可用 |
 | PATCH | `/api/user/profile` | Bearer | 改昵称 / 头像 / 签名 |
-| GET | `/api/user/stats` | Bearer | 收藏数 / 使用天数 |
+| POST | `/api/user/password` | Bearer | 修改密码（旧 token 全部失效） |
+| GET | `/api/user/stats` | Bearer | 收藏数 / 识别数 / 使用天数 |
 | GET | `/api/user/favorites` | Bearer | 收藏 id 列表 |
 | PUT | `/api/user/favorites/:speciesId` | Bearer | 添加收藏（幂等） |
 | DELETE | `/api/user/favorites/:speciesId` | Bearer | 取消收藏（幂等） |
+| POST | `/api/user/recognitions` | Bearer | 新增识别历史（结果 + 缩略图） |
+| GET | `/api/user/recognitions` | Bearer | 历史列表（limit / before） |
+| DELETE | `/api/user/recognitions/:id` | Bearer | 删除一条历史 |
+| DELETE | `/api/user/recognitions` | Bearer | 清空历史 |
 
 完整请求 / 响应见 `../docs/后端接口文档.md`。
 
@@ -99,9 +104,11 @@ node server/index.js
 
 - 密码只存 `scrypt` 哈希 + 16 字节随机盐；
 - token 为 `uid.version.exp.signature`，HMAC-SHA256 签名，7 天过期；
-- 退出登录会 `token_version++`，旧 token 立即失效；
+- 退出登录 / 改密码会 `token_version++`，旧 token 立即失效；
 - 登录失败 5 次 / 分钟（IP + 账号）触发 429 / 1009；
+- 改密码 5 次 / 分钟（用户）触发 429 / 1009；
 - 注册 10 次 / 分钟（IP）；
+- 识别历史只存 240px 缩略图（≤48KB），原图不上传；每人最多 50 条；
 - 请求体上限 64 KB；
 - SQL 全部使用 prepared statement；
 - 日志不打印密码 / token / Authorization；

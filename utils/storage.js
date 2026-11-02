@@ -13,7 +13,8 @@ export const KEYS = {
 	CHAT_CONFIG: 'chat_config',
 	BAIDU_TOKEN: 'baidu_access_token',
 	BAIDU_TOKEN_TIME: 'baidu_token_time',
-	favorites: (uid) => 'favorites:' + uid
+	favorites: (uid) => 'favorites:' + uid,
+	HISTORY_SYNCED: (uid) => 'recognitions_synced:' + uid
 }
 
 export function read(key, fallback = '') {

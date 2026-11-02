@@ -76,6 +76,20 @@
 				"navigationStyle": "custom",
 				"backgroundColor": "#F4F7F9"
 			}
+		},
+		{
+			"path": "pages/profile/security",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#F4F7F9"
+			}
+		},
+		{
+			"path": "pages/profile/edit",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#F4F7F9"
+			}
 		}
 	],
 	"globalStyle": {

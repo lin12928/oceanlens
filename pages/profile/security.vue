@@ -1,0 +1,263 @@
+<template>
+	<view class="security-page">
+		<cxk-navbar title="账号安全" theme="light" />
+
+		<view class="content">
+			<view class="account-card">
+				<view class="account-avatar">{{ avatarEmoji }}</view>
+				<view class="account-main">
+					<view class="account-name">{{ user.nickname || '海洋探索者' }}</view>
+					<view class="account-sub">账号 {{ user.username || '-' }} · 学号 {{ user.studentId || '-' }}</view>
+					<view class="account-sub">注册于 {{ createdText }}</view>
+				</view>
+			</view>
+
+			<view class="form-card">
+				<view class="form-title">修改密码</view>
+				<view class="form-tip">修改成功后旧登录会全部失效，需要重新登录。</view>
+
+				<auth-field label="当前密码" v-model="formData.oldPassword" placeholder="请输入当前密码" password
+					:visible="showOld" @update:visible="showOld = $event" :error="errors.oldPassword"
+					:maxlength="20" confirm-type="next" />
+
+				<auth-field label="新密码" v-model="formData.newPassword" placeholder="6–20 位，含字母和数字" password
+					:visible="showNew" @update:visible="showNew = $event" :error="errors.newPassword"
+					:maxlength="20" confirm-type="next" />
+
+				<auth-field label="确认新密码" v-model="formData.confirm" placeholder="再次输入新密码" password
+					:visible="showConfirm" @update:visible="showConfirm = $event" :error="errors.confirm"
+					:maxlength="20" confirm-type="done" @confirm="handleSubmit" />
+
+				<view class="submit-btn" :class="{ 'is-loading': submitting }" @click="handleSubmit">
+					<text class="submit-text">{{ submitting ? '提交中…' : '修改密码' }}</text>
+				</view>
+			</view>
+
+			<view class="note-card">
+				<text class="note-icon">🔐</text>
+				<text class="note-text">密码只保存为 scrypt 散列，服务端不会保存明文。</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script>
+	import { useUserStore } from '@/store/user.js'
+	import { isPassword, hasLetterAndDigit } from '@/utils/validate.js'
+	import { toast, toastError } from '@/utils/toast.js'
+	import { resolveAvatar } from '@/utils/avatar.js'
+
+	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
+		data() {
+			return {
+				formData: {
+					oldPassword: '',
+					newPassword: '',
+					confirm: ''
+				},
+				showOld: false,
+				showNew: false,
+				showConfirm: false,
+				submitting: false,
+				errors: {}
+			}
+		},
+		computed: {
+			user() {
+				return this.userStore.userInfo || {}
+			},
+			avatarEmoji() {
+				return resolveAvatar(this.user.avatar).emoji
+			},
+			createdText() {
+				const createdAt = this.user.createdAt
+				if (!createdAt) return '未知'
+				const date = new Date(createdAt)
+				const pad = (n) => (n < 10 ? '0' + n : '' + n)
+				return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+			}
+		},
+		watch: {
+			formData: {
+				deep: true,
+				handler() {
+					if (Object.keys(this.errors).length) this.errors = {}
+				}
+			}
+		},
+		onLoad() {
+			if (!this.userStore.isLogin) {
+				uni.redirectTo({
+					url: '/pages/login/login?redirect=' + encodeURIComponent('/pages/profile/profile')
+				})
+			}
+		},
+		methods: {
+			validate() {
+				const errors = {}
+				if (!this.formData.oldPassword) {
+					errors.oldPassword = '请输入当前密码'
+				}
+				if (!this.formData.newPassword) {
+					errors.newPassword = '请输入新密码'
+				} else if (!isPassword(this.formData.newPassword) || !hasLetterAndDigit(this.formData.newPassword)) {
+					errors.newPassword = '新密码为 6–20 位，且同时包含字母和数字'
+				} else if (this.formData.newPassword === this.formData.oldPassword) {
+					errors.newPassword = '新密码不能与当前密码相同'
+				}
+				if (!this.formData.confirm) {
+					errors.confirm = '请再次输入新密码'
+				} else if (this.formData.confirm !== this.formData.newPassword) {
+					errors.confirm = '两次输入的新密码不一致'
+				}
+				this.errors = errors
+				return Object.keys(errors).length === 0
+			},
+			async handleSubmit() {
+				if (this.submitting) return
+				if (!this.validate()) {
+					toastError(Object.values(this.errors)[0])
+					return
+				}
+
+				this.submitting = true
+				try {
+					await this.userStore.changePassword(this.formData.oldPassword, this.formData.newPassword)
+					uni.showModal({
+						title: '密码已修改',
+						content: '请使用新密码重新登录。',
+						showCancel: false,
+						confirmText: '去登录',
+						success: () => {
+							uni.reLaunch({ url: '/pages/login/login' })
+						}
+					})
+				} catch (e) {
+					this.submitting = false
+					if (e && e.code === 1003) {
+						this.errors = { oldPassword: '当前密码不正确' }
+						toastError('当前密码不正确')
+					} else {
+						toastError((e && e.message) || '修改失败，请重试')
+					}
+				}
+			}
+		}
+	}
+</script>
+
+<style scoped>
+	.security-page {
+		min-height: 100vh;
+		background-color: #F4F7F9;
+	}
+
+	.content {
+		padding: 28rpx 32rpx 60rpx;
+	}
+
+	.account-card {
+		display: flex;
+		align-items: center;
+		padding: 28rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		border-radius: 28rpx;
+		box-shadow: 0 12rpx 30rpx rgba(14, 140, 158, 0.18);
+	}
+
+	.account-avatar {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 96rpx;
+		height: 96rpx;
+		margin-right: 22rpx;
+		font-size: 48rpx;
+		background-color: rgba(255, 255, 255, 0.16);
+		border-radius: 50%;
+	}
+
+	.account-main {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.account-name {
+		font-size: 34rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+	}
+
+	.account-sub {
+		margin-top: 6rpx;
+		font-size: 22rpx;
+		color: #A3DFEA;
+	}
+
+	.form-card {
+		margin-top: 24rpx;
+		padding: 32rpx 30rpx 28rpx;
+		background-color: #FFFFFF;
+		border-radius: 28rpx;
+		box-shadow: 0 8rpx 24rpx rgba(20, 48, 74, 0.05);
+	}
+
+	.form-title {
+		font-size: 32rpx;
+		font-weight: 700;
+		color: #14304A;
+	}
+
+	.form-tip {
+		margin: 8rpx 0 24rpx;
+		font-size: 22rpx;
+		line-height: 1.6;
+		color: #8EA3AC;
+	}
+
+	.submit-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 92rpx;
+		margin-top: 18rpx;
+		border-radius: 46rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 12rpx 28rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.submit-btn.is-loading {
+		opacity: 0.7;
+	}
+
+	.submit-text {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: #FFFFFF;
+		letter-spacing: 2rpx;
+	}
+
+	.note-card {
+		display: flex;
+		align-items: center;
+		margin-top: 24rpx;
+		padding: 20rpx 24rpx;
+		background-color: #EAF4F6;
+		border-radius: 20rpx;
+	}
+
+	.note-icon {
+		margin-right: 12rpx;
+		font-size: 26rpx;
+	}
+
+	.note-text {
+		flex: 1;
+		font-size: 22rpx;
+		line-height: 1.6;
+		color: #5B7280;
+	}
+</style>

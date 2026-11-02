@@ -25,3 +25,24 @@ export function removeFavorite(speciesId) {
 export function fetchStats() {
 	return request({ url: '/user/stats', method: 'GET' })
 }
+
+export function fetchRecognitions(limit = 20, before = null) {
+	let url = '/user/recognitions?limit=' + encodeURIComponent(limit)
+	if (before) url += '&before=' + encodeURIComponent(before)
+	return request({ url: url, method: 'GET' })
+}
+
+export function createRecognition(payload) {
+	return request({ url: '/user/recognitions', method: 'POST', data: payload })
+}
+
+export function deleteRecognition(id) {
+	return request({
+		url: '/user/recognitions/' + encodeURIComponent(id),
+		method: 'DELETE'
+	})
+}
+
+export function clearRecognitions() {
+	return request({ url: '/user/recognitions', method: 'DELETE' })
+}
