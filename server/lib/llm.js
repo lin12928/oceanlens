@@ -1,6 +1,7 @@
 const crypto = require('node:crypto')
 const config = require('../config')
 const { CODES, HttpError } = require('./errors')
+const { describeNetworkError } = require('./http')
 
 const USER_AGENT = 'cxk-ocean-chat/1.0'
 
@@ -72,7 +73,7 @@ async function chat({ userId, messages, model, signal }) {
 		if (signal && signal.aborted) throw abortError()
 		throw new HttpError(
 			CODES.UPSTREAM,
-			'AI 服务请求失败：' + String((error && error.message) || '网络异常'),
+			'AI 服务请求失败：' + describeNetworkError(error),
 			502
 		)
 	}

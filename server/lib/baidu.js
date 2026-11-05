@@ -1,5 +1,6 @@
 const config = require('../config')
 const { CODES, HttpError } = require('./errors')
+const { describeNetworkError } = require('./http')
 
 const TOKEN_URL = 'https://aip.baidubce.com/oauth/2.0/token'
 const ANIMAL_URL = 'https://aip.baidubce.com/rest/2.0/image-classify/v1/animal'
@@ -28,7 +29,7 @@ function upstreamError(prefix, error) {
 	if (isTimeout(error)) {
 		throw new HttpError(CODES.UPSTREAM_TIMEOUT, prefix + '：上游超时，请稍后再试', 504)
 	}
-	const reason = String((error && error.message) || error || '网络异常')
+	const reason = describeNetworkError(error)
 	throw new HttpError(CODES.UPSTREAM, prefix + '：' + reason, 502)
 }
 
