@@ -45,7 +45,9 @@
 <script>
 	import { AUTH_MODE } from '@/config/app.js'
 	import { APP_INFO } from '@/config/app.js'
-	import { useUserStore } from '@/store/user.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { go } from '@/utils/router.js'
+	import { useUserStore } from '@/stores/user.js'
 	import {
 		readLocalHistory,
 		writeLocalHistory,
@@ -195,7 +197,7 @@
 			},
 
 			goIdentify() {
-				uni.navigateTo({ url: '/pages/identify/identify' })
+				go(ROUTES.IDENTIFY)
 			}
 		}
 	}

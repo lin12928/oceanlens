@@ -2,7 +2,7 @@ import { DEMO_ACCOUNT, TOKEN_TTL } from '@/config/app.js'
 import { KEYS, read, readJSON, writeJSON } from '@/utils/storage.js'
 import { hashPassword, randomSalt, verifyPassword } from '@/utils/hash.js'
 import { isPassword, hasLetterAndDigit } from '@/utils/validate.js'
-import { ApiError } from './error.js'
+import { ApiError } from '@/utils/api-error.js'
 
 /**
  * 本地认证实现（AUTH_MODE = 'local'）。

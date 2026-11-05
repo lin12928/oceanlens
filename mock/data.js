@@ -2,10 +2,11 @@
  * 本地模拟数据（开发阶段使用）
  * 后端接口就绪后，可删除此文件，在页面中启用真实接口调用
  */
+import { ROUTES } from '@/config/routes.js'
 
 // 轮播图模拟数据（bg 为渐变色，后端就绪后可改为 imageUrl 用 image 组件）
 export const bannerList = [
-  { id: 1, title: '探索海洋世界', subtitle: '认识神秘的海洋生物', bg: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', link: '/pages/list/list' },
+  { id: 1, title: '探索海洋世界', subtitle: '认识神秘的海洋生物', bg: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', link: ROUTES.LIST },
   { id: 2, title: 'AI 智能识别', subtitle: '拍照即可识别物种', bg: 'linear-gradient(135deg, #0E8C9E 0%, #12A4B8 100%)', link: '' },
   { id: 3, title: '保护蓝色家园', subtitle: '一起守护海洋生态', bg: 'linear-gradient(135deg, #F2695A 0%, #EFA13A 100%)', link: '' }
 ]

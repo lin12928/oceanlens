@@ -31,7 +31,7 @@
 
 1. HBuilderX 打开本目录；
 2. 运行 → 运行到浏览器 → Chrome；
-3. 打开 `#/pages/login/login` 或从首页「个人中心」进入。
+3. 打开 `#/pkg-user/login/login`，或直接点底部 tabBar 的「我的」进入个人中心。
 
 默认 `AUTH_MODE = 'local'`，**不需要启动后端**，登录数据存在浏览器 Storage。
 
@@ -84,13 +84,18 @@ export const AUTH_MODE = 'http'
 ## 目录
 
 ```
-api/            接口层：auth（契约）、local-auth（本地实现）、user（收藏/统计/历史）、request（HTTP 封装）
-components/     cxk-navbar（自定义导航）、auth-field（表单字段）
-config/         app.js（应用常量/AUTH_MODE）、baidu.js、secret.local.js（密钥，gitignore）
+api/            接口层：auth（契约）、local-auth（本地实现）、user（收藏/统计/历史）、species、baiduai、llm
+components/     CxkNavbar（自定义导航）、AuthField（表单字段）
+config/         app.js（应用常量/AUTH_MODE）、routes.js（全部页面路径常量）、baidu.js、secret.local.js（密钥，gitignore）
 mock/           物种数据（25 种 + 详情资料）
-pages/          index / list / detail / identify / chat / login / register / profile（含 security / edit）
-store/          user.js：Pinia 全局 user 容器（token / userInfo / isLogin）
-utils/          storage / hash / validate / toast / auth-guard / favorites / recognitions / avatar
+pages/          主包三个 tabBar 页：index（首页）/ list（百科）/ profile（我的）
+pkg-species/    分包：detail（物种详情）
+pkg-identify/   分包：identify（拍照识别）
+pkg-chat/       分包：chat（AI 问答）
+pkg-user/       分包：login / register / edit / security / history / favorites
+stores/         Pinia：user（token / userInfo / isLogin）、search（首页搜索到百科 tab 的关键词中转）
+static/tabbar/  tabBar 图标（81×81，未选中 / 选中两套）
+utils/          request（HTTP 封装）/ api-error / router / storage / hash / validate / toast / auth-guard / favorites / recognitions / avatar
 server/         Node + SQLite 后端（零依赖，见 server/README.md）
 docs/           方案、执行计划、变更说明、接口文档、验收、课程检查点、截图
 tools/          screenshot.mjs（CDP 截图脚本，不参与打包）

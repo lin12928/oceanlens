@@ -1,5 +1,5 @@
 <script>
-	import { useUserStore } from '@/store/user.js'
+	import { useUserStore } from '@/stores/user.js'
 
 	export default {
 		onLaunch: function() {

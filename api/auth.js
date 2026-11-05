@@ -1,5 +1,5 @@
 import { AUTH_MODE } from '@/config/app.js'
-import { request } from './request.js'
+import { request } from '@/utils/request.js'
 import * as local from './local-auth.js'
 
 /**

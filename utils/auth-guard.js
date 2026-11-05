@@ -1,5 +1,6 @@
-import { AUTH_PAGE } from '@/config/app.js'
-import { useUserStore } from '@/store/user.js'
+import { ROUTES } from '@/config/routes.js'
+import { go } from '@/utils/router.js'
+import { useUserStore } from '@/stores/user.js'
 
 /**
  * 需要登录的操作统一走这里。
@@ -9,6 +10,6 @@ export function requireLogin(redirect) {
 	const userStore = useUserStore()
 	if (userStore.isLogin) return true
 	const query = redirect ? '?redirect=' + encodeURIComponent(redirect) : ''
-	uni.navigateTo({ url: AUTH_PAGE + query })
+	go(ROUTES.LOGIN + query)
 	return false
 }

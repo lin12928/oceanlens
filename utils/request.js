@@ -1,6 +1,6 @@
 import { API_BASE } from '@/config/app.js'
 import { KEYS, read, remove } from '@/utils/storage.js'
-import { ApiError } from './error.js'
+import { ApiError } from '@/utils/api-error.js'
 
 /**
  * uni.request 的统一出口。

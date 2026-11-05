@@ -1,0 +1,9 @@
+{
+  "name": "cxk-ocean",
+  "version": "1.0.0",
+  "private": true,
+  "description": "海洋生物识别 uni-app 期末项目",
+  "dependencies": {
+    "pinia": "2.1.7"
+  }
+}

@@ -64,9 +64,15 @@
 
 <script>
 	import { APP_INFO } from '@/config/app.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { go } from '@/utils/router.js'
+	import { useSearchStore } from '@/stores/search.js'
 	import { bannerList, speciesList } from '@/mock/data.js'
 
 	export default {
+		setup() {
+			return { searchStore: useSearchStore() }
+		},
 		data() {
 			return {
 				bannerList: bannerList,
@@ -84,28 +90,28 @@
 					uni.showToast({ title: '请输入搜索内容', icon: 'none' })
 					return
 				}
-				uni.navigateTo({
-					url: '/pages/list/list?keyword=' + encodeURIComponent(keyword)
-				})
+				// switchTab 带不了 query，关键词先交给 search store，百科页 onShow 取走
+				this.searchStore.setPending(keyword)
+				go(ROUTES.LIST)
 			},
 			handleBanner(item) {
 				if (!item || !item.link) return
-				uni.navigateTo({ url: item.link })
+				go(item.link)
 			},
 			goToDetail(item) {
-				uni.navigateTo({ url: '/pages/detail/detail?id=' + item.id })
+				go(ROUTES.DETAIL + '?id=' + item.id)
 			},
 			goToChat() {
-				uni.navigateTo({ url: '/pages/chat/chat' })
+				go(ROUTES.CHAT)
 			},
 			goToList() {
-				uni.navigateTo({ url: '/pages/list/list' })
+				go(ROUTES.LIST)
 			},
 			goToRecognize() {
-				uni.navigateTo({ url: '/pages/identify/identify' })
+				go(ROUTES.IDENTIFY)
 			},
 			goToProfile() {
-				uni.navigateTo({ url: '/pages/profile/profile' })
+				go(ROUTES.PROFILE)
 			}
 		}
 	}

@@ -1,6 +1,6 @@
 <template>
 	<view class="security-page">
-		<cxk-navbar title="账号安全" theme="light" />
+		<CxkNavbar title="账号安全" theme="light" />
 
 		<view class="content">
 			<view class="account-card">
@@ -16,15 +16,15 @@
 				<view class="form-title">修改密码</view>
 				<view class="form-tip">修改成功后旧登录会全部失效，需要重新登录。</view>
 
-				<auth-field label="当前密码" v-model="formData.oldPassword" placeholder="请输入当前密码" password
+				<AuthField label="当前密码" v-model="formData.oldPassword" placeholder="请输入当前密码" password
 					:visible="showOld" @update:visible="showOld = $event" :error="errors.oldPassword"
 					:maxlength="20" confirm-type="next" />
 
-				<auth-field label="新密码" v-model="formData.newPassword" placeholder="6–20 位，含字母和数字" password
+				<AuthField label="新密码" v-model="formData.newPassword" placeholder="6–20 位，含字母和数字" password
 					:visible="showNew" @update:visible="showNew = $event" :error="errors.newPassword"
 					:maxlength="20" confirm-type="next" />
 
-				<auth-field label="确认新密码" v-model="formData.confirm" placeholder="再次输入新密码" password
+				<AuthField label="确认新密码" v-model="formData.confirm" placeholder="再次输入新密码" password
 					:visible="showConfirm" @update:visible="showConfirm = $event" :error="errors.confirm"
 					:maxlength="20" confirm-type="done" @confirm="handleSubmit" />
 
@@ -42,7 +42,9 @@
 </template>
 
 <script>
-	import { useUserStore } from '@/store/user.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { useUserStore } from '@/stores/user.js'
+	import { redirect } from '@/utils/router.js'
 	import { isPassword, hasLetterAndDigit } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
 	import { resolveAvatar } from '@/utils/avatar.js'
@@ -90,9 +92,7 @@
 		},
 		onLoad() {
 			if (!this.userStore.isLogin) {
-				uni.redirectTo({
-					url: '/pages/login/login?redirect=' + encodeURIComponent('/pages/profile/profile')
-				})
+				redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.PROFILE))
 			}
 		},
 		methods: {
@@ -132,7 +132,7 @@
 						showCancel: false,
 						confirmText: '去登录',
 						success: () => {
-							uni.reLaunch({ url: '/pages/login/login' })
+							redirect(ROUTES.LOGIN)
 						}
 					})
 				} catch (e) {

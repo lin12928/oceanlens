@@ -3,7 +3,7 @@
 		<view class="bg-glow bg-glow-a"></view>
 		<view class="bg-glow bg-glow-b"></view>
 
-		<cxk-navbar transparent title="" :show-back="true" theme="dark" />
+		<CxkNavbar transparent title="" :show-back="true" theme="dark" />
 
 		<view class="brand">
 			<view class="brand-logo">
@@ -19,10 +19,10 @@
 				<view class="card-sub">登录后可同步识别记录与收藏</view>
 			</view>
 
-			<auth-field label="账号" v-model="formData.username" placeholder="请输入账号 / 学号" :error="errors.username"
+			<AuthField label="账号" v-model="formData.username" placeholder="请输入账号 / 学号" :error="errors.username"
 				:maxlength="20" confirm-type="next" />
 
-			<auth-field label="密码" v-model="formData.password" placeholder="请输入密码" password
+			<AuthField label="密码" v-model="formData.password" placeholder="请输入密码" password
 				:visible="showPassword" @update:visible="showPassword = $event" :error="errors.password"
 				:maxlength="20" confirm-type="done" @confirm="handleLogin" />
 
@@ -54,8 +54,10 @@
 </template>
 
 <script>
-	import { APP_INFO, HOME_PAGE, PROFILE_PAGE } from '@/config/app.js'
-	import { useUserStore } from '@/store/user.js'
+	import { APP_INFO } from '@/config/app.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { useUserStore } from '@/stores/user.js'
+	import { go, redirect, back } from '@/utils/router.js'
 	import { KEYS, readJSON, writeJSON, remove } from '@/utils/storage.js'
 	import { isUsername, isPassword } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
@@ -173,16 +175,12 @@
 				}
 			},
 			afterLogin() {
-				const pages = getCurrentPages()
+				// redirect 可能落在 tab 页，交给 router 判断用 switchTab 还是 redirectTo
 				if (this.redirect) {
-					uni.redirectTo({ url: this.redirect })
+					redirect(this.redirect)
 					return
 				}
-				if (pages.length > 1) {
-					uni.navigateBack({ delta: 1 })
-					return
-				}
-				uni.reLaunch({ url: PROFILE_PAGE })
+				back(ROUTES.PROFILE)
 			},
 			handleForgot() {
 				uni.showModal({
@@ -193,10 +191,10 @@
 				})
 			},
 			goRegister() {
-				uni.navigateTo({ url: '/pages/register/register' })
+				go(ROUTES.REGISTER)
 			},
 			goHome() {
-				uni.reLaunch({ url: HOME_PAGE })
+				redirect(ROUTES.HOME)
 			}
 		}
 	}

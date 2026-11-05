@@ -16,7 +16,7 @@
 
 <script>
 	export default {
-		name: 'auth-field',
+		name: 'AuthField',
 		props: {
 			label: {
 				type: String,

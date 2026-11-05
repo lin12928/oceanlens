@@ -58,8 +58,14 @@
 
 <script>
 	import { fetchSpeciesList } from '@/api/species.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { go } from '@/utils/router.js'
+	import { useSearchStore } from '@/stores/search.js'
 
 	export default {
+		setup() {
+			return { searchStore: useSearchStore() }
+		},
 		data() {
 			return {
 				list: [],
@@ -70,7 +76,9 @@
 				pageSize: 10,
 				isLoading: false,
 				hasMore: true,
-				isListView: false
+				isListView: false,
+				// 首次进入才自动加载，从别的 tab 切回来不重复请求
+				loaded: false
 			}
 		},
 		onLoad(options) {
@@ -83,7 +91,21 @@
 				}
 				this.searchText = this.keyword
 			}
-			this.loadMoreData()
+		},
+		onShow() {
+			// 首页搜索走的是 switchTab，带不了 query，关键词从 search store 取
+			const pending = this.searchStore.consume()
+			if (pending) {
+				this.keyword = pending
+				this.searchText = pending
+				this.loaded = true
+				this.reload()
+				return
+			}
+			if (!this.loaded) {
+				this.loaded = true
+				this.loadMoreData()
+			}
 		},
 		async onPullDownRefresh() {
 			try {
@@ -98,13 +120,13 @@
 		},
 		methods: {
 			goToChat() {
-				uni.navigateTo({ url: '/pages/chat/chat' })
+				go(ROUTES.CHAT)
 			},
 			toggleView() {
 				this.isListView = !this.isListView
 			},
 			goToDetail(item) {
-				uni.navigateTo({ url: '/pages/detail/detail?id=' + item.id })
+				go(ROUTES.DETAIL + '?id=' + item.id)
 			},
 			async reload() {
 				this.page = 1
