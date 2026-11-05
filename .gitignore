@@ -6,3 +6,5 @@ config/secret.local.js
 server/.env
 server/data/
 .DS_Store
+tools/kb/.env
+tools/kb/cache/
