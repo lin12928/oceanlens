@@ -107,6 +107,7 @@
 	import { useUserStore } from '@/stores/user.js'
 	import { KEYS, remove } from '@/utils/storage.js'
 	import { countFavorites } from '@/utils/favorites.js'
+	import { countLocalHistory } from '@/utils/recognitions.js'
 	import { fetchStats } from '@/api/user.js'
 	import { resolveAvatar } from '@/utils/avatar.js'
 	import { requireLogin } from '@/utils/auth-guard.js'
@@ -160,10 +161,11 @@
 		},
 		methods: {
 			async refreshStats() {
-				const history = uni.getStorageSync(KEYS.HISTORY)
-				this.recognizeCount = Array.isArray(history) ? history.length : 0
+				// 统计一律按当前用户取：登录看自己的，未登录看游客缓存
 				const user = this.userStore.userInfo
-				this.favoriteCount = this.isLoggedIn && user ? countFavorites(user.id) : 0
+				const uid = this.isLoggedIn && user ? user.id : ''
+				this.recognizeCount = countLocalHistory(uid)
+				this.favoriteCount = countFavorites(uid)
 				this.serverJoinDays = 0
 
 				if (AUTH_MODE === 'http' && this.isLoggedIn) {
@@ -187,9 +189,9 @@
 			goHistory() {
 				go(ROUTES.HISTORY)
 			},
+			/** 收藏并进历史页的第二个 tab，未登录时由该 tab 自己给登录引导 */
 			goFavorites() {
-				if (!requireLogin(ROUTES.FAVORITES)) return
-				go(ROUTES.FAVORITES)
+				go(ROUTES.HISTORY + '?tab=favorites')
 			},
 			goChat() {
 				go(ROUTES.CHAT)
@@ -228,9 +230,13 @@
 				})
 			},
 			handleLogout() {
+				// 两种模式清的东西不一样，文案要说清楚，避免用户以为数据没了
+				const content = AUTH_MODE === 'http'
+					? '账号、收藏与识别记录都保存在服务器，退出后会清除本机的登录态和本地缓存，下次登录可恢复。'
+					: '本机就是数据存放处，退出只清除登录态，识别历史与收藏仍留在本机。'
 				uni.showModal({
 					title: '退出登录',
-					content: '退出后本机仍保留识别历史与收藏，下次登录可继续使用。',
+					content: content,
 					confirmText: '退出',
 					success: async (res) => {
 						if (!res.confirm) return
@@ -239,11 +245,6 @@
 						toast('已退出登录')
 					}
 				})
-			},
-			formatDate(timestamp) {
-				const date = new Date(timestamp)
-				const pad = (n) => (n < 10 ? '0' + n : '' + n)
-				return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
 			}
 		}
 	}

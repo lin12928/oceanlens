@@ -2,7 +2,8 @@
  * 表单校验规则。
  * 统一返回 boolean，错误文案由页面决定，避免这里耦合 UI。
  */
-const USERNAME_RE = /^[A-Za-z0-9_.]{4,20}$/
+// 账号 3–20 位，只允许数字 / 字母 / 下划线 / 点（试卷 F6-1 要求"账号不少于3位"）
+const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/
 
 export function isUsername(value) {
 	return USERNAME_RE.test(String(value || '').trim())

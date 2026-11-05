@@ -4,15 +4,24 @@
  * - 读失败/为空时返回调用方给的默认值，不让一个坏值把页面搞崩；
  * - 写入失败（例如超配额）返回 false，由业务自己决定是否降级。
  */
+
+/** 游客（未登录）的历史缓存用这个伪 uid */
+export const GUEST_UID = 'guest'
+
 export const KEYS = {
 	TOKEN: 'auth_token',
 	USER: 'auth_user',
 	REMEMBER: 'rememberLogin',
 	USERS: 'cxk_users',
-	HISTORY: 'recognize_history',
 	CHAT_CONFIG: 'chat_config',
 	BAIDU_TOKEN: 'baidu_access_token',
 	BAIDU_TOKEN_TIME: 'baidu_token_time',
+	/** "记住密码"的设备密钥（与密文分开存放，见 utils/secure-store.js） */
+	DEVICE_KEY: 'device_key',
+	/** 旧版全局历史键，只用于一次性迁移到游客键 */
+	HISTORY_LEGACY: 'recognize_history',
+	/** 识别历史按用户隔离：登录用户一条，游客一条 */
+	history: (uid) => 'recognize_history:' + (uid || GUEST_UID),
 	favorites: (uid) => 'favorites:' + uid,
 	HISTORY_SYNCED: (uid) => 'recognitions_synced:' + uid
 }
@@ -43,6 +52,11 @@ export function remove(key) {
 	} catch (e) {
 		console.warn('[storage] 删除失败:', key, e)
 	}
+}
+
+export function has(key) {
+	const value = read(key, null)
+	return value !== null
 }
 
 export function readJSON(key, fallback = null) {

@@ -1,40 +1,90 @@
 <template>
 	<view class="history-container">
-		<view class="header">
-			<view class="header-title">识别历史记录</view>
-			<view class="header-right">
-				<text class="sync-badge" :class="'sync-' + syncState">{{ syncText }}</text>
-				<view class="header-clear" v-if="historyList.length" @click="clearAll">清空</view>
+		<!-- 双 Tab：识别历史 / 我的收藏 -->
+		<view class="tab-bar">
+			<view class="tab-item" :class="{ active: activeTab === 'history' }" @click="switchTab('history')">
+				<text class="tab-text">识别历史</text>
+				<text class="tab-count" v-if="historyList.length">{{ historyList.length }}</text>
+			</view>
+			<view class="tab-item" :class="{ active: activeTab === 'favorites' }" @click="switchTab('favorites')">
+				<text class="tab-text">我的收藏</text>
+				<text class="tab-count" v-if="favoriteList.length">{{ favoriteList.length }}</text>
 			</view>
 		</view>
 
-		<view v-if="loading" class="loading-state">
-			<text class="loading-text">正在同步云端记录…</text>
-		</view>
-
-		<view v-else-if="historyList.length === 0" class="empty-state">
-			<text class="empty-icon">📭</text>
-			<text class="empty-text">{{ emptyText }}</text>
-			<view class="empty-btn" @click="goIdentify">去拍照识别</view>
-		</view>
-
-		<view v-else class="history-list">
-			<view class="history-item" v-for="item in historyList" :key="item.id">
-				<image v-if="getImageSrc(item)" class="history-img" :src="getImageSrc(item)" mode="aspectFill"
-					@click="previewImage(item)" @error="onImageError(item)"></image>
-				<view v-else class="history-img history-img--empty">
-					<text class="empty-thumb">🖼️</text>
+		<view class="tab-content">
+			<!-- ==================== 识别历史 ==================== -->
+			<view v-if="activeTab === 'history'">
+				<view class="toolbar">
+					<text class="sync-badge" :class="'sync-' + syncState">{{ syncText }}</text>
+					<view class="clear-btn" v-if="historyList.length" @click="clearAllHistory">清空</view>
 				</view>
-				<view class="history-info">
-					<view class="history-time">📅 {{ item.time }}</view>
-					<view class="history-result" v-if="item.resultName">
-						✅ 识别结果：{{ item.resultName }}
-						<text v-if="item.resultScore">（{{ item.resultScore }}%）</text>
+
+				<view v-if="loading" class="state-box">
+					<text class="state-text">正在同步云端记录…</text>
+				</view>
+
+				<view v-else-if="historyList.length === 0" class="state-box">
+					<text class="state-icon">📭</text>
+					<text class="state-text">{{ emptyHistoryText }}</text>
+					<view class="state-btn" @click="goIdentify">去拍照识别</view>
+				</view>
+
+				<view v-else class="record-list">
+					<view class="record-item" v-for="item in historyList" :key="'h-' + item.id">
+						<image v-if="getImageSrc(item)" class="record-img" :src="getImageSrc(item)" mode="aspectFill"
+							@click="previewImage(item)" @error="onImageError(item)"></image>
+						<view v-else class="record-img record-img--empty">
+							<text class="empty-thumb">🖼️</text>
+						</view>
+						<view class="record-info">
+							<view class="record-time">📅 {{ timeText(item) }}</view>
+							<view class="record-result" v-if="item.resultName">
+								✅ 识别结果：{{ item.resultName }}
+								<text v-if="item.resultScore">（{{ item.resultScore }}%）</text>
+							</view>
+							<view class="record-status" v-else-if="!getImageSrc(item)">❌ 图片已失效</view>
+							<view class="record-status pending" v-else>💾 未记录识别结果</view>
+						</view>
+						<view class="delete-btn" @click="deleteRecord(item)">删除</view>
 					</view>
-					<view class="history-status" v-else-if="!getImageSrc(item)">❌ 图片已失效</view>
-					<view class="history-status pending" v-else>💾 未记录识别结果</view>
 				</view>
-				<view class="delete-btn" @click="deleteRecord(item)">删除</view>
+			</view>
+
+			<!-- ==================== 我的收藏 ==================== -->
+			<view v-else>
+				<view class="toolbar">
+					<text class="sync-badge" :class="'sync-' + favoriteSyncState">{{ favoriteSyncText }}</text>
+					<view class="clear-btn" v-if="favoriteList.length" @click="clearAllFavorites">清空</view>
+				</view>
+
+				<view v-if="!isLoggedIn" class="state-box">
+					<text class="state-icon">🔒</text>
+					<text class="state-text">登录后可以收藏喜欢的物种</text>
+					<view class="state-btn" @click="goLogin">去登录</view>
+				</view>
+
+				<view v-else-if="loadingFavorites" class="state-box">
+					<text class="state-text">收藏加载中…</text>
+				</view>
+
+				<view v-else-if="favoriteList.length === 0" class="state-box">
+					<text class="state-icon">⭐</text>
+					<text class="state-text">还没有收藏任何物种</text>
+					<view class="state-btn" @click="goList">去物种百科看看</view>
+				</view>
+
+				<view v-else class="record-list">
+					<view class="record-item" v-for="item in favoriteList" :key="'f-' + item.id" @click="goDetail(item)">
+						<image class="record-img" :src="item.image" mode="aspectFill" lazy-load></image>
+						<view class="record-info">
+							<view class="record-name">{{ item.name }}</view>
+							<view class="record-cat">{{ item.category }}</view>
+							<view class="record-time">❤ 收藏于 {{ timeText(item) }}</view>
+						</view>
+						<view class="delete-btn" @click.stop="removeFavorite(item)">取消</view>
+					</view>
+				</view>
 			</view>
 		</view>
 
@@ -55,6 +105,14 @@
 		removeHistoryItem,
 		clearHistory
 	} from '@/utils/recognitions.js'
+	import {
+		listFavoriteItems,
+		toggleFavorite,
+		clearFavorites,
+		refreshFavoritesFromServer
+	} from '@/utils/favorites.js'
+	import { pickSpeciesByIds } from '@/api/species.js'
+	import { formatRelative } from '@/utils/time.js'
 	import { toast } from '@/utils/toast.js'
 
 	export default {
@@ -64,13 +122,23 @@
 		data() {
 			return {
 				studentId: APP_INFO.studentId,
+				activeTab: 'history', // history | favorites
 				historyList: [],
+				favoriteList: [],
 				loading: false,
+				loadingFavorites: false,
 				syncState: 'local', // local | cloud | fallback | guest
+				favoriteSyncState: 'local',
 				serverMode: false
 			}
 		},
 		computed: {
+			isLoggedIn() {
+				return this.userStore.isLogin
+			},
+			uid() {
+				return this.userStore.isLogin && this.userStore.userInfo ? this.userStore.userInfo.id : ''
+			},
 			syncText() {
 				const map = {
 					local: '仅本机',
@@ -80,49 +148,114 @@
 				}
 				return map[this.syncState] || '仅本机'
 			},
-			emptyText() {
-				if (AUTH_MODE === 'http' && !this.userStore.isLogin) {
+			favoriteSyncText() {
+				const map = {
+					local: '仅本机',
+					cloud: '云端同步',
+					fallback: '云端不可用',
+					guest: '未登录'
+				}
+				return map[this.favoriteSyncState] || '仅本机'
+			},
+			emptyHistoryText() {
+				if (AUTH_MODE === 'http' && !this.isLoggedIn) {
 					return '暂无本机记录，登录后可同步云端历史'
 				}
 				return '暂无历史记录，去拍一张吧！'
 			}
 		},
+		onLoad(options) {
+			const query = options || {}
+			let tab = ''
+			try {
+				tab = query.tab ? decodeURIComponent(query.tab) : ''
+			} catch (e) {
+				tab = query.tab || ''
+			}
+			// 支持从个人中心"我的收藏"直接进收藏 Tab
+			if (tab === 'favorites') this.activeTab = 'favorites'
+		},
 		onShow() {
-			this.loadHistory()
+			this.loadAll()
 		},
 		methods: {
+			switchTab(name) {
+				if (this.activeTab === name) return
+				this.activeTab = name
+				// 切过去再刷一次，保证另一端刚删的数据不会留在页面上
+				if (name === 'favorites') this.loadFavorites()
+				else this.loadHistory()
+			},
+			async loadAll() {
+				await Promise.all([this.loadHistory(), this.loadFavorites()])
+			},
 			async loadHistory() {
 				const httpMode = AUTH_MODE === 'http'
-				const loggedIn = this.userStore.isLogin
 
-				if (httpMode && loggedIn) {
+				if (httpMode && this.isLoggedIn) {
 					this.loading = true
 					try {
-						const list = await fetchServerHistory(20)
-						this.historyList = list
+						this.historyList = await fetchServerHistory(20)
 						this.syncState = 'cloud'
 						this.serverMode = true
 					} catch (e) {
 						console.warn('[history] 云端加载失败，回退本机:', e)
-						this.historyList = this.normalizeHistory(readLocalHistory())
-						this.syncState = 'fallback'
+						// 先落回本地模式，normalizeHistory 才知道该不该回写缓存
 						this.serverMode = false
+						this.historyList = this.normalizeHistory(readLocalHistory(this.uid))
+						this.syncState = 'fallback'
 					} finally {
 						this.loading = false
 					}
 					return
 				}
 
-				this.historyList = this.normalizeHistory(readLocalHistory())
 				this.serverMode = false
+				this.historyList = this.normalizeHistory(readLocalHistory(this.uid))
 				this.syncState = httpMode ? 'guest' : 'local'
 			},
-
-			// 存量迁移：抹掉历史遗留的 blob: 死链（这类地址刷新后必然失效）
+			/** 加载收藏：http 模式先以服务端覆盖本地缓存，再补全物种信息 */
+			async loadFavorites() {
+				if (!this.isLoggedIn) {
+					this.favoriteList = []
+					this.favoriteSyncState = 'guest'
+					return
+				}
+				this.loadingFavorites = true
+				try {
+					if (AUTH_MODE === 'http') {
+						try {
+							await refreshFavoritesFromServer(this.uid)
+							this.favoriteSyncState = 'cloud'
+						} catch (e) {
+							console.warn('[history] 收藏同步失败，用本地缓存:', e)
+							this.favoriteSyncState = 'fallback'
+						}
+					} else {
+						this.favoriteSyncState = 'local'
+					}
+					this.favoriteList = this.buildFavoriteList(this.uid)
+				} finally {
+					this.loadingFavorites = false
+				}
+			},
+			buildFavoriteList(uid) {
+				const entries = listFavoriteItems(uid)
+				const species = pickSpeciesByIds(entries.map((entry) => entry.id))
+				const byId = {}
+				entries.forEach((entry) => {
+					byId[entry.id] = entry.createdAt
+				})
+				return species
+					.map((item) => Object.assign({}, item, { createdAt: byId[String(item.id)] || 0 }))
+					.sort((a, b) => b.createdAt - a.createdAt)
+			},
+			/** 存量迁移：抹掉历史遗留的 blob: 死链（这类地址刷新后必然失效） */
 			normalizeHistory(raw) {
 				if (!Array.isArray(raw)) return []
+				if (this.serverMode) return raw
 				let changed = false
-				const list = raw.map(item => {
+				const list = raw.map((item) => {
 					const src = (item && item.imagePath) || ''
 					if (src.indexOf('blob:') === 0) {
 						changed = true
@@ -130,10 +263,12 @@
 					}
 					return item
 				})
-				if (changed) writeLocalHistory(list)
+				if (changed) writeLocalHistory(this.uid, list)
 				return list
 			},
-
+			timeText(item) {
+				return formatRelative(item ? item.createdAt : '')
+			},
 			// 图片源回退链：缩略图 -> 原图 base64 -> 非 blob 的本地路径
 			getImageSrc(item) {
 				if (!item) return ''
@@ -142,33 +277,31 @@
 				const src = item.imagePath || ''
 				return src.indexOf('blob:') === 0 ? '' : src
 			},
-
 			// 图片加载失败时清掉失效源；本机记录回写，云端记录只改内存
 			onImageError(item) {
 				if (!item) return
 				if (item.thumb) item.thumb = ''
 				else if (item.base64Data) item.base64Data = ''
 				else item.imagePath = ''
-				if (!item.serverId) writeLocalHistory(this.historyList)
+				if (!item.serverId) writeLocalHistory(this.uid, this.historyList)
 			},
-
 			previewImage(item) {
-				const urls = this.historyList.map(x => this.getImageSrc(x)).filter(Boolean)
+				const urls = this.historyList.map((x) => this.getImageSrc(x)).filter(Boolean)
 				if (urls.length === 0) {
 					uni.showToast({ title: '图片已失效，无法预览', icon: 'none' })
 					return
 				}
 				uni.previewImage({ current: this.getImageSrc(item) || urls[0], urls: urls })
 			},
-
 			deleteRecord(item) {
 				uni.showModal({
-					title: '提示',
-					content: '确定要删除这条记录吗？',
+					title: '删除记录',
+					content: '确定要删除这条识别记录吗？',
+					confirmText: '删除',
 					success: async (res) => {
 						if (!res.confirm) return
 						try {
-							await removeHistoryItem(item)
+							await removeHistoryItem(this.uid, item)
 							await this.loadHistory()
 							toast('已删除', 'success')
 						} catch (e) {
@@ -177,16 +310,17 @@
 					}
 				})
 			},
-
-			clearAll() {
+			clearAllHistory() {
 				uni.showModal({
 					title: '清空历史',
-					content: this.serverMode ? '将清空云端与本机全部识别历史，确定继续吗？' : '将删除本机全部识别历史，确定继续吗？',
+					content: this.serverMode
+						? '将清空云端与本机全部识别历史，确定继续吗？'
+						: '将删除本机全部识别历史，确定继续吗？',
 					confirmText: '清空',
 					success: async (res) => {
 						if (!res.confirm) return
 						try {
-							await clearHistory(this.serverMode)
+							await clearHistory(this.uid, this.serverMode)
 							await this.loadHistory()
 							toast('已清空', 'success')
 						} catch (e) {
@@ -195,9 +329,49 @@
 					}
 				})
 			},
-
+			removeFavorite(item) {
+				uni.showModal({
+					title: '取消收藏',
+					content: '确定取消收藏「' + (item.name || '该物种') + '」吗？',
+					confirmText: '取消收藏',
+					success: (res) => {
+						if (!res.confirm) return
+						toggleFavorite(this.uid, item.id)
+						this.favoriteList = this.buildFavoriteList(this.uid)
+						toast('已取消收藏')
+					}
+				})
+			},
+			clearAllFavorites() {
+				uni.showModal({
+					title: '清空收藏',
+					content: AUTH_MODE === 'http'
+						? '将从服务端与本机清空全部收藏，确定继续吗？'
+						: '将清空本机全部收藏，确定继续吗？',
+					confirmText: '清空',
+					success: async (res) => {
+						if (!res.confirm) return
+						try {
+							await clearFavorites(this.uid)
+							this.favoriteList = []
+							toast('已清空', 'success')
+						} catch (e) {
+							toast((e && e.message) || '清空失败')
+						}
+					}
+				})
+			},
 			goIdentify() {
 				go(ROUTES.IDENTIFY)
+			},
+			goList() {
+				go(ROUTES.LIST)
+			},
+			goDetail(item) {
+				go(ROUTES.DETAIL + '?id=' + item.id)
+			},
+			goLogin() {
+				go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.HISTORY))
 			}
 		}
 	}
@@ -206,30 +380,65 @@
 <style scoped>
 	.history-container {
 		min-height: 100vh;
-		padding: 30rpx;
+		padding: 24rpx 30rpx 30rpx;
 		background-color: #F4F7F9;
 	}
 
-	.header {
+	/* ==================== 双 Tab ==================== */
+	.tab-bar {
+		display: flex;
+		padding: 8rpx;
+		margin-bottom: 24rpx;
+		background-color: #FFFFFF;
+		border-radius: 44rpx;
+		box-shadow: 0 4rpx 14rpx rgba(20, 48, 74, 0.05);
+	}
+
+	.tab-item {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 72rpx;
+		border-radius: 36rpx;
+	}
+
+	.tab-item.active {
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+	}
+
+	.tab-text {
+		font-size: 27rpx;
+		color: #5B7280;
+	}
+
+	.tab-item.active .tab-text {
+		color: #FFFFFF;
+		font-weight: 600;
+	}
+
+	.tab-count {
+		margin-left: 8rpx;
+		padding: 0 10rpx;
+		font-size: 20rpx;
+		line-height: 30rpx;
+		color: #FFFFFF;
+		background-color: #E86A5E;
+		border-radius: 15rpx;
+	}
+
+	.tab-content {
+		min-height: 60vh;
+	}
+
+	.toolbar {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		margin-bottom: 30rpx;
-	}
-
-	.header-title {
-		font-size: 36rpx;
-		font-weight: bold;
-		color: #1A4B5C;
-	}
-
-	.header-right {
-		display: flex;
-		align-items: center;
+		margin-bottom: 20rpx;
 	}
 
 	.sync-badge {
-		margin-right: 16rpx;
 		padding: 6rpx 14rpx;
 		font-size: 20rpx;
 		border-radius: 20rpx;
@@ -252,7 +461,7 @@
 		background-color: #F1F5F7;
 	}
 
-	.header-clear {
+	.clear-btn {
 		padding: 8rpx 24rpx;
 		font-size: 24rpx;
 		color: #E86A5E;
@@ -260,50 +469,45 @@
 		border-radius: 30rpx;
 	}
 
-	.loading-state {
-		display: flex;
-		justify-content: center;
-		padding: 160rpx 0;
-	}
-
-	.loading-text {
-		font-size: 26rpx;
-		color: #8EA3AC;
-	}
-
-	.empty-state {
+	/* ==================== 空态 / 加载态 ==================== */
+	.state-box {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		margin-top: 160rpx;
-		color: #999999;
+		padding: 120rpx 40rpx;
+		background-color: #FFFFFF;
+		border-radius: 28rpx;
+		box-shadow: 0 8rpx 24rpx rgba(20, 48, 74, 0.06);
 	}
 
-	.empty-icon {
+	.state-icon {
 		margin-bottom: 20rpx;
-		font-size: 100rpx;
+		font-size: 84rpx;
 	}
 
-	.empty-text {
+	.state-text {
 		font-size: 28rpx;
+		color: #5B7280;
+		text-align: center;
 	}
 
-	.empty-btn {
-		margin-top: 36rpx;
-		padding: 18rpx 44rpx;
+	.state-btn {
+		margin-top: 32rpx;
+		padding: 18rpx 48rpx;
 		font-size: 26rpx;
 		color: #FFFFFF;
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
 		border-radius: 40rpx;
 	}
 
-	.history-list {
+	/* ==================== 列表 ==================== */
+	.record-list {
 		display: flex;
 		flex-direction: column;
 		gap: 20rpx;
 	}
 
-	.history-item {
+	.record-item {
 		display: flex;
 		align-items: center;
 		padding: 20rpx;
@@ -312,18 +516,18 @@
 		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.03);
 	}
 
-	.history-img {
+	.record-img {
 		width: 120rpx;
 		height: 120rpx;
 		margin-right: 20rpx;
 		border-radius: 12rpx;
+		background-color: #EEF2F7;
 	}
 
-	.history-img--empty {
+	.record-img--empty {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background-color: #EEF2F7;
 	}
 
 	.empty-thumb {
@@ -331,29 +535,43 @@
 		opacity: 0.6;
 	}
 
-	.history-info {
+	.record-info {
 		flex: 1;
 		min-width: 0;
 	}
 
-	.history-time {
-		margin-bottom: 8rpx;
-		font-size: 26rpx;
-		color: #333333;
+	.record-name {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: #14304A;
 	}
 
-	.history-result {
+	.record-cat {
+		margin-top: 4rpx;
+		font-size: 22rpx;
+		color: #0E8C9E;
+	}
+
+	.record-time {
+		margin-top: 6rpx;
+		font-size: 24rpx;
+		color: #5B7280;
+	}
+
+	.record-result {
+		margin-top: 6rpx;
 		font-size: 22rpx;
 		line-height: 1.5;
 		color: #1A7F37;
 	}
 
-	.history-status {
+	.record-status {
+		margin-top: 6rpx;
 		font-size: 22rpx;
 		color: #28A745;
 	}
 
-	.history-status.pending {
+	.record-status.pending {
 		color: #C79200;
 	}
 
@@ -370,8 +588,7 @@
 		margin-top: 60rpx;
 		padding-bottom: 40rpx;
 		text-align: center;
-		font-size: 28rpx;
-		font-weight: bold;
-		color: #1A4B5C;
+		font-size: 26rpx;
+		color: #A7B7BF;
 	}
 </style>
