@@ -6,7 +6,11 @@ const { isSpeciesId } = require('../lib/validate')
 
 async function list(req, res) {
 	const row = requireUser(req)
-	sendOk(res, { ids: db.listFavorites(row.id) })
+	// items 带收藏时间（新→旧）；ids 保留给只关心 id 集合的旧前端。
+	sendOk(res, {
+		ids: db.listFavorites(row.id),
+		items: db.listFavoriteItems(row.id)
+	})
 }
 
 async function add(req, res, ctx) {
@@ -25,4 +29,10 @@ async function remove(req, res, ctx) {
 	sendOk(res, { favorited: false, ids: db.listFavorites(row.id) })
 }
 
-module.exports = { list, add, remove }
+async function clear(req, res) {
+	const row = requireUser(req)
+	db.clearFavorites(row.id)
+	sendOk(res, { cleared: true })
+}
+
+module.exports = { list, add, remove, clear }

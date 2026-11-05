@@ -3,6 +3,18 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 
 const ROOT = __dirname
+
+// 配置写在 server/.env（已被 .gitignore 忽略），用 Node 内置 loadEnvFile 读取，不引入 dotenv。
+const ENV_FILE = path.join(ROOT, '.env')
+if (fs.existsSync(ENV_FILE)) {
+	try {
+		process.loadEnvFile(ENV_FILE)
+	} catch (error) {
+		console.error('[config] 读取 server/.env 失败：' + ((error && error.message) || error))
+		throw error
+	}
+}
+
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data')
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true })
 
@@ -19,20 +31,56 @@ function loadSecret() {
 	return secret
 }
 
-const originList = (process.env.CORS_ORIGINS ||
-	'http://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:8080,http://localhost:8080')
-	.split(',')
-	.map((item) => item.trim())
-	.filter(Boolean)
+/** 布尔开关：1 / true / yes / on 视为开启，其余（含空）视为关闭。 */
+function readFlag(name) {
+	const raw = String(process.env[name] || '').trim().toLowerCase()
+	return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on'
+}
+
+/** 逗号分隔的列表，去空白、去空项。 */
+function splitList(value) {
+	return String(value || '')
+		.split(',')
+		.map((item) => item.trim())
+		.filter(Boolean)
+}
+
+const originList = splitList(
+	process.env.CORS_ORIGINS ||
+	'http://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:8080,http://localhost:8080'
+)
+
+const defaultModel = String(process.env.LLM_MODEL || 'glm-5.3').trim()
+const modelList = splitList(
+	process.env.LLM_MODELS || 'glm-5.3,glm-5.3-flash,kimi-k3,deepseek-v4.1-flash'
+)
+// 默认模型必须可用，否则前端拿到的 default 会被后端判成"不在白名单"。
+if (defaultModel && modelList.indexOf(defaultModel) < 0) modelList.unshift(defaultModel)
 
 module.exports = {
 	ROOT,
 	DATA_DIR,
 	DB_PATH: process.env.DB_PATH || path.join(DATA_DIR, 'app.db'),
-	PORT: Number(process.env.PORT) || 3000,
 	HOST: process.env.HOST || '127.0.0.1',
+	PORT: Number(process.env.PORT) || 3000,
+	TRUST_PROXY: readFlag('TRUST_PROXY'),
 	TOKEN_TTL: Number(process.env.AUTH_TTL) || 7 * 24 * 60 * 60 * 1000,
 	SECRET: loadSecret(),
 	CORS_ORIGINS: originList,
+	// 设了就托管该目录下的 H5 构建产物；相对路径按 server/ 目录解析。
+	PUBLIC_DIR: process.env.PUBLIC_DIR ? path.resolve(ROOT, process.env.PUBLIC_DIR) : '',
+	BAIDU_API_KEY: String(process.env.BAIDU_API_KEY || '').trim(),
+	BAIDU_SECRET_KEY: String(process.env.BAIDU_SECRET_KEY || '').trim(),
+	LLM_BASE_URL: String(process.env.LLM_BASE_URL || 'https://opencode.ai/inference/go/v1')
+		.trim()
+		.replace(/\/+$/, ''),
+	LLM_API_KEY: String(process.env.LLM_API_KEY || '').trim(),
+	LLM_MODEL: defaultModel || 'glm-5.3',
+	LLM_MODELS: modelList,
+	LLM_SYSTEM_PROMPT:
+		process.env.LLM_SYSTEM_PROMPT ||
+		'你是「海洋生物知识助手」，用简洁友好的中文回答海洋生物相关问题。',
+	LLM_TIMEOUT: Number(process.env.LLM_TIMEOUT) || 60000,
+	LLM_MAX_TOKENS: Number(process.env.LLM_MAX_TOKENS) || 800,
 	VERSION: '1.0.0'
 }

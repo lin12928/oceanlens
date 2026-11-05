@@ -16,7 +16,14 @@ function matchPath(pattern, pathname) {
 	for (let i = 0; i < expected.length; i++) {
 		const part = expected[i]
 		if (part.startsWith(':')) {
-			params[part.slice(1)] = decodeURIComponent(actual[i] || '')
+			let value
+			try {
+				value = decodeURIComponent(actual[i] || '')
+			} catch (error) {
+				// 非法百分号编码（如 %E0%A4%A）是客户端请求问题，不能落到 500。
+				throw new HttpError(CODES.PARAM, '请求路径编码不正确', 400)
+			}
+			params[part.slice(1)] = value
 			continue
 		}
 		if (part !== actual[i]) return null
@@ -43,7 +50,13 @@ async function handle(req, res) {
 		return
 	}
 
-	const url = new URL(req.url, 'http://localhost')
+	let url
+	try {
+		url = new URL(req.url, 'http://localhost')
+	} catch (error) {
+		throw new HttpError(CODES.PARAM, '请求地址不正确', 400)
+	}
+
 	const found = findRoute(req.method, url.pathname)
 	if (!found) {
 		throw new HttpError(CODES.ROUTE_NOT_FOUND, '接口不存在', 404)
