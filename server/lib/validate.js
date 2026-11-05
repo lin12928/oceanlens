@@ -1,4 +1,4 @@
-const USERNAME_RE = /^[A-Za-z0-9_.]{4,20}$/
+const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/
 
 function asString(value) {
 	return typeof value === 'string' ? value : ''

@@ -15,10 +15,11 @@ function isModelAllowed(model) {
 
 /**
  * 网关要求每个会话带 x-opencode-session（缺失会 400 MissingSessionID）。
- * 用用户 id 的短哈希：同一用户会话稳定，又不把内部 id 暴露给上游。
+ * 用会话种子的短哈希：登录用户传用户 id，游客传 guest:IP，
+ * 同一会话稳定，又不把内部 id 暴露给上游。
  */
-function sessionId(userId) {
-	const digest = crypto.createHash('sha256').update(String(userId)).digest('hex')
+function sessionId(seed) {
+	const digest = crypto.createHash('sha256').update(String(seed)).digest('hex')
 	return 'ses_' + digest.slice(0, 24)
 }
 
@@ -37,7 +38,7 @@ function abortError() {
  * signal 用于"停止生成"：客户端断开时由路由 abort 上游请求。
  * 返回 { reply, model }。
  */
-async function chat({ userId, messages, model, signal }) {
+async function chat({ sessionSeed, messages, model, signal }) {
 	if (!config.LLM_API_KEY) {
 		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
 	}
@@ -59,7 +60,7 @@ async function chat({ userId, messages, model, signal }) {
 			headers: {
 				'Content-Type': 'application/json',
 				Authorization: 'Bearer ' + config.LLM_API_KEY,
-				'x-opencode-session': sessionId(userId),
+				'x-opencode-session': sessionId(sessionSeed),
 				'User-Agent': USER_AGENT
 			},
 			body: JSON.stringify(payload),

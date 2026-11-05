@@ -208,12 +208,11 @@
 			handleClearCache() {
 				uni.showModal({
 					title: '清除缓存',
-					content: '将清除百度识别令牌等临时缓存。\n登录状态、识别历史、收藏都不会受影响。',
+					content: '将清除对话设置等临时缓存。\n登录状态、识别历史、收藏都不会受影响。',
 					confirmText: '清除',
 					success: (res) => {
 						if (!res.confirm) return
-						remove(KEYS.BAIDU_TOKEN)
-						remove(KEYS.BAIDU_TOKEN_TIME)
+						remove(KEYS.CHAT_CONFIG)
 						toast('缓存已清除')
 					}
 				})

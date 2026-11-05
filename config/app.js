@@ -11,13 +11,13 @@ export const APP_INFO = {
 
 /**
  * 认证实现：
- * - 'local'：本地 mock，打开就能跑，适合课堂演示；
- * - 'http' ：走 /api（需要先启动 server/，见 README）。
+ * - 'http' ：走 /api（默认，识别与对话由后端代调第三方接口）；
+ * - 'local'：本地 mock，仅作为后端不可用时的离线兜底。
  */
-export const AUTH_MODE = 'local'
+export const AUTH_MODE = 'http'
 
-/** HTTP 模式下所有接口的统一前缀 */
-export const API_BASE = '/api'
+/** HTTP 模式下所有接口的统一前缀（按端取值，见 config/env.js） */
+export { API_BASE } from './env.js'
 
 /** 登录态有效期（7 天），mock 与后端保持一致 */
 export const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000

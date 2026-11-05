@@ -76,21 +76,20 @@
 			</view>
 		</view>
 
+		<!-- 识别失败：说明原因并可直接重试，不白屏 -->
+		<view class="error-card" v-if="errorMessage && !isRecognizing">
+			<view class="error-text">⚠️ {{ errorMessage }}</view>
+			<view class="btn-group retry-group">
+				<view class="btn primary" v-if="imagePath" @click="startRecognize">重试识别</view>
+				<view class="btn secondary" @click="resetImage">重新选择</view>
+			</view>
+		</view>
+
 		<!-- 底部温馨提示 -->
 		<view class="tips-box" v-if="!resultData">
 			<view class="tips-title">温馨提示</view>
 			<view class="tips-item">· 请尽量拍摄清晰的生物照片</view>
 			<view class="tips-item">· 照片需包含完整的物种特征</view>
-		</view>
-
-		<!-- ================= 底部信息显示 ================= -->
-		<view class="footer-info">
-			<view class="debug-info" v-if="fileSizeMB > 0">
-				文件大小: {{ fileSizeMB }} MB (Base64 编码长度: {{ base64Data.length }} 字符)
-			</view>
-			<view class="student-id">
-				学号：2502580009
-			</view>
 		</view>
 	</view>
 </template>
@@ -102,7 +101,7 @@
 	import { go } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
 	import { createRecognition } from '@/api/user.js'
-	import baiduAI from '@/api/baiduai.js' // 引入百度AI封装
+	import { identify } from '@/api/ai.js'
 
 	export default {
 		setup() {
@@ -113,111 +112,149 @@
 				imagePath: '',
 				thumbData: '', // 缩略图 dataURL（持久，供识别历史列表显示）
 				base64Data: '',
-				fileSizeMB: 0,
 				isRecognizing: false,
+				errorMessage: '',
 				resultData: null
 			}
 		},
 		methods: {
 			chooseImage() {
+				if (this.isRecognizing) return;
 				uni.chooseImage({
 					count: 1,
 					sizeType: ['compressed'],
 					sourceType: ['camera', 'album'],
 					success: (res) => {
 						const tempFilePath = res.tempFilePaths[0];
+						const fileObj = res.tempFiles && res.tempFiles[0];
 						this.imagePath = tempFilePath;
 						this.thumbData = ''; // 换图后先清空，等编码完成再写入
+						this.base64Data = '';
+						this.errorMessage = '';
 						this.resultData = null;
-						this.compressAndEncode(tempFilePath, res.tempFiles[0]);
+						this.prepareImage(tempFilePath, fileObj);
 					}
 				});
 			},
 
-			// 图片处理（彻底解决 H5 端不支持 uni.compressImage 的问题）
-			compressAndEncode(filePath, fileObj) {
+			// 选图后按端转成 base64：H5 用 FileReader，App 用 plus.io，小程序用文件系统 API
+			prepareImage(filePath, fileObj) {
 				uni.showLoading({ title: '处理图片中...' });
 
 				// #ifdef H5
-				// H5端没有 uni.compressImage，直接用 FileReader 读取原图
+				if (!fileObj) {
+					uni.hideLoading();
+					this.fail('图片读取失败');
+					return;
+				}
 				const reader = new FileReader();
 				reader.onload = async (e) => {
-					this.base64Data = e.target.result;
-					this.calcFileSize();
+					this.base64Data = String((e && e.target && e.target.result) || '');
 					// 生成持久缩略图（H5 的 blob 地址刷新即失效，不能存历史）
 					this.thumbData = await this.makeThumb(fileObj);
 					uni.hideLoading();
-					uni.showToast({ title: '图片处理完成', icon: 'success' });
 				};
 				reader.onerror = () => {
 					uni.hideLoading();
-					uni.showToast({ title: '图片读取失败', icon: 'none' });
+					this.fail('图片读取失败');
 				};
 				reader.readAsDataURL(fileObj);
 				// #endif
 
-				// #ifndef H5
-				// 小程序或App端，正常使用压缩
-				uni.compressImage({
-					src: filePath,
-					quality: 80,
-					success: (compressRes) => {
-						const compressedPath = compressRes.tempFilePath;
-						this.imagePath = compressedPath;
-
-						// #ifdef MP-WEIXIN
-						wx.getFileSystemManager().readFile({
-							filePath: compressedPath,
-							encoding: 'base64',
-							success: (r) => {
-								this.base64Data = 'data:image/jpeg;base64,' + r.data;
-								this.calcFileSize();
+				// #ifdef APP-PLUS
+				this.compressAndRead(filePath, (compressedPath, dataUrl) => {
+					this.imagePath = compressedPath;
+					this.base64Data = dataUrl;
+					// 240px 缩略图：历史列表里的 data URL 必须足够小
+					uni.compressImage({
+						src: compressedPath,
+						compressedWidth: 240,
+						quality: 70,
+						success: (thumbRes) => {
+							this.readAsFileUrl(thumbRes.tempFilePath, (thumbUrl) => {
+								this.thumbData = thumbUrl;
 								uni.hideLoading();
-								uni.showToast({ title: '图片处理完成', icon: 'success' });
-							},
-							fail: () => {
-								uni.hideLoading();
-								uni.showToast({ title: 'Base64转换失败', icon: 'none' });
-							}
-						});
-						// #endif
-
-						// #ifdef APP-PLUS
-						plus.io.resolveLocalFileSystemURL(compressedPath, (entry) => {
-							entry.file((file) => {
-								const reader = new plus.io.FileReader();
-								reader.onloadend = (event) => {
-									this.base64Data = String((event && event.target && event.target.result) || '');
-									this.calcFileSize();
-									uni.hideLoading();
-									uni.showToast({ title: '图片处理完成', icon: 'success' });
-								};
-								reader.onerror = () => {
-									uni.hideLoading();
-									uni.showToast({ title: '图片读取失败', icon: 'none' });
-								};
-								reader.readAsDataURL(file);
 							}, () => {
+								this.thumbData = '';
 								uni.hideLoading();
-								uni.showToast({ title: '读取文件失败', icon: 'none' });
 							});
-						}, () => {
+						},
+						fail: () => {
+							this.thumbData = '';
 							uni.hideLoading();
-							uni.showToast({ title: '读取文件失败', icon: 'none' });
-						});
-						// #endif
-					},
-					fail: (err) => {
-						uni.hideLoading();
-						uni.showToast({ title: '图片压缩失败', icon: 'none' });
-					}
+						}
+					});
+				}, () => {
+					uni.hideLoading();
+					this.fail('图片读取失败');
+				});
+				// #endif
+
+				// #ifdef MP
+				this.compressAndRead(filePath, (compressedPath, dataUrl) => {
+					this.imagePath = compressedPath;
+					this.base64Data = dataUrl;
+					this.thumbData = '';
+					uni.hideLoading();
+				}, () => {
+					uni.hideLoading();
+					this.fail('图片读取失败');
 				});
 				// #endif
 			},
 
-			// 生成小尺寸缩略图 dataURL（H5 用 canvas 压缩；其它端退回 base64）
+			// #ifndef H5
+			// App / 小程序：先压缩，再按端读成 data URL
+			compressAndRead(filePath, onSuccess, onFail) {
+				uni.compressImage({
+					src: filePath,
+					quality: 80,
+					success: (res) => {
+						const compressedPath = res.tempFilePath;
+						// #ifdef APP-PLUS
+						this.readAsFileUrl(compressedPath, (dataUrl) => onSuccess(compressedPath, dataUrl), onFail);
+						// #endif
+						// #ifdef MP
+						uni.getFileSystemManager().readFile({
+							filePath: compressedPath,
+							encoding: 'base64',
+							success: (r) => onSuccess(compressedPath, 'data:image/jpeg;base64,' + r.data),
+							fail: onFail
+						});
+						// #endif
+					},
+					fail: onFail
+				});
+			},
+			// #endif
+
+			// #ifdef APP-PLUS
+			// App：plus.io 读文件并转成 data URL
+			readAsFileUrl(filePath, onSuccess, onFail) {
+				plus.io.resolveLocalFileSystemURL(filePath, (entry) => {
+					entry.file((file) => {
+						const reader = new plus.io.FileReader();
+						reader.onloadend = (event) => {
+							const result = String((event && event.target && event.target.result) || '');
+							if (result) onSuccess(result);
+							else if (onFail) onFail();
+						};
+						reader.onerror = () => {
+							if (onFail) onFail();
+						};
+						reader.readAsDataURL(file);
+					}, () => {
+						if (onFail) onFail();
+					});
+				}, () => {
+					if (onFail) onFail();
+				});
+			},
+			// #endif
+
+			// #ifdef H5
+			// H5 用 canvas 生成 240px 缩略图 dataURL
 			makeThumb(fileObj) {
-				// #ifdef H5
 				return new Promise((resolve) => {
 					if (!fileObj) return resolve('');
 					const objUrl = URL.createObjectURL(fileObj);
@@ -238,32 +275,33 @@
 					};
 					img.src = objUrl;
 				});
-				// #endif
+			},
+			// #endif
 
-				// #ifndef H5
-				return Promise.resolve(this.base64Data || '');
-				// #endif
+			fail(message) {
+				this.errorMessage = message || '识别失败，请重试';
+				uni.showToast({ title: this.errorMessage, icon: 'none' });
 			},
 
-			calcFileSize() {
-				if (!this.base64Data) return;
-				const byteSize = (this.base64Data.length * 3) / 4;
-				this.fileSizeMB = (byteSize / 1024 / 1024).toFixed(2);
-			},
-
-			// 真实调用百度 AI 识别
+			// 调后端识别接口（百度 Key 只在服务端）
 			async startRecognize() {
-				if (!this.imagePath) return;
+				if (!this.imagePath || this.isRecognizing) return;
+				if (!this.base64Data) {
+					uni.showToast({ title: '图片还没处理好，请稍候', icon: 'none' });
+					return;
+				}
 				this.isRecognizing = true;
-				uni.showLoading({ title: 'AI 识别中...' });
+				this.errorMessage = '';
+				this.resultData = null;
+				uni.showLoading({ title: 'AI 识别中...', mask: true });
 
 				try {
-					// baiduai.js 内部负责把图片转成 Base64，这里只传本地路径
-					const res = await baiduAI.recognize(this.imagePath);
+					const data = await identify(this.base64Data);
+					const list = (data && data.results) || [];
 
-					if (res && res.results && res.results.length > 0) {
-						const best = this.matchSpecies(res.results[0]);
-						const others = res.results.slice(1).map(item => this.matchSpecies(item));
+					if (list.length > 0) {
+						const best = this.matchSpecies(list[0]);
+						const others = list.slice(1).map(item => this.matchSpecies(item));
 
 						this.resultData = { best, others };
 						// 识别成功后才写历史，避免"选过图"被当成"识别过"
@@ -272,16 +310,11 @@
 						uni.showToast({ title: '识别完成', icon: 'success' });
 					} else {
 						uni.hideLoading();
-						uni.showToast({ title: '未识别出物种', icon: 'none' });
+						this.errorMessage = '没有识别出海洋生物，换一张清晰的照片试试';
 					}
 				} catch (error) {
 					uni.hideLoading();
-					console.error('百度AI识别失败：', error);
-					uni.showToast({
-						title: (error && error.message) || '识别失败，请重试',
-						icon: 'none',
-						duration: 2500
-					});
+					this.fail((error && error.message) || '识别失败，请重试');
 				} finally {
 					this.isRecognizing = false;
 				}
@@ -393,6 +426,7 @@
 			},
 
 			resetImage() {
+				if (this.isRecognizing) return;
 				// 释放上一个 blob 临时地址，避免内存泄漏
 				// #ifdef H5
 				if (this.imagePath && this.imagePath.indexOf('blob:') === 0) {
@@ -402,7 +436,7 @@
 				this.imagePath = '';
 				this.base64Data = '';
 				this.thumbData = '';
-				this.fileSizeMB = 0;
+				this.errorMessage = '';
 				this.resultData = null;
 				this.isRecognizing = false;
 				uni.showToast({ title: '已清空，请重新选择', icon: 'none' });
@@ -461,10 +495,9 @@
 	.progress-bar { height: 100%; background-color: #0E8C9E; border-radius: 4rpx; }
 	.item-score { width: 80rpx; text-align: right; font-size: 26rpx; color: #666; }
 	.retry-group { margin-top: 40rpx; }
+	.error-card { margin-top: 20rpx; padding: 30rpx; background-color: #fef3f2; border: 1rpx solid #fecdca; border-radius: 20rpx; }
+	.error-text { font-size: 28rpx; line-height: 1.7; color: #b42318; }
 	.tips-box { background-color: #fff; padding: 30rpx; border-radius: 20rpx; }
 	.tips-title { font-size: 28rpx; font-weight: bold; color: #1A4B5C; margin-bottom: 15rpx; }
 	.tips-item { font-size: 24rpx; color: #888; line-height: 1.8; }
-	.footer-info { margin-top: 40rpx; display: flex; flex-direction: column; align-items: center; gap: 10rpx; padding-bottom: 40rpx; }
-	.debug-info { font-size: 22rpx; color: #999; text-align: center; }
-	.student-id { font-size: 26rpx; font-weight: bold; color: #1A4B5C; }
 </style>

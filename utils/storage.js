@@ -11,8 +11,6 @@ export const KEYS = {
 	USERS: 'cxk_users',
 	HISTORY: 'recognize_history',
 	CHAT_CONFIG: 'chat_config',
-	BAIDU_TOKEN: 'baidu_access_token',
-	BAIDU_TOKEN_TIME: 'baidu_token_time',
 	favorites: (uid) => 'favorites:' + uid,
 	HISTORY_SYNCED: (uid) => 'recognitions_synced:' + uid
 }

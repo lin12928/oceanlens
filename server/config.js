@@ -82,5 +82,7 @@ module.exports = {
 		'你是「海洋生物知识助手」，用简洁友好的中文回答海洋生物相关问题。',
 	LLM_TIMEOUT: Number(process.env.LLM_TIMEOUT) || 60000,
 	LLM_MAX_TOKENS: Number(process.env.LLM_MAX_TOKENS) || 800,
+	// 游客（未登录）AI 调用的全站每日总上限，防刷
+	AI_GUEST_DAILY_LIMIT: Number(process.env.AI_GUEST_DAILY_LIMIT) || 300,
 	VERSION: '1.0.0'
 }
