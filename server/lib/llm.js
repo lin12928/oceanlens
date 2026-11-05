@@ -1,0 +1,109 @@
+const crypto = require('node:crypto')
+const config = require('../config')
+const { CODES, HttpError } = require('./errors')
+const { describeNetworkError } = require('./http')
+
+const USER_AGENT = 'cxk-ocean-chat/1.0'
+
+function catalog() {
+	return { default: config.LLM_MODEL, models: config.LLM_MODELS.slice() }
+}
+
+function isModelAllowed(model) {
+	return config.LLM_MODELS.indexOf(String(model || '')) >= 0
+}
+
+/**
+ * 网关要求每个会话带 x-opencode-session（缺失会 400 MissingSessionID）。
+ * 用用户 id 的短哈希：同一用户会话稳定，又不把内部 id 暴露给上游。
+ */
+function sessionId(userId) {
+	const digest = crypto.createHash('sha256').update(String(userId)).digest('hex')
+	return 'ses_' + digest.slice(0, 24)
+}
+
+function endpoint() {
+	return config.LLM_BASE_URL.replace(/\/+$/, '') + '/chat/completions'
+}
+
+function abortError() {
+	const error = new Error('aborted by client')
+	error.code = 'CLIENT_ABORT'
+	return error
+}
+
+/**
+ * 调 OpenAI 兼容的 /chat/completions，服务端在最前面拼 system prompt。
+ * signal 用于"停止生成"：客户端断开时由路由 abort 上游请求。
+ * 返回 { reply, model }。
+ */
+async function chat({ userId, messages, model, signal }) {
+	if (!config.LLM_API_KEY) {
+		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
+	}
+
+	const timeoutSignal = AbortSignal.timeout(config.LLM_TIMEOUT)
+	const merged = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+	const payload = {
+		model,
+		messages: [{ role: 'system', content: config.LLM_SYSTEM_PROMPT }].concat(messages),
+		max_tokens: config.LLM_MAX_TOKENS,
+		stream: false
+	}
+
+	let res
+	let raw = ''
+	try {
+		res = await fetch(endpoint(), {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: 'Bearer ' + config.LLM_API_KEY,
+				'x-opencode-session': sessionId(userId),
+				'User-Agent': USER_AGENT
+			},
+			body: JSON.stringify(payload),
+			signal: merged
+		})
+		raw = await res.text()
+	} catch (error) {
+		if (timeoutSignal.aborted) {
+			throw new HttpError(CODES.UPSTREAM_TIMEOUT, 'AI 服务响应超时，请稍后再试', 504)
+		}
+		if (signal && signal.aborted) throw abortError()
+		throw new HttpError(
+			CODES.UPSTREAM,
+			'AI 服务请求失败：' + describeNetworkError(error),
+			502
+		)
+	}
+
+	let body = null
+	try {
+		body = JSON.parse(raw)
+	} catch (error) {
+		body = null
+	}
+
+	if (!res.ok) {
+		const detail = body && ((body.error && body.error.message) || body.message)
+		throw new HttpError(
+			CODES.UPSTREAM,
+			'AI 服务返回错误（HTTP ' + res.status + '）' + (detail ? '：' + detail : ''),
+			502
+		)
+	}
+	if (!body) {
+		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回的不是 JSON', 502)
+	}
+
+	const choice = body.choices && body.choices[0]
+	const content = choice && choice.message && choice.message.content
+	if (typeof content !== 'string' || !content.trim()) {
+		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
+	}
+
+	return { reply: content.trim(), model: body.model || model }
+}
+
+module.exports = { catalog, isModelAllowed, chat }

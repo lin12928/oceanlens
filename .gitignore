@@ -3,5 +3,6 @@ unpackage/
 dist/
 node_modules/
 config/secret.local.js
+server/.env
 server/data/
 .DS_Store

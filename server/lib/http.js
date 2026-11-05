@@ -49,6 +49,38 @@ function sendOptions(req, res) {
 	res.end()
 }
 
+/**
+ * 取客户端 IP。
+ * TRUST_PROXY=1 时以 X-Forwarded-For 第一段为准（Nginx 反代场景）；
+ * 否则只看 socket 地址，避免客户端自己伪造该头绕过登录限流。
+ */
+function clientIp(req) {
+	if (config.TRUST_PROXY) {
+		const forwarded = String(req.headers['x-forwarded-for'] || '')
+		const first = forwarded.split(',')[0].trim()
+		if (first) return first
+	}
+	const raw = String(req.socket.remoteAddress || '')
+	return raw.replace(/^::ffff:/, '')
+}
+
+/**
+ * 把 Node fetch 的网络错误翻译成好读的原因，供上游 1011 的错误消息使用。
+ */
+function describeNetworkError(error) {
+	const cause = error && error.cause
+	const code = String((cause && (cause.code || cause.errno)) || '')
+	if (code === 'ECONNREFUSED') return '连接被拒绝'
+	if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return '域名解析失败'
+	if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT') return '连接超时'
+	if (code === 'ECONNRESET') return '连接被重置'
+	if (code) return code
+	const causeMessage = String((cause && cause.message) || '')
+	if (/bad port/i.test(causeMessage)) return '端口被禁用'
+	if (causeMessage) return causeMessage
+	return String((error && error.message) || '网络异常')
+}
+
 function readBody(req, limit = BODY_LIMIT) {
 	return new Promise((resolve, reject) => {
 		const declared = Number(req.headers['content-length'] || 0)
@@ -102,5 +134,7 @@ module.exports = {
 	sendOk,
 	sendError,
 	sendOptions,
+	clientIp,
+	describeNetworkError,
 	readBody
 }

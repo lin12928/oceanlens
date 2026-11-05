@@ -1,6 +1,6 @@
 const db = require('../lib/db')
 const rate = require('../lib/rate-limit')
-const { readBody, sendOk } = require('../lib/http')
+const { clientIp, readBody, sendOk } = require('../lib/http')
 const { requireUser } = require('../lib/auth')
 const { signToken } = require('../lib/token')
 const { CODES, HttpError } = require('../lib/errors')
@@ -12,11 +12,6 @@ const {
 	hasLetterAndDigit,
 	isNickname
 } = require('../lib/validate')
-
-function clientIp(req) {
-	const raw = String(req.socket.remoteAddress || '')
-	return raw.replace(/^::ffff:/, '')
-}
 
 function userDto(row) {
 	return db.toPublicUser(row)

@@ -1,12 +1,15 @@
 const http = require('node:http')
+const os = require('node:os')
 const config = require('./config')
 const db = require('./lib/db')
 const router = require('./router')
+const staticFiles = require('./lib/static')
 const { sendOk, sendError } = require('./lib/http')
 const authRoutes = require('./routes/auth')
 const userRoutes = require('./routes/user')
 const favoriteRoutes = require('./routes/favorites')
 const recognitionRoutes = require('./routes/recognitions')
+const aiRoutes = require('./routes/ai')
 
 function health(req, res) {
 	sendOk(res, {
@@ -31,6 +34,7 @@ function registerRoutes() {
 	router.add('POST', '/api/user/password', userRoutes.password)
 
 	router.add('GET', '/api/user/favorites', favoriteRoutes.list)
+	router.add('DELETE', '/api/user/favorites', favoriteRoutes.clear)
 	router.add('PUT', '/api/user/favorites/:speciesId', favoriteRoutes.add)
 	router.add('DELETE', '/api/user/favorites/:speciesId', favoriteRoutes.remove)
 
@@ -38,6 +42,23 @@ function registerRoutes() {
 	router.add('GET', '/api/user/recognitions', recognitionRoutes.list)
 	router.add('DELETE', '/api/user/recognitions', recognitionRoutes.clear)
 	router.add('DELETE', '/api/user/recognitions/:id', recognitionRoutes.remove)
+
+	router.add('GET', '/api/ai/models', aiRoutes.models)
+	router.add('POST', '/api/ai/chat', aiRoutes.chat)
+	router.add('POST', '/api/ai/identify', aiRoutes.identify)
+}
+
+/** 本机所有非回环的 IPv4 地址，供 HOST=0.0.0.0 时真机联调使用。 */
+function lanAddresses() {
+	const list = []
+	const interfaces = os.networkInterfaces()
+	for (const name of Object.keys(interfaces)) {
+		for (const info of interfaces[name] || []) {
+			if (info.family !== 'IPv4' || info.internal) continue
+			list.push({ address: info.address, name })
+		}
+	}
+	return list
 }
 
 function createServer() {
@@ -47,6 +68,8 @@ function createServer() {
 		res.on('finish', () => {
 			console.log(`[http] ${req.method} ${pathname} ${res.statusCode} ${Date.now() - startedAt}ms`)
 		})
+		// 设置了 PUBLIC_DIR 时先尝试托管 H5 构建产物，其余请求交给接口路由。
+		if (staticFiles.handle(req, res)) return
 		router.handle(req, res).catch((error) => {
 			sendError(res, error)
 		})
@@ -69,8 +92,19 @@ function main() {
 
 	server.listen(config.PORT, config.HOST, () => {
 		console.log(`[server] listening on http://${config.HOST}:${config.PORT}`)
+		if (config.HOST === '0.0.0.0' || config.HOST === '::') {
+			const addresses = lanAddresses()
+			if (addresses.length) {
+				console.log('[server] 局域网地址（真机 / 同网段设备填这里）：')
+				for (const item of addresses) {
+					console.log(`[server]   http://${item.address}:${config.PORT}  (${item.name})`)
+				}
+			} else {
+				console.log('[server] 没有检测到局域网 IPv4 地址，请确认已联网')
+			}
+		}
 		console.log(`[server] db: ${config.DB_PATH}`)
-		console.log('[server] demo account: 2502580009 / cxk123456')
+		if (config.PUBLIC_DIR) console.log(`[server] static: ${config.PUBLIC_DIR}`)
 	})
 
 	let closing = false

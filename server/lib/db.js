@@ -178,6 +178,18 @@ function listFavorites(userId) {
 		.map((row) => String(row.species_id))
 }
 
+/** 收藏明细（带收藏时间），新的在前；ids 接口只发 id，详情页要按时间展示。 */
+function listFavoriteItems(userId) {
+	return db.prepare(`
+		SELECT species_id, created_at FROM favorites
+		WHERE user_id = ?
+		ORDER BY created_at DESC
+	`).all(userId).map((row) => ({
+		speciesId: String(row.species_id),
+		createdAt: row.created_at
+	}))
+}
+
 function addFavorite(userId, speciesId) {
 	db.prepare('INSERT OR IGNORE INTO favorites (user_id, species_id, created_at) VALUES (?, ?, ?)')
 		.run(userId, String(speciesId), Date.now())
@@ -186,6 +198,10 @@ function addFavorite(userId, speciesId) {
 function removeFavorite(userId, speciesId) {
 	db.prepare('DELETE FROM favorites WHERE user_id = ? AND species_id = ?')
 		.run(userId, String(speciesId))
+}
+
+function clearFavorites(userId) {
+	db.prepare('DELETE FROM favorites WHERE user_id = ?').run(userId)
 }
 
 function countFavorites(userId) {
@@ -315,8 +331,10 @@ module.exports = {
 	updatePassword,
 	bumpTokenVersion,
 	listFavorites,
+	listFavoriteItems,
 	addFavorite,
 	removeFavorite,
+	clearFavorites,
 	countFavorites,
 	toPublicRecognition,
 	findRecognition,

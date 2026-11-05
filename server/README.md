@@ -8,6 +8,42 @@
 - 不需要 `npm install`
 - 默认监听 `127.0.0.1:3000`
 
+## 配置（server/.env）
+
+启动时如果存在 `server/.env`，用 Node 内置的 `process.loadEnvFile()` 读取，再读进程环境变量（同名时进程环境变量优先）。仓库里只提交模板：
+
+```powershell
+Copy-Item server/.env.example server/.env
+# 按需修改 server/.env
+```
+
+`server/.env` 已被 `.gitignore` 忽略，密钥不会进仓库。
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | 部署 / 真机联调改成 `0.0.0.0` |
+| `PORT` | `3000` | 端口 |
+| `TRUST_PROXY` | `0` | 设 `1` 时从 `X-Forwarded-For` 第一段取客户端 IP（Nginx 反代） |
+| `CORS_ORIGINS` | 本机 5180 / 8080 | 逗号分隔的允许来源 |
+| `PUBLIC_DIR` | 空 | 设了就托管该目录下的 H5 构建产物 |
+| `BAIDU_API_KEY` / `BAIDU_SECRET_KEY` | 空 | 百度动物识别；缺任一则识别接口返回 1010 |
+| `LLM_BASE_URL` | `https://opencode.ai/inference/go/v1` | OpenAI 兼容网关 |
+| `LLM_API_KEY` | 空 | 缺则聊天接口返回 1010 |
+| `LLM_MODEL` | `glm-5.3` | 默认模型 |
+| `LLM_MODELS` | `glm-5.3,glm-5.3-flash,kimi-k3,deepseek-v4.1-flash` | 允许前端选择的模型白名单，逗号分隔 |
+| `LLM_SYSTEM_PROMPT` | 「海洋生物知识助手」提示词 | 服务端固定拼在对话最前面 |
+| `LLM_TIMEOUT` | `60000` | 上游超时（毫秒），超时返回 1012 |
+| `LLM_MAX_TOKENS` | `800` | 单次回复的 token 上限 |
+
+以下变量仍可继续用环境变量覆盖：`AUTH_SECRET`（默认自动生成）、`AUTH_TTL`（默认 7 天）、`DB_PATH`、`DATA_DIR`。
+
+示例：
+
+```powershell
+$env:PORT=3001
+node server/index.js
+```
+
 ## 启动
 
 ```powershell
@@ -64,33 +100,54 @@ export const AUTH_MODE = 'http'
 | PATCH | `/api/user/profile` | Bearer | 改昵称 / 头像 / 签名 |
 | POST | `/api/user/password` | Bearer | 修改密码（旧 token 全部失效） |
 | GET | `/api/user/stats` | Bearer | 收藏数 / 识别数 / 使用天数 |
-| GET | `/api/user/favorites` | Bearer | 收藏 id 列表 |
+| GET | `/api/user/favorites` | Bearer | 收藏 id + 明细（含收藏时间） |
 | PUT | `/api/user/favorites/:speciesId` | Bearer | 添加收藏（幂等） |
 | DELETE | `/api/user/favorites/:speciesId` | Bearer | 取消收藏（幂等） |
+| DELETE | `/api/user/favorites` | Bearer | 清空收藏 |
 | POST | `/api/user/recognitions` | Bearer | 新增识别历史（结果 + 缩略图） |
 | GET | `/api/user/recognitions` | Bearer | 历史列表（limit / before） |
 | DELETE | `/api/user/recognitions/:id` | Bearer | 删除一条历史 |
 | DELETE | `/api/user/recognitions` | Bearer | 清空历史 |
+| GET | `/api/ai/models` | 否 | 可用模型与默认模型 |
+| POST | `/api/ai/chat` | Bearer | 大模型问答（Key 在服务端，支持停止生成） |
+| POST | `/api/ai/identify` | Bearer | 百度动物识别（Key 在服务端） |
 
 完整请求 / 响应见 `../docs/后端接口文档.md`。
 
-## 环境变量
-
-| 变量 | 默认 | 说明 |
-| --- | --- | --- |
-| `PORT` | `3000` | 端口 |
-| `HOST` | `127.0.0.1` | 改成 `0.0.0.0` 可供局域网访问 |
-| `AUTH_SECRET` | 自动生成 | 生产环境请显式设置 |
-| `AUTH_TTL` | `604800000` | token 有效期（7 天） |
-| `DB_PATH` | `server/data/app.db` | 数据库文件 |
-| `CORS_ORIGINS` | 本机 5180 / 8080 | 逗号分隔的允许来源 |
-
-示例：
+## 局域网 / 真机访问
 
 ```powershell
-$env:PORT=3001
+$env:HOST='0.0.0.0'
+$env:PORT='3000'
 node server/index.js
 ```
+
+`HOST=0.0.0.0` 时启动日志会列出本机所有局域网 IPv4 地址，手机上填这些地址即可。手机与电脑需在同一 Wi-Fi，Windows 防火墙要放行该端口；先用浏览器打开 `http://<电脑IP>:3000/api/health` 验证连通。
+
+App / 真机把接口地址填成 `http://<电脑IP>:3000/api`；H5 与后端不同源时，还要把前端地址加进 `CORS_ORIGINS`。
+
+## 托管 H5 构建产物
+
+`PUBLIC_DIR` 指向 H5 生产构建的根目录（里面必须同时有 `index.html`、`assets/`、`static/`）：
+
+```powershell
+$env:PUBLIC_DIR = '<工程根>\unpackage\dist\build\h5'
+node server/index.js
+```
+
+构建时 `UNI_OUTPUT_DIR` 和 vite 的 `--outDir` 要设成同一个目录，否则 index 与 static 会分到两处：
+
+```powershell
+$env:HX_APP_ROOT='A:\work\APP1\HBuilderX'
+$env:UNI_HBUILDERX_PLUGINS='A:\work\APP1\HBuilderX\plugins'
+$env:UNI_PLATFORM='h5'; $env:UNI_INPUT_DIR='<工程根>'; $env:NODE_ENV='production'
+$out = '<工程根>\unpackage\dist\build\h5'
+$env:UNI_OUTPUT_DIR = $out
+node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" build `
+  --config "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\vite.config.js" --outDir $out --emptyOutDir
+```
+
+行为：只在设置了 `PUBLIC_DIR` 时生效；只接管 `GET` / `HEAD`，`/api` 开头的请求仍走接口；`/` 返回 `index.html`；`assets/` 长缓存、`index.html` 不缓存；路径解析后必须仍在 `PUBLIC_DIR` 内，`../` 穿越返回 404。
 
 ## 数据管理
 
@@ -109,7 +166,10 @@ node server/index.js
 - 改密码 5 次 / 分钟（用户）触发 429 / 1009；
 - 注册 10 次 / 分钟（IP）；
 - 识别历史只存 240px 缩略图（≤48KB），原图不上传；每人最多 50 条；
-- 请求体上限 64 KB；
+- 百度 / 大模型 Key 只从 `server/.env` 读，接口响应和日志里都不出现，前端不再持有任何 Key；
+- AI 限流：聊天 20 次 / 分钟 / 用户，识别 10 次 / 分钟 / 用户；
+- 识别图只转发给百度、不落盘；客户端断开时立即中断上游聊天请求；
+- 请求体上限：普通接口 64 KB、识别历史 128 KB、AI 识别 6 MB；
 - SQL 全部使用 prepared statement；
 - 日志不打印密码 / token / Authorization；
 - 本地开发 HTTP，生产环境必须 HTTPS。
@@ -124,27 +184,38 @@ node server/index.js
 | 登录 1007 | 后端没启动 / 端口不对 |
 | 登录 1004 | token 过期或 `secret.key` 被删，重新登录 |
 | 收藏为空 | 首次登录会从服务端拉取；确认账号一致 |
+| 识别 1010 | `server/.env` 缺 `BAIDU_API_KEY` / `BAIDU_SECRET_KEY` |
+| 聊天 1010 | `server/.env` 缺 `LLM_API_KEY` |
+| 聊天 1011 / 1012 | 网关地址或 Key 不对，或上游超时（看 `LLM_TIMEOUT`） |
+| 静态页 404 / 样式丢失 | `PUBLIC_DIR` 指的不是 H5 构建产物根目录 |
+| 反代后限流失效 | 设 `TRUST_PROXY=1`，并让 Nginx 传 `X-Forwarded-For` |
 
 ## 目录
 
 ```
 server/
-├─ index.js          启动 + 路由注册
-├─ config.js         端口 / DB / token / CORS
+├─ index.js          启动 + 路由注册 + 静态托管入口
+├─ config.js         端口 / DB / token / CORS / AI 配置
 ├─ router.js         极简路由
+├─ .env.example      配置模板（复制成 .env）
 ├─ lib/
-│  ├─ http.js        CORS / JSON / 错误响应
+│  ├─ http.js        CORS / JSON / 错误响应 / 客户端 IP
 │  ├─ db.js          SQLite 建表 / 查询
 │  ├─ password.js    scrypt
 │  ├─ token.js       HMAC token
 │  ├─ validate.js    参数校验
 │  ├─ rate-limit.js  限流
 │  ├─ auth.js        Bearer 鉴权
-│  └─ errors.js      错误码
+│  ├─ errors.js      错误码
+│  ├─ baidu.js       百度动物识别（token 缓存 + 错误映射）
+│  ├─ llm.js         大模型网关调用（停止生成 / 超时）
+│  └─ static.js      H5 产物托管
 ├─ routes/
 │  ├─ auth.js
 │  ├─ user.js
-│  └─ favorites.js
+│  ├─ favorites.js
+│  ├─ recognitions.js
+│  └─ ai.js
 ├─ data/             运行时生成（gitignore）
 └─ start.bat
 ```
