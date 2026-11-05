@@ -65,8 +65,10 @@
 <script>
 	import { fetchSpeciesDetail } from '@/api/species.js'
 	import { APP_INFO } from '@/config/app.js'
-	import { useUserStore } from '@/store/user.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { useUserStore } from '@/stores/user.js'
 	import { requireLogin } from '@/utils/auth-guard.js'
+	import { back } from '@/utils/router.js'
 	import { isFavorite, toggleFavorite } from '@/utils/favorites.js'
 	import { toast } from '@/utils/toast.js'
 
@@ -124,7 +126,7 @@
 				this.favorited = isFavorite(uid, this.detail.id)
 			},
 			toggleFavorite() {
-				if (!requireLogin('/pages/detail/detail?id=' + (this.detail ? this.detail.id : 1))) return
+				if (!requireLogin(ROUTES.DETAIL + '?id=' + (this.detail ? this.detail.id : 1))) return
 				const result = toggleFavorite(this.userStore.userInfo.id, this.detail.id)
 				this.favorited = result
 				toast(result ? '已加入收藏' : '已取消收藏')
@@ -139,12 +141,7 @@
 				})
 			},
 			goBack() {
-				const pages = getCurrentPages()
-				if (pages.length > 1) {
-					uni.navigateBack({ delta: 1 })
-				} else {
-					uni.redirectTo({ url: '/pages/list/list' })
-				}
+				back(ROUTES.LIST)
 			}
 		}
 	}

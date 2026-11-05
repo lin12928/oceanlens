@@ -1,6 +1,6 @@
 <template>
 	<view class="favorites-page">
-		<cxk-navbar title="我的收藏" theme="light" />
+		<CxkNavbar title="我的收藏" theme="light" />
 
 		<view class="content">
 			<view class="login-tip" v-if="!isLoggedIn">
@@ -32,7 +32,9 @@
 
 <script>
 	import { speciesList } from '@/mock/data.js'
-	import { useUserStore } from '@/store/user.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { useUserStore } from '@/stores/user.js'
+	import { go } from '@/utils/router.js'
 	import { listFavorites, toggleFavorite } from '@/utils/favorites.js'
 	import { toast } from '@/utils/toast.js'
 
@@ -73,13 +75,13 @@
 				this.load()
 			},
 			goDetail(item) {
-				uni.navigateTo({ url: '/pages/detail/detail?id=' + item.id })
+				go(ROUTES.DETAIL + '?id=' + item.id)
 			},
 			goList() {
-				uni.navigateTo({ url: '/pages/list/list' })
+				go(ROUTES.LIST)
 			},
 			goLogin() {
-				uni.navigateTo({ url: '/pages/login/login?redirect=' + encodeURIComponent('/pages/profile/favorites') })
+				go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.FAVORITES))
 			}
 		}
 	}

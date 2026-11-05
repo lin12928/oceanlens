@@ -2,7 +2,7 @@
 	<view class="register-page">
 		<view class="bg-glow"></view>
 
-		<cxk-navbar transparent title="" :show-back="true" theme="dark" />
+		<CxkNavbar transparent title="" :show-back="true" theme="dark" />
 
 		<view class="brand">
 			<view class="brand-logo">
@@ -13,13 +13,13 @@
 		</view>
 
 		<view class="form-card">
-			<auth-field label="账号" v-model="formData.username" placeholder="4–20 位数字 / 字母 / 下划线"
+			<AuthField label="账号" v-model="formData.username" placeholder="4–20 位数字 / 字母 / 下划线"
 				:error="errors.username" :maxlength="20" confirm-type="next" />
 
-			<auth-field label="昵称（可选）" v-model="formData.nickname" placeholder="默认：海洋探索者"
+			<AuthField label="昵称（可选）" v-model="formData.nickname" placeholder="默认：海洋探索者"
 				:error="errors.nickname" :maxlength="12" confirm-type="next" />
 
-			<auth-field label="密码" v-model="formData.password" placeholder="6–20 位，需含字母和数字" password
+			<AuthField label="密码" v-model="formData.password" placeholder="6–20 位，需含字母和数字" password
 				:visible="showPassword" @update:visible="showPassword = $event" :error="errors.password"
 				:maxlength="20" confirm-type="next" />
 
@@ -32,7 +32,7 @@
 				<text class="strength-text">密码强度：{{ strength.label }}</text>
 			</view>
 
-			<auth-field label="确认密码" v-model="formData.confirm" placeholder="再次输入密码" password
+			<AuthField label="确认密码" v-model="formData.confirm" placeholder="再次输入密码" password
 				:visible="showConfirm" @update:visible="showConfirm = $event" :error="errors.confirm"
 				:maxlength="20" confirm-type="done" @confirm="handleRegister" />
 
@@ -61,7 +61,9 @@
 
 <script>
 	import { APP_INFO } from '@/config/app.js'
-	import { useUserStore } from '@/store/user.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { useUserStore } from '@/stores/user.js'
+	import { redirect, back } from '@/utils/router.js'
 	import { isUsername, isPassword, hasLetterAndDigit, isNickname, passwordStrength } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
 
@@ -162,9 +164,7 @@
 					toast('注册成功，请登录', 'success')
 					// 成功后保持 disabled，直到页面跳走
 					setTimeout(() => {
-						uni.redirectTo({
-							url: '/pages/login/login?username=' + encodeURIComponent(username)
-						})
+						redirect(ROUTES.LOGIN + '?username=' + encodeURIComponent(username))
 					}, 600)
 				} catch (e) {
 					this.submitting = false
@@ -185,12 +185,7 @@
 				})
 			},
 			goLogin() {
-				const pages = getCurrentPages()
-				if (pages.length > 1) {
-					uni.navigateBack({ delta: 1 })
-					return
-				}
-				uni.redirectTo({ url: '/pages/login/login' })
+				back(ROUTES.LOGIN)
 			}
 		}
 	}

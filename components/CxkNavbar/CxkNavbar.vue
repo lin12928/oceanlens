@@ -13,10 +13,10 @@
 </template>
 
 <script>
-	import { HOME_PAGE } from '@/config/app.js'
+	import { back } from '@/utils/router.js'
 
 	export default {
-		name: 'cxk-navbar',
+		name: 'CxkNavbar',
 		props: {
 			title: {
 				type: String,
@@ -42,12 +42,7 @@
 		},
 		methods: {
 			handleBack() {
-				const pages = getCurrentPages()
-				if (pages.length > 1) {
-					uni.navigateBack({ delta: 1 })
-					return
-				}
-				uni.reLaunch({ url: HOME_PAGE })
+				back()
 			}
 		}
 	}

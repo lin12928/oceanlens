@@ -1,4 +1,4 @@
-import { request } from './request.js'
+import { request } from '@/utils/request.js'
 
 /**
  * 用户数据接口（http 模式使用）。

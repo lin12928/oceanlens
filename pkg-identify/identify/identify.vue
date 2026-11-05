@@ -98,7 +98,9 @@
 <script>
 	import { speciesList } from '@/mock/data.js'
 	import { AUTH_MODE } from '@/config/app.js'
-	import { useUserStore } from '@/store/user.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { go } from '@/utils/router.js'
+	import { useUserStore } from '@/stores/user.js'
 	import { createRecognition } from '@/api/user.js'
 	import baiduAI from '@/api/baiduai.js' // 引入百度AI封装
 
@@ -318,7 +320,7 @@
 					uni.showToast({ title: '该物种暂未收录，无法查看详情', icon: 'none' });
 					return;
 				}
-				uni.navigateTo({ url: '/pages/detail/detail?id=' + id });
+				go(ROUTES.DETAIL + '?id=' + id);
 			},
 
 			// 写入识别历史（local 写 Storage；http 额外同步服务端）
@@ -387,7 +389,7 @@
 			},
 
 			goToHistory() {
-				uni.navigateTo({ url: '/pages/identify/history' });
+				go(ROUTES.HISTORY);
 			},
 
 			resetImage() {

@@ -199,6 +199,7 @@
 
 <script>
 	import llm from '@/api/llm.js' // 第三方大模型接入封装
+	import { back } from '@/utils/router.js'
 
 	// 复读风格（本地复读模式下生效）
 	const STYLES = [
@@ -593,12 +594,7 @@
 				this.inputFocus = false
 			},
 			goBack() {
-				const pages = getCurrentPages()
-				if (pages.length > 1) {
-					uni.navigateBack({ delta: 1 })
-				} else {
-					uni.redirectTo({ url: '/pages/index/index' })
-				}
+				back()
 			}
 		}
 	}

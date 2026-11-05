@@ -1,6 +1,6 @@
 <template>
 	<view class="edit-page">
-		<cxk-navbar title="编辑资料" theme="light" />
+		<CxkNavbar title="编辑资料" theme="light" />
 
 		<view class="content">
 			<view class="avatar-card">
@@ -19,7 +19,7 @@
 			</view>
 
 			<view class="form-card">
-				<auth-field label="昵称" v-model="formData.nickname" placeholder="2–12 个字"
+				<AuthField label="昵称" v-model="formData.nickname" placeholder="2–12 个字"
 					:error="errors.nickname" :maxlength="12" confirm-type="next" />
 
 				<view class="bio-field">
@@ -44,7 +44,9 @@
 </template>
 
 <script>
-	import { useUserStore } from '@/store/user.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { useUserStore } from '@/stores/user.js'
+	import { redirect, back } from '@/utils/router.js'
 	import { AVATARS, resolveAvatar } from '@/utils/avatar.js'
 	import { isNickname, isBio } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
@@ -84,9 +86,7 @@
 		onLoad() {
 			const user = this.userStore.userInfo
 			if (!this.userStore.isLogin || !user) {
-				uni.redirectTo({
-					url: '/pages/login/login?redirect=' + encodeURIComponent('/pages/profile/profile')
-				})
+				redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.PROFILE))
 				return
 			}
 			this.formData.nickname = user.nickname || ''
@@ -120,7 +120,7 @@
 						avatar: this.formData.avatar
 					})
 					toast('已保存', 'success')
-					setTimeout(() => uni.navigateBack({ delta: 1 }), 500)
+					setTimeout(() => back(), 500)
 				} catch (e) {
 					this.submitting = false
 					toastError((e && e.message) || '保存失败，请重试')

@@ -2,9 +2,7 @@
 	<view class="profile-page">
 		<view class="hero">
 			<view class="hero-nav" :style="{ paddingTop: statusBarHeight + 'px' }">
-				<view class="nav-side" @click="goBack">
-					<text class="nav-back">‹</text>
-				</view>
+				<view class="nav-side"></view>
 				<view class="nav-title">个人中心</view>
 				<view class="nav-side"></view>
 			</view>
@@ -103,8 +101,10 @@
 </template>
 
 <script>
-	import { APP_INFO, AUTH_MODE, HOME_PAGE, PROFILE_PAGE } from '@/config/app.js'
-	import { useUserStore } from '@/store/user.js'
+	import { APP_INFO, AUTH_MODE } from '@/config/app.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { go } from '@/utils/router.js'
+	import { useUserStore } from '@/stores/user.js'
 	import { KEYS, remove } from '@/utils/storage.js'
 	import { countFavorites } from '@/utils/favorites.js'
 	import { fetchStats } from '@/api/user.js'
@@ -178,42 +178,32 @@
 					}
 				}
 			},
-			goBack() {
-				const pages = getCurrentPages()
-				if (pages.length > 1) {
-					uni.navigateBack({ delta: 1 })
-					return
-				}
-				uni.reLaunch({ url: HOME_PAGE })
-			},
 			goLogin() {
-				uni.navigateTo({
-					url: '/pages/login/login?redirect=' + encodeURIComponent(PROFILE_PAGE)
-				})
+				go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.PROFILE))
 			},
 			goRegister() {
-				uni.navigateTo({ url: '/pages/register/register' })
+				go(ROUTES.REGISTER)
 			},
 			goHistory() {
-				uni.navigateTo({ url: '/pages/identify/history' })
+				go(ROUTES.HISTORY)
 			},
 			goFavorites() {
-				if (!requireLogin('/pages/profile/favorites')) return
-				uni.navigateTo({ url: '/pages/profile/favorites' })
+				if (!requireLogin(ROUTES.FAVORITES)) return
+				go(ROUTES.FAVORITES)
 			},
 			goChat() {
-				uni.navigateTo({ url: '/pages/chat/chat' })
+				go(ROUTES.CHAT)
 			},
 			goEdit() {
 				if (!this.isLoggedIn) {
-					requireLogin(PROFILE_PAGE)
+					requireLogin(ROUTES.PROFILE)
 					return
 				}
-				uni.navigateTo({ url: '/pages/profile/edit' })
+				go(ROUTES.EDIT)
 			},
 			openAccount() {
-				if (!requireLogin(PROFILE_PAGE)) return
-				uni.navigateTo({ url: '/pages/profile/security' })
+				if (!requireLogin(ROUTES.PROFILE)) return
+				go(ROUTES.SECURITY)
 			},
 			handleClearCache() {
 				uni.showModal({
@@ -284,12 +274,6 @@
 		align-items: center;
 		width: 72rpx;
 		min-height: 56rpx;
-	}
-
-	.nav-back {
-		font-size: 52rpx;
-		line-height: 1;
-		color: #FFFFFF;
 	}
 
 	.nav-title {
