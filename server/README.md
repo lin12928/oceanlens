@@ -26,6 +26,7 @@ Copy-Item server/.env.example server/.env
 | `TRUST_PROXY` | `0` | 设 `1` 时从 `X-Forwarded-For` 第一段取客户端 IP（Nginx 反代） |
 | `CORS_ORIGINS` | 本机 5180 / 8080 | 逗号分隔的允许来源 |
 | `PUBLIC_DIR` | 空 | 设了就托管该目录下的 H5 构建产物 |
+| `SEED_DIR` | `server/seed` | 知识库种子目录（`species.json` / `groups.json` / `media/`） |
 | `BAIDU_API_KEY` / `BAIDU_SECRET_KEY` | 空 | 百度动物识别；缺任一则识别接口返回 1010 |
 | `LLM_BASE_URL` | `https://opencode.ai/inference/go/v1` | OpenAI 兼容网关 |
 | `LLM_API_KEY` | 空 | 缺则聊天接口返回 1010 |
@@ -58,13 +59,15 @@ node server/index.js
 
 1. 创建 `server/data/`；
 2. 生成 `server/data/secret.key`（token 签名密钥）；
-3. 创建 `server/data/app.db` 与 users / favorites / recognitions 表；
-4. 写入演示账号 `2502580009 / cxk123456`。
+3. 创建 `server/data/app.db` 与 users / favorites / recognitions / species / species_groups / feedbacks 表；
+4. 写入演示账号 `2502580009 / cxk123456`；
+5. 若 `server/seed/species.json` 与 `groups.json` 存在，自动导入全部物种与类群（表为空或种子有更新时），日志输出 `[db] loaded 150 species from seed`；种子目录不存在时跳过，不影响启动。
 
 看到这些日志即成功：
 
 ```
 [db] seeded demo user: 2502580009
+[db] loaded 150 species from seed
 [server] listening on http://127.0.0.1:3000
 ```
 
@@ -110,8 +113,15 @@ export const AUTH_MODE = 'http'
 | DELETE | `/api/user/recognitions/:id` | Bearer | 删除一条历史 |
 | DELETE | `/api/user/recognitions` | Bearer | 清空历史 |
 | GET | `/api/ai/models` | 否 | 可用模型与默认模型 |
-| POST | `/api/ai/chat` | Bearer | 大模型问答（Key 在服务端，支持停止生成） |
-| POST | `/api/ai/identify` | Bearer | 百度动物识别（Key 在服务端） |
+| POST | `/api/ai/chat` | 可选 | 大模型问答（游客可调；注入知识库物种资料，返回 `refs`） |
+| POST | `/api/ai/identify` | 可选 | 百度动物识别（游客可调；结果带 `matched` 物种卡片） |
+| GET | `/api/species/groups` | 否 | 类群统计 / 福建沿海数量 / IUCN 统计 |
+| GET | `/api/species/home` | 否 | 首页聚合（轮播 / 每日一物种 / 热门 / 福建沿海） |
+| GET | `/api/species` | 否 | 物种列表（page / keyword / group / local / iucn / ids） |
+| GET | `/api/species/:id` | 否 | 物种详情（含相似物种、图集、来源） |
+| GET / HEAD | `/media/:filename` | 否 | 知识库配图静态托管 |
+| POST | `/api/feedback` | 可选 | 意见反馈（游客可提，按用户 / IP 限流） |
+| DELETE | `/api/user/account` | Bearer | 验密注销账号（演示账号自动重建） |
 
 完整请求 / 响应见 `../docs/后端接口文档.md`。
 
@@ -154,8 +164,10 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 
 - 数据库：`server/data/app.db`
 - 密钥：`server/data/secret.key`
-- 这两个都被 `.gitignore` 忽略，不随源码提交；
-- 重置数据：停服务，删除 `server/data/app.db*`，重启自动重建并写演示账号；
+- 知识库种子：`server/seed/species.json`、`server/seed/groups.json`、`server/seed/media/`（由知识库任务包提交，服务启动时自动导入）
+- 这些都被 `.gitignore` 忽略或按任务包约定提交，不随源码包随意发布；
+- 重置数据：停服务，删除 `server/data/app.db*`，重启自动重建、写演示账号并重新导入种子；
+- 只更新知识库：替换 `server/seed` 下的 JSON 后重启，`updated_at` 有变化会自动重导入；
 - 备份：停服务后复制 `app.db`。
 
 ## 安全设计
@@ -170,6 +182,9 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 - 百度 / 大模型 Key 只从 `server/.env` 读，接口响应和日志里都不出现，前端不再持有任何 Key；
 - AI 限流：登录用户聊天 20 次 / 分钟、识别 10 次 / 分钟；游客按 IP 聊天 10 次 / 分钟、识别 5 次 / 分钟，并受全站每日额度限制；
 - 识别图只转发给百度、不落盘；客户端断开时立即中断上游聊天请求；
+- 注销账号需再次校验密码，级联删除收藏与历史；演示账号删除后同一事务重建，旧 token 仍失效；
+- 意见反馈按用户 / IP 限流（10 分钟 5 次），只存文本，不存附件；
+- 配图只从 `SEED_DIR/media` 读取，文件名白名单 + 路径解析校验，穿越请求一律 404；
 - 请求体上限：普通接口 64 KB、识别历史 128 KB、AI 对话 128 KB、AI 识别 6 MB；
 - SQL 全部使用 prepared statement；
 - 日志不打印密码 / token / Authorization；
@@ -189,6 +204,8 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 | 聊天 1010 | `server/.env` 缺 `LLM_API_KEY` |
 | 聊天 1011 / 1012 | 网关地址或 Key 不对，或上游超时（看 `LLM_TIMEOUT`） |
 | 静态页 404 / 样式丢失 | `PUBLIC_DIR` 指的不是 H5 构建产物根目录 |
+| 物种接口返回空列表 | `SEED_DIR` 下没有 `species.json` / `groups.json`，或启动日志没有 `[db] loaded … species from seed` |
+| 配图 404 | `SEED_DIR/media` 缺文件；文件名只允许 `[A-Za-z0-9._-]` |
 | 反代后限流失效 | 设 `TRUST_PROXY=1`，并让 Nginx 传 `X-Forwarded-For` |
 
 ## 目录
@@ -209,14 +226,18 @@ server/
 │  ├─ auth.js        Bearer 鉴权
 │  ├─ errors.js      错误码
 │  ├─ baidu.js       百度动物识别（token 缓存 + 错误映射）
-│  ├─ llm.js         大模型网关调用（停止生成 / 超时）
-│  └─ static.js      H5 产物托管
+│  ├─ llm.js         大模型网关调用（停止生成 / 超时 / 知识注入）
+│  ├─ species-kb.js  知识库索引、名称匹配、物种序列化
+│  └─ static.js      H5 产物托管 + /media 配图
 ├─ routes/
 │  ├─ auth.js
 │  ├─ user.js
 │  ├─ favorites.js
 │  ├─ recognitions.js
+│  ├─ species.js
+│  ├─ feedback.js
 │  └─ ai.js
+├─ seed/             知识库种子（species.json / groups.json / media）
 ├─ data/             运行时生成（gitignore）
 └─ start.bat
 ```

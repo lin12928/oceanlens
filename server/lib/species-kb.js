@@ -1,0 +1,443 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const config = require('../config')
+const db = require('./db')
+
+/**
+ * 海洋生物知识库的内存视图。
+ * - 启动导入种子后首次访问时建立索引，之后只读；
+ * - 负责名称/别名匹配、物种序列化与问答知识提示词拼装。
+ */
+
+const PLACEHOLDER_IMAGE = '/static/species/placeholder-1.png'
+
+const IUCN_LEVELS = [
+	['CR', '极危'],
+	['EN', '濒危'],
+	['VU', '易危'],
+	['NT', '近危'],
+	['LC', '无危'],
+	['DD', '数据缺乏'],
+	['NE', '未评估']
+]
+
+const HOT_SPECIES = ['宽吻海豚', '蓝鲸', '中华白海豚', '虎鲸', '大白鲨', '绿海龟']
+const LOCAL_SPECIES = ['中华白海豚', '中国鲎', '厦门文昌鱼', '大黄鱼', '大弹涂鱼', '锯缘青蟹']
+
+let index = null
+
+function mediaDir() {
+	return path.join(config.SEED_DIR, 'media')
+}
+
+function mediaExists(filename) {
+	if (!filename) return false
+	try {
+		return fs.existsSync(path.join(mediaDir(), String(filename)))
+	} catch (error) {
+		return false
+	}
+}
+
+function safeArray(json) {
+	try {
+		const value = JSON.parse(json)
+		return Array.isArray(value) ? value.map(String) : []
+	} catch (error) {
+		return []
+	}
+}
+
+function parseRow(row) {
+	if (!row) return null
+	let detail = {}
+	try {
+		detail = JSON.parse(row.detail_json) || {}
+	} catch (error) {
+		detail = {}
+	}
+	return Object.assign({}, detail, {
+		id: Number(row.id),
+		name: String(row.name || ''),
+		aliases: safeArray(row.aliases_json),
+		latinName: String(row.latin_name || ''),
+		enName: String(row.en_name || ''),
+		group: String(row.group_key || ''),
+		groupName: String(row.group_name || ''),
+		local: Number(row.is_local) === 1,
+		iucn: {
+			code: String(row.iucn_code || 'NE'),
+			label: String(row.iucn_label || '未评估')
+		},
+		summary: String(row.summary || ''),
+		updatedAt: String(row.updated_at || '')
+	})
+}
+
+function buildIndex() {
+	const rows = db.listAllSpeciesRows().map(parseRow).filter(Boolean)
+	const byId = new Map()
+	const exact = new Map()
+	const candidates = []
+
+	for (const species of rows) {
+		byId.set(species.id, species)
+		const terms = new Set([species.name, species.latinName].concat(species.aliases))
+		for (const term of terms) {
+			const text = String(term || '').trim()
+			if (text.length < 2) continue
+			candidates.push({ term: text, lower: text.toLowerCase(), id: species.id })
+			const key = text.toLowerCase()
+			if (!exact.has(key)) exact.set(key, species.id)
+		}
+	}
+
+	// 长词优先，保证「中华白海豚」先于「白海豚」命中
+	candidates.sort((a, b) => b.term.length - a.term.length || a.id - b.id)
+	return { rows, byId, exact, candidates }
+}
+
+function getIndex() {
+	if (!index) index = buildIndex()
+	return index
+}
+
+/** 种子更新后（同进程重导入）调用；正常启动只建一次。 */
+function refreshIndex() {
+	index = null
+	return getIndex()
+}
+
+function pickImage(species) {
+	const first = species && Array.isArray(species.images) ? species.images[0] : null
+	if (first && first.thumb && mediaExists(first.thumb)) return '/media/' + first.thumb
+	if (species && species.id <= 25) return '/static/species/' + species.id + '.png'
+	return PLACEHOLDER_IMAGE
+}
+
+function pickHeroImage(species) {
+	const first = species && Array.isArray(species.images) ? species.images[0] : null
+	if (first && first.large && mediaExists(first.large)) return '/media/' + first.large
+	if (species && species.id <= 25) return '/static/species/' + species.id + '-gallery.png'
+	return PLACEHOLDER_IMAGE
+}
+
+function hasRealImage(species) {
+	const first = species && Array.isArray(species.images) ? species.images[0] : null
+	return !!(first && first.thumb && mediaExists(first.thumb))
+}
+
+function toSummary(species) {
+	if (!species) return null
+	const summary = species.summary || ''
+	return {
+		id: species.id,
+		name: species.name,
+		aliases: (species.aliases || []).slice(),
+		latinName: species.latinName,
+		enName: species.enName,
+		group: species.group,
+		groupName: species.groupName,
+		category: species.groupName,
+		local: !!species.local,
+		iucn: { code: species.iucn.code, label: species.iucn.label },
+		protectionLevel: 'IUCN ' + species.iucn.code + ' · ' + species.iucn.label,
+		summary: summary,
+		desc: summary,
+		image: pickImage(species),
+		heroImage: pickHeroImage(species)
+	}
+}
+
+/** 识别结果 matched / 对话 refs 共用的精简卡片 */
+function toMatched(species) {
+	if (!species) return null
+	return {
+		id: species.id,
+		name: species.name,
+		latinName: species.latinName,
+		groupName: species.groupName,
+		local: !!species.local,
+		iucn: { code: species.iucn.code, label: species.iucn.label },
+		summary: species.summary || '',
+		image: pickImage(species)
+	}
+}
+
+function escapeHtml(text) {
+	return String(text)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+}
+
+function resolveSimilar(similar) {
+	if (!Array.isArray(similar) || !similar.length) return []
+	const idx = getIndex()
+	const out = []
+	for (const rawId of similar) {
+		const species = idx.byId.get(Number(rawId))
+		if (!species) continue
+		out.push({
+			id: species.id,
+			name: species.name,
+			latinName: species.latinName,
+			groupName: species.groupName,
+			iucn: { code: species.iucn.code, label: species.iucn.label },
+			image: pickImage(species)
+		})
+	}
+	return out
+}
+
+function toDetail(species) {
+	if (!species) return null
+	const summary = toSummary(species)
+	const images = (species.images || []).map((image) => Object.assign({}, image, {
+		thumbUrl: image.thumb ? '/media/' + image.thumb : '',
+		largeUrl: image.large ? '/media/' + image.large : ''
+	}))
+	const gallery = images.map((image) => image.largeUrl).filter(Boolean)
+	const paragraphs = [species.intro, species.morphology, species.conservation]
+		.map((text) => String(text || '').trim())
+		.filter(Boolean)
+
+	return Object.assign({}, summary, {
+		taxonomy: species.taxonomy || {},
+		stats: species.stats || {},
+		intro: species.intro || '',
+		morphology: species.morphology || '',
+		habits: species.habits || '',
+		conservation: species.conservation || '',
+		funFacts: Array.isArray(species.funFacts) ? species.funFacts : [],
+		identifyTips: Array.isArray(species.identifyTips) ? species.identifyTips : [],
+		images: images,
+		sources: Array.isArray(species.sources) ? species.sources : [],
+		updatedAt: species.updatedAt || '',
+		similarSpecies: resolveSimilar(species.similar),
+		gallery: gallery.length ? gallery : [summary.heroImage],
+		descriptionNodes: paragraphs.map((text) => '<p>' + escapeHtml(text) + '</p>').join('')
+	})
+}
+
+function getSpeciesById(id) {
+	return getIndex().byId.get(Number(id)) || null
+}
+
+function getSummariesByIds(ids) {
+	const idx = getIndex()
+	return (ids || [])
+		.map((id) => idx.byId.get(Number(id)))
+		.filter(Boolean)
+		.map(toSummary)
+}
+
+function getRowsByIds(ids) {
+	const idx = getIndex()
+	return (ids || []).map((id) => idx.byId.get(Number(id))).filter(Boolean)
+}
+
+function summarizeRows(rows) {
+	return (rows || [])
+		.map((row) => (row && row.detail_json !== undefined ? parseRow(row) : row))
+		.filter(Boolean)
+		.map(toSummary)
+}
+
+/**
+ * 识别结果 → 本库物种：先精确匹配中文名/别名/学名，再按包含关系做最长匹配。
+ */
+function matchSpeciesByName(rawName) {
+	const name = String(rawName || '').trim()
+	if (name.length < 2) return null
+	const idx = getIndex()
+	const exactId = idx.exact.get(name.toLowerCase())
+	if (exactId) return toMatched(idx.byId.get(exactId))
+
+	const lower = name.toLowerCase()
+	for (const candidate of idx.candidates) {
+		if (lower.indexOf(candidate.lower) >= 0 || candidate.lower.indexOf(lower) >= 0) {
+			return toMatched(idx.byId.get(candidate.id))
+		}
+	}
+	return null
+}
+
+/**
+ * 从提问文本里提取提到的物种，长词优先、按物种去重，最多 limit 条完整详情。
+ */
+function extractMentionedSpecies(text, limit = 3) {
+	const source = String(text || '').toLowerCase()
+	if (source.length < 2) return []
+	const max = Math.max(1, Math.min(10, Number(limit) || 3))
+	const idx = getIndex()
+	const out = []
+	const seen = new Set()
+
+	for (const candidate of idx.candidates) {
+		if (out.length >= max) break
+		if (seen.has(candidate.id)) continue
+		if (source.indexOf(candidate.lower) < 0) continue
+		const species = idx.byId.get(candidate.id)
+		if (!species) continue
+		seen.add(candidate.id)
+		out.push(toDetail(species))
+	}
+	return out
+}
+
+/** 问答用的知识提示词（每物种 10 行，最多 3 种）。 */
+function buildKnowledgePrompt(speciesList) {
+	if (!Array.isArray(speciesList) || !speciesList.length) return ''
+	const blocks = speciesList.map((species, position) => {
+		const stats = species.stats || {}
+		const taxonomy = species.taxonomy || {}
+		const classification = [taxonomy.phylum, taxonomy.class, taxonomy.order, taxonomy.family, species.groupName]
+			.filter(Boolean)
+			.join(' / ')
+		const tips = Array.isArray(species.identifyTips) && species.identifyTips.length
+			? species.identifyTips.join('；')
+			: '资料暂缺'
+		return [
+			'【' + (position + 1) + '】' + species.name + (species.latinName ? '（' + species.latinName + '）' : ''),
+			'分类：' + (classification || '资料暂缺'),
+			'IUCN：' + species.iucn.code + ' ' + species.iucn.label + (species.local ? '；福建沿海物种' : ''),
+			'体长：' + (stats.length || '资料暂缺') + '；体重：' + (stats.weight || '资料暂缺') +
+				'；寿命：' + (stats.lifespan || '资料暂缺') + '；栖息深度：' + (stats.depth || '资料暂缺'),
+			'分布：' + (stats.distribution || '资料暂缺'),
+			'食性：' + (stats.diet || '资料暂缺'),
+			'简介：' + (species.summary || '资料暂缺'),
+			'形态：' + (species.morphology || '资料暂缺'),
+			'辨认要点：' + tips,
+			'保护现状：' + (species.conservation || '资料暂缺')
+		].join('\n')
+	})
+	return blocks.join('\n\n')
+}
+
+function groupSummary() {
+	const idx = getIndex()
+	const groupCounts = new Map()
+	const iucnCounts = new Map()
+	for (const species of idx.rows) {
+		groupCounts.set(species.group, (groupCounts.get(species.group) || 0) + 1)
+		iucnCounts.set(species.iucn.code, (iucnCounts.get(species.iucn.code) || 0) + 1)
+	}
+	const groups = db.listGroupRows().map((row) => ({
+		key: row.key,
+		name: row.name,
+		order: Number(row.sort_order),
+		icon: row.icon,
+		emoji: row.emoji,
+		count: groupCounts.get(row.key) || 0
+	}))
+	const iucnLevels = IUCN_LEVELS.map(([code, label]) => ({
+		code,
+		label,
+		count: iucnCounts.get(code) || 0
+	}))
+	return {
+		total: idx.rows.length,
+		localCount: idx.rows.filter((species) => species.local).length,
+		groups,
+		iucnLevels
+	}
+}
+
+function dateHash(dateKey) {
+	let hash = 0
+	for (const char of String(dateKey)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+	return hash
+}
+
+function todayKey() {
+	const now = new Date()
+	const month = now.getMonth() + 1
+	const day = now.getDate()
+	return now.getFullYear() + '-' + (month < 10 ? '0' + month : month) + '-' + (day < 10 ? '0' + day : day)
+}
+
+function pickByNames(rows, names, limit, preferImages = true) {
+	const byName = new Map(rows.map((species) => [species.name, species]))
+	const picked = []
+	const seen = new Set()
+	for (const name of names) {
+		const species = byName.get(name)
+		if (!species || seen.has(species.id)) continue
+		picked.push(species)
+		seen.add(species.id)
+		if (picked.length >= limit) return picked
+	}
+	const pool = preferImages ? rows.filter(hasRealImage).concat(rows.filter((species) => !hasRealImage(species))) : rows
+	for (const species of pool) {
+		if (picked.length >= limit) break
+		if (seen.has(species.id)) continue
+		picked.push(species)
+		seen.add(species.id)
+	}
+	return picked
+}
+
+function homeData() {
+	const idx = getIndex()
+	const rows = idx.rows
+	const localRows = rows.filter((species) => species.local)
+	const withImages = rows.filter(hasRealImage)
+	const dateKey = todayKey()
+	const daily = withImages.length
+		? withImages[dateHash(dateKey) % withImages.length]
+		: rows[0] || null
+	const hot = pickByNames(rows, HOT_SPECIES, 6)
+	const local = pickByNames(localRows, LOCAL_SPECIES, 6)
+
+	const banners = [
+		{
+			id: 1,
+			title: '探索 ' + rows.length + ' 种海洋生物图鉴',
+			subtitle: '12 个类群 · 福建沿海专题',
+			link: '/pages/list/list'
+		},
+		{
+			id: 2,
+			title: 'AI 智能海洋生物识别',
+			subtitle: '拍照识别，自动关联知识库',
+			link: '/pkg-identify/identify/identify'
+		},
+		{
+			id: 3,
+			title: '福建沿海特色物种专题',
+			subtitle: localRows.length + ' 种身边的海',
+			link: '/pages/list/list?local=1'
+		}
+	]
+
+	return {
+		banners,
+		dailySpecies: daily
+			? Object.assign(toSummary(daily), { funFact: (daily.funFacts || [])[0] || '' })
+			: null,
+		hotSpecies: hot.map(toSummary),
+		localSpecies: local.map(toSummary),
+		totalSpecies: rows.length,
+		localTotal: localRows.length
+	}
+}
+
+module.exports = {
+	getIndex,
+	refreshIndex,
+	mediaExists,
+	toSummary,
+	toDetail,
+	toMatched,
+	getSpeciesById,
+	getSummariesByIds,
+	getRowsByIds,
+	summarizeRows,
+	matchSpeciesByName,
+	extractMentionedSpecies,
+	buildKnowledgePrompt,
+	groupSummary,
+	homeData
+}
