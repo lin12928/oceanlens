@@ -26,4 +26,13 @@ function requireUser(req) {
 	return user
 }
 
-module.exports = { getBearer, requireUser }
+/**
+ * 游客接口用：没带 token 返回 null；带了 token 就按登录态严格校验。
+ * 失效 token 仍然抛 401，前端才能按 N4 清会话并跳登录页。
+ */
+function optionalUser(req) {
+	if (!getBearer(req)) return null
+	return requireUser(req)
+}
+
+module.exports = { getBearer, requireUser, optionalUser }

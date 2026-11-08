@@ -14,8 +14,6 @@ export const KEYS = {
 	REMEMBER: 'rememberLogin',
 	USERS: 'cxk_users',
 	CHAT_CONFIG: 'chat_config',
-	BAIDU_TOKEN: 'baidu_access_token',
-	BAIDU_TOKEN_TIME: 'baidu_token_time',
 	/** "记住密码"的设备密钥（与密文分开存放，见 utils/secure-store.js） */
 	DEVICE_KEY: 'device_key',
 	/** 旧版全局历史键，只用于一次性迁移到游客键 */

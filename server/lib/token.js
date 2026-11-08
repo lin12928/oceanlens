@@ -25,6 +25,12 @@ function verifyToken(token) {
 		throw new HttpError(CODES.UNAUTHORIZED, '登录已过期，请重新登录', 401)
 	}
 
+	// 先限定成 64 位小写 hex：否则 Buffer.from(hex) 会截断末尾非法字符，
+	// 出现「token 后追加任意字符仍能通过」的问题。
+	if (!/^[0-9a-f]{64}$/.test(signature)) {
+		throw new HttpError(CODES.UNAUTHORIZED, '登录状态无效，请重新登录', 401)
+	}
+
 	const payload = `${uid}.${version}.${expiresAt}`
 	const expected = crypto.createHmac('sha256', SECRET).update(payload).digest('hex')
 	const expectedBuffer = Buffer.from(expected, 'hex')
