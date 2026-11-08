@@ -12,6 +12,8 @@ import { readSpeciesCsv } from './lib/data.mjs'
 import { runStep1 } from './steps/1-gbif.mjs'
 import { runStep2 } from './steps/2-sources.mjs'
 import { runStep2b } from './steps/2b-numeric.mjs'
+import { runStep2c } from './steps/2c-media-alt.mjs'
+import { runStep2b } from './steps/2b-numeric.mjs'
 import { runStep3 } from './steps/3-llm.mjs'
 import { runStep3b } from './steps/3b-stats.mjs'
 import { runStep4 } from './steps/4-media.mjs'
@@ -30,7 +32,8 @@ const ids = argValue('ids')
 	.map((item) => Number(item.trim()))
 	.filter(Boolean)
 const force = process.argv.includes('--force')
-const stepsArg = argValue('steps', '1,2,2b,3,3b,4,5,validate')
+// 3b（按 id 回填指标的实验步骤）默认不跑：它会用旧 mock 数据按 id 覆盖，串物种风险见 report.md
+const stepsArg = argValue('steps', '1,2,2b,2c,3,4,5,validate')
 const steps = new Set(stepsArg.split(',').map((item) => item.trim()))
 
 async function main() {
@@ -51,6 +54,11 @@ async function main() {
 	if (steps.has('2b')) {
 		console.log('\n=== 步骤 2b：Wikidata/文本数量声明 ===')
 		await runStep2b(target, { force })
+	}
+
+	if (steps.has('2c')) {
+		console.log('\n=== 步骤 2c：Commons 缺图时从 GBIF occurrence 找备用图 ===')
+		await runStep2c(target, { force: false })
 	}
 	if (steps.has('3')) {
 		console.log('\n=== 步骤 3：大模型改写 ===')

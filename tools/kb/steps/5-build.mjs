@@ -100,9 +100,9 @@ function loadMockProfiles() {
 	}
 }
 
+/** 上游 step 3b 已经不再按 id 回填，这个加载器只在显式需要时使用 */
 export function buildSpecies(speciesList) {
 	const aliases = readLegacyAliases()
-	const mockProfiles = loadMockProfiles()
 	const records = new Map()
 	for (const species of speciesList) {
 		records.set(species.id, {
@@ -126,6 +126,7 @@ export function buildSpecies(speciesList) {
 		const manual = aliases[String(species.id)] || []
 		const nameAliases = dedupe([].concat(manual, wdAliases).filter((item) => item && item !== species.name))
 
+
 		const iucnCode = (source.iucn && source.iucn.code) || 'NE'
 		const iucn = IUCN[iucnCode] || IUCN.NE
 
@@ -143,24 +144,13 @@ export function buildSpecies(speciesList) {
 		].filter(Boolean)
 
 		// 属性整合与兜底
+		// 注意：不要再用 mock/data.js 的 profile 按 id 回填——WP6a 调整了 id→物种的对应关系
+		// （例如 id 3 从"大白鲨"改成"中华白海豚"、id 6 从"水母"改成"虎鲸"），
+		// 按 id 取旧 profile 会把别的物种的体长/食性串进来。
 		const stats = { ...(llm.stats || {}) }
 		const isMissing = (v) => !v || String(v).trim() === '' || String(v).trim() === '资料暂缺'
 
-		// 1. mock profiles (id 1..25)
-		if (species.id <= 25 && mockProfiles[species.id]) {
-			const p = mockProfiles[species.id]
-			const s = p.stats || {}
-			if (isMissing(stats.length) && s['体长']) stats.length = s['体长']
-			if (isMissing(stats.weight) && s['体重']) stats.weight = s['体重']
-			if (isMissing(stats.lifespan) && s['寿命']) stats.lifespan = s['寿命']
-			if (isMissing(stats.distribution) && s['分布']) stats.distribution = s['分布']
-			if (isMissing(stats.diet) && Array.isArray(p.habits)) {
-				const dietPair = p.habits.find((h) => h[0] === '食性')
-				if (dietPair && dietPair[1]) stats.diet = dietPair[1]
-			}
-		}
-
-		// 2. wikidataNumeric 兜底
+		// Wikidata 结构化数量声明兜底（真实数据）
 		if (source.wikidataNumeric) {
 			const wn = source.wikidataNumeric
 			if (isMissing(stats.length) && wn.length) stats.length = wn.length
