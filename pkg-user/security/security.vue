@@ -33,6 +33,43 @@
 				</view>
 			</view>
 
+			<view class="danger-card">
+				<view class="danger-title">危险操作 · 注销账号</view>
+				<view class="danger-tip">
+					注销后，您的账号资料、收藏记录与识别历史将被永久清除且无法恢复。
+				</view>
+
+				<view v-if="!showDeleteBox">
+					<view class="btn-open-delete" @click="showDeleteBox = true">
+						注销当前账号
+					</view>
+				</view>
+				<view v-else class="delete-box">
+					<AuthField
+						label="当前密码"
+						v-model="deletePassword"
+						placeholder="请输入当前密码以确认注销"
+						password
+						:visible="showDeletePwd"
+						@update:visible="showDeletePwd = $event"
+						:error="deleteError"
+						:maxlength="20"
+						confirm-type="done"
+						@confirm="handleConfirmDelete"
+					/>
+					<view class="delete-actions">
+						<view class="delete-btn-cancel" @click="cancelDelete">取消</view>
+						<view
+							class="delete-btn-confirm"
+							:class="{ 'is-loading': deleting }"
+							@click="handleConfirmDelete"
+						>
+							{{ deleting ? '注销中…' : '确认注销' }}
+						</view>
+					</view>
+				</view>
+			</view>
+
 			<view class="note-card">
 				<text class="note-icon">🔐</text>
 				<text class="note-text">密码只保存为 scrypt 散列，服务端不会保存明文。</text>
@@ -48,6 +85,9 @@
 	import { isPassword, hasLetterAndDigit } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
 	import { resolveAvatar } from '@/utils/avatar.js'
+	import { deleteAccount } from '@/api/user.js'
+	import { dropLocalFavorites } from '@/utils/favorites.js'
+	import { dropLocalHistory } from '@/utils/recognitions.js'
 
 	export default {
 		setup() {
@@ -64,7 +104,13 @@
 				showNew: false,
 				showConfirm: false,
 				submitting: false,
-				errors: {}
+				errors: {},
+				showDeleteBox: false,
+				deletePassword: '',
+				showDeletePwd: false,
+				deleteError: '',
+				deleting: false,
+				deleteTimer: null
 			}
 		},
 		computed: {
@@ -88,11 +134,23 @@
 				handler() {
 					if (Object.keys(this.errors).length) this.errors = {}
 				}
+			},
+			deletePassword() {
+				if (this.deleteError) this.deleteError = ''
 			}
 		},
-		onLoad() {
+		async onLoad() {
+			if (!this.userStore.isLogin) {
+				await this.userStore.restore()
+			}
 			if (!this.userStore.isLogin) {
 				redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.PROFILE))
+			}
+		},
+		onUnload() {
+			if (this.deleteTimer) {
+				clearTimeout(this.deleteTimer)
+				this.deleteTimer = null
 			}
 		},
 		methods: {
@@ -144,6 +202,58 @@
 						toastError((e && e.message) || '修改失败，请重试')
 					}
 				}
+			},
+			cancelDelete() {
+				this.showDeleteBox = false
+				this.deletePassword = ''
+				this.deleteError = ''
+			},
+			async handleConfirmDelete() {
+				if (this.deleting) return
+				const pwd = this.deletePassword.trim()
+				if (!pwd) {
+					this.deleteError = '请输入当前密码'
+					toastError('请输入当前密码')
+					return
+				}
+				this.deleteError = ''
+
+				uni.showModal({
+					title: '确认注销账号？',
+					content: '注销后，您的账号资料、收藏记录与识别历史将被永久清除且无法恢复。确定继续吗？',
+					confirmText: '确认注销',
+					confirmColor: '#E65A4B',
+					cancelText: '再想想',
+					success: async (modalRes) => {
+						if (!modalRes.confirm) return
+
+						this.deleting = true
+						try {
+							const uid = this.userStore.userInfo && this.userStore.userInfo.id ? this.userStore.userInfo.id : ''
+							await deleteAccount(pwd)
+
+							if (uid) {
+								dropLocalFavorites(uid)
+								dropLocalHistory(uid)
+							}
+							this.userStore.clearSession()
+							toast('账号已注销', 'success')
+
+							this.deleteTimer = setTimeout(() => {
+								this.deleteTimer = null
+								redirect(ROUTES.HOME)
+							}, 800)
+						} catch (e) {
+							this.deleting = false
+							if (e && e.code === 1003) {
+								this.deleteError = '当前密码不正确'
+								toastError('当前密码不正确')
+							} else {
+								toastError((e && e.message) || '注销失败，请重试')
+							}
+						}
+					}
+				})
 			}
 		}
 	}
@@ -238,6 +348,83 @@
 		font-weight: 600;
 		color: #FFFFFF;
 		letter-spacing: 2rpx;
+	}
+
+	.danger-card {
+		margin-top: 24rpx;
+		padding: 30rpx 28rpx;
+		background-color: #FFF6F6;
+		border: 1rpx solid #FCDEDE;
+		border-radius: 28rpx;
+	}
+
+	.danger-title {
+		font-size: 30rpx;
+		font-weight: 700;
+		color: #C0392B;
+	}
+
+	.danger-tip {
+		margin: 8rpx 0 20rpx;
+		font-size: 22rpx;
+		line-height: 1.6;
+		color: #8A4B4B;
+	}
+
+	.btn-open-delete {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 80rpx;
+		border: 2rpx solid #E65A4B;
+		border-radius: 40rpx;
+		color: #E65A4B;
+		font-size: 26rpx;
+		font-weight: 600;
+		background-color: #FFFFFF;
+	}
+
+	.delete-box {
+		margin-top: 10rpx;
+	}
+
+	.delete-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 20rpx;
+		margin-top: 20rpx;
+	}
+
+	.delete-btn-cancel {
+		flex: 1;
+		height: 80rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background-color: #F0F4F6;
+		border-radius: 40rpx;
+		color: #637B87;
+		font-size: 26rpx;
+		font-weight: 500;
+	}
+
+	.delete-btn-confirm {
+		flex: 1;
+		height: 80rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background-color: #E65A4B;
+		border-radius: 40rpx;
+		color: #FFFFFF;
+		font-size: 26rpx;
+		font-weight: 600;
+		box-shadow: 0 6rpx 18rpx rgba(230, 90, 75, 0.3);
+	}
+
+	.delete-btn-confirm.is-loading {
+		opacity: 0.7;
 	}
 
 	.note-card {

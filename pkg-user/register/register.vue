@@ -41,7 +41,9 @@
 					<text v-if="agree" class="check-mark">✓</text>
 				</view>
 				<text class="agree-text">我已阅读并同意</text>
-				<text class="agree-link" @click.stop="showAgreement">《用户协议》</text>
+				<text class="agree-link" @click.stop="goTerms">《用户服务协议》</text>
+				<text class="agree-text">与</text>
+				<text class="agree-link" @click.stop="goPrivacy">《隐私政策》</text>
 			</view>
 			<view class="agree-error" v-if="errors.agree">{{ errors.agree }}</view>
 
@@ -63,9 +65,10 @@
 	import { APP_INFO } from '@/config/app.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { useUserStore } from '@/stores/user.js'
-	import { redirect, back } from '@/utils/router.js'
+	import { go, redirect, back } from '@/utils/router.js'
 	import { isUsername, isPassword, hasLetterAndDigit, isNickname, passwordStrength } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
+	import { write } from '@/utils/storage.js'
 
 	export default {
 		setup() {
@@ -147,7 +150,7 @@
 				}
 
 				if (!this.agree) {
-					errors.agree = '请先阅读并同意用户协议'
+					errors.agree = '请先阅读并同意用户服务协议与隐私政策'
 				}
 
 				this.errors = errors
@@ -169,6 +172,7 @@
 						nickname: this.formData.nickname.trim(),
 						studentId: username
 					})
+					write('temp_reg_pwd', this.formData.password)
 					toast('注册成功，请登录', 'success')
 					// 成功后保持 disabled，直到页面跳走
 					this.redirectTimer = setTimeout(() => {
@@ -185,13 +189,14 @@
 					}
 				}
 			},
+			goTerms() {
+				go(ROUTES.TERMS)
+			},
+			goPrivacy() {
+				go(ROUTES.PRIVACY)
+			},
 			showAgreement() {
-				uni.showModal({
-					title: '用户协议（演示版）',
-					content: '1. 本应用为课程作业，账号与资料只保存在本机。\n2. 请勿使用真实重要密码注册。\n3. 清除浏览器数据会同时清除账号与记录。',
-					showCancel: false,
-					confirmText: '我知道了'
-				})
+				go(ROUTES.TERMS)
 			},
 			goLogin() {
 				back(ROUTES.LOGIN)

@@ -81,7 +81,19 @@
 					<text class="menu-arrow">›</text>
 				</view>
 
-				<view class="menu-row" @click="openAbout">
+				<view class="menu-row" @click="goFeedback">
+					<view class="menu-icon icon-feedback">📮</view>
+					<text class="menu-label">意见反馈</text>
+					<text class="menu-arrow">›</text>
+				</view>
+
+				<view class="menu-row" @click="goPrivacy">
+					<view class="menu-icon icon-privacy">📜</view>
+					<text class="menu-label">隐私政策</text>
+					<text class="menu-arrow">›</text>
+				</view>
+
+				<view class="menu-row" @click="goAbout">
 					<view class="menu-icon icon-info">ℹ️</view>
 					<text class="menu-label">关于我们</text>
 					<text class="menu-arrow">›</text>
@@ -97,6 +109,8 @@
 
 			<view class="page-foot">学号 {{ studentId }} · v{{ version }}</view>
 		</view>
+
+		<PrivacyPopup />
 	</view>
 </template>
 
@@ -219,14 +233,17 @@
 					}
 				})
 			},
+			goFeedback() {
+				go(ROUTES.FEEDBACK)
+			},
+			goPrivacy() {
+				go(ROUTES.PRIVACY)
+			},
+			goAbout() {
+				go(ROUTES.ABOUT)
+			},
 			openAbout() {
-				const dataNote = AUTH_MODE === 'http' ? '账号与收藏保存在本地后端服务' : '数据仅保存在本机'
-				uni.showModal({
-					title: APP_INFO.name,
-					content: '版本：v' + APP_INFO.version + '\n作者：' + APP_INFO.author + '\n学号：' + APP_INFO.studentId + '\n\n本作品为移动应用开发课程作业，' + dataNote + '。',
-					showCancel: false,
-					confirmText: '知道了'
-				})
+				go(ROUTES.ABOUT)
 			},
 			handleLogout() {
 				// 两种模式清的东西不一样，文案要说清楚，避免用户以为数据没了
