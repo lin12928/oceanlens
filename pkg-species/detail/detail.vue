@@ -16,7 +16,7 @@
 		<view class="header-card">
 			<view class="hot-badge" v-if="detail.isHot">🔥 热门</view>
 			<view class="icon-wrap">
-				<image class="big-img" :src="detail.bigImage" mode="aspectFill"></image>
+				<image class="big-img" :src="detail.bigImage" mode="aspectFill" @click="previewBig"></image>
 			</view>
 			<view class="name-wrap">
 				<text class="species-name">{{ detail.name }}</text>
@@ -43,7 +43,8 @@
 			<view class="section-title">🌊 海洋生物展示图</view>
 			<swiper class="gallery-swiper" indicator-dots autoplay circular indicator-active-color="#1A4B5C">
 				<swiper-item v-for="(img, index) in galleryList" :key="index">
-					<image class="gallery-img" :src="img" mode="aspectFill" @error="onGalleryError(index)"></image>
+					<image class="gallery-img" :src="img" mode="aspectFill" @error="onGalleryError(index)"
+						@click="previewGallery(index)"></image>
 				</swiper-item>
 			</swiper>
 		</view>
@@ -132,13 +133,52 @@
 				toast(result ? '已加入收藏' : '已取消收藏')
 			},
 			shareSpecies() {
-				const text = this.detail.name + '（' + this.detail.category + '）— 海洋生物识别'
-				uni.setClipboardData({
-					data: text,
-					success: () => {
-						// setClipboardData 自带"内容已复制"提示，这里不再重复 toast
-					}
+				const text = this.detail.name + '（' + this.detail.category + '）— ' + APP_INFO.name
+				// #ifdef APP-PLUS
+				this.shareWithSystem(text)
+				// #endif
+				// #ifdef H5
+				this.shareInBrowser(text)
+				// #endif
+				// #ifndef APP-PLUS || H5
+				this.copyShareText(text)
+				// #endif
+			},
+			// #ifdef APP-PLUS
+			/** App：调系统分享面板，失败退回复制（N2） */
+			shareWithSystem(text) {
+				uni.shareWithSystem({
+					type: 'text',
+					summary: text,
+					success: () => {},
+					fail: () => this.copyShareText(text)
 				})
+			},
+			// #endif
+			// #ifdef H5
+			/** H5：浏览器支持 navigator.share 就用系统分享，否则复制 */
+			shareInBrowser(text) {
+				if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+					navigator.share({ title: APP_INFO.name, text: text }).catch(() => this.copyShareText(text))
+					return
+				}
+				this.copyShareText(text)
+			},
+			// #endif
+			/** 所有端的兜底：复制分享文案（setClipboardData 自带已复制提示） */
+			copyShareText(text) {
+				uni.setClipboardData({ data: text })
+			},
+			/** 大图全屏预览 */
+			previewBig() {
+				if (!this.detail || !this.detail.bigImage) return
+				uni.previewImage({ current: this.detail.bigImage, urls: [this.detail.bigImage] })
+			},
+			/** 展示图全屏预览：多图可左右切换，从点击的那张开始 */
+			previewGallery(index) {
+				const urls = this.galleryList.filter(Boolean)
+				if (urls.length === 0) return
+				uni.previewImage({ current: this.galleryList[index] || urls[0], urls: urls })
 			},
 			goBack() {
 				back(ROUTES.LIST)

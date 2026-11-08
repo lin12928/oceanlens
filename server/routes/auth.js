@@ -31,7 +31,7 @@ async function register(req, res) {
 	const nicknameInput = asString(body.nickname).trim()
 
 	if (!isUsername(username)) {
-		throw new HttpError(CODES.PARAM, '账号为 4–20 位数字 / 字母 / 下划线')
+		throw new HttpError(CODES.PARAM, '账号为 3–20 位数字 / 字母 / 下划线')
 	}
 	if (!isPassword(password)) {
 		throw new HttpError(CODES.PARAM, '密码为 6–20 位且不含空格')

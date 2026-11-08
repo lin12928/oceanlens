@@ -1,5 +1,5 @@
 <template>
-	<view class="cxk-nav" :class="[theme, { transparent: transparent }]" :style="{ paddingTop: statusBarHeight + 'px' }">
+	<view class="cxk-nav" :class="['theme-' + theme, { transparent: transparent }]" :style="{ paddingTop: statusBarHeight + 'px' }">
 		<view class="nav-inner">
 			<view class="nav-side" @click="handleBack">
 				<text v-if="showBack" class="nav-back">‹</text>

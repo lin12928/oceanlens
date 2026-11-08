@@ -1,7 +1,7 @@
 {
-    "name" : "CXK",
+    "name" : "海洋生物识别",
     "appid" : "__UNI__3EED047",
-    "description" : "",
+    "description" : "海洋生物识别与 AI 问答",
     "versionName" : "1.0.0",
     "versionCode" : "100",
     "transformPx" : false,
@@ -20,24 +20,22 @@
         "modules" : {},
         /* 应用发布信息 */
         "distribute" : {
-            /* android打包配置 */
+            /* android打包配置：
+               只保留实际用到的权限——相机（拍照识别）、网络与 Wi-Fi 状态（断网提示）、
+               振动（点击反馈）、相册读取（chooser 选图）。
+               App 访问 http:// 明文地址：HBuilderX 云打包默认已带 android:usesCleartextTraffic="true"，
+               无需额外配置；如要自定义，按官方文档在项目根加 AndroidManifest.xml：
+               https://uniapp.dcloud.net.cn/tutorial/app-nativeresource-android.html */
             "android" : {
                 "permissions" : [
-                    "<uses-permission android:name=\"android.permission.CHANGE_NETWORK_STATE\"/>",
-                    "<uses-permission android:name=\"android.permission.MOUNT_UNMOUNT_FILESYSTEMS\"/>",
-                    "<uses-permission android:name=\"android.permission.VIBRATE\"/>",
-                    "<uses-permission android:name=\"android.permission.READ_LOGS\"/>",
-                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>",
-                    "<uses-feature android:name=\"android.hardware.camera.autofocus\"/>",
-                    "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
                     "<uses-permission android:name=\"android.permission.CAMERA\"/>",
-                    "<uses-permission android:name=\"android.permission.GET_ACCOUNTS\"/>",
-                    "<uses-permission android:name=\"android.permission.READ_PHONE_STATE\"/>",
-                    "<uses-permission android:name=\"android.permission.CHANGE_WIFI_STATE\"/>",
-                    "<uses-permission android:name=\"android.permission.WAKE_LOCK\"/>",
-                    "<uses-permission android:name=\"android.permission.FLASHLIGHT\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.VIBRATE\"/>",
+                    "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\"/>",
+                    "<uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>",
                     "<uses-feature android:name=\"android.hardware.camera\"/>",
-                    "<uses-permission android:name=\"android.permission.WRITE_SETTINGS\"/>"
+                    "<uses-feature android:name=\"android.hardware.camera.autofocus\"/>"
                 ]
             },
             /* ios打包配置 */
@@ -50,21 +48,13 @@
     },
     /* 快应用特有相关 */
     "quickapp" : {},
-    /* 小程序特有相关 *//* H5 端特有配置（解决跨域问题） */
+    /* 小程序特有相关 *//* H5 端特有配置 */
     "h5" : {
         "devServer" : {
+            /* 本地后端：只代理接口路径，避免和前端源码目录 api/ 冲突
+               （/api/auth.js、/api/user.js 是 Vite 的模块请求，不能被代理）
+               改完 manifest.json 需要重新运行 H5 才生效 */
             "proxy" : {
-                "/rest" : {
-                    "target" : "https://aip.baidubce.com",
-                    "changeOrigin" : true
-                },
-                "/oauth" : {
-                    "target" : "https://aip.baidubce.com",
-                    "changeOrigin" : true
-                },
-                /* 本地后端：只代理接口路径，避免和前端源码目录 api/ 冲突
-                   （/api/auth.js、/api/user.js 是 Vite 的模块请求，不能被代理）
-                   改完 manifest.json 需要重新运行 H5 才生效 */
                 "/api/auth/" : {
                     "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
@@ -77,20 +67,9 @@
                     "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
                 },
-                /* 第三方大模型代理：/llm-go/xxx -> https://opencode.ai/inference/go/xxx
-	                   1) 该网关的 POST 接口不支持 CORS 预检（OPTIONS 返回 404），浏览器直连会被拦下来；
-	                   2) 浏览器不能自定义 User-Agent，由代理替我们带上，满足网关对客户端身份的要求。
-	                   注意：改完 manifest.json 需要重新运行一次 H5 才会生效。 */
-                "/llm-go" : {
-                    "target" : "https://opencode.ai",
-                    "changeOrigin" : true,
-                    "secure" : true,
-                    "pathRewrite" : {
-                        "^/llm-go" : "/inference/go"
-                    },
-                    "headers" : {
-                        "User-Agent" : "cxk-ocean-chat/1.0"
-                    }
+                "/api/ai/" : {
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
                 }
             }
         }

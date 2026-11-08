@@ -22,6 +22,11 @@ export function removeFavorite(speciesId) {
 	})
 }
 
+/** 清空当前用户的全部收藏 */
+export function clearFavorites() {
+	return request({ url: '/user/favorites', method: 'DELETE' })
+}
+
 export function fetchStats() {
 	return request({ url: '/user/stats', method: 'GET' })
 }

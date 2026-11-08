@@ -99,16 +99,9 @@
 				{
 					"path": "history/history",
 					"style": {
-						"navigationBarTitleText": "识别历史",
+						"navigationBarTitleText": "识别历史与收藏",
 						"navigationBarBackgroundColor": "#1A4B5C",
 						"navigationBarTextStyle": "white"
-					}
-				},
-				{
-					"path": "favorites/favorites",
-					"style": {
-						"navigationStyle": "custom",
-						"backgroundColor": "#F4F7F9"
 					}
 				}
 			]

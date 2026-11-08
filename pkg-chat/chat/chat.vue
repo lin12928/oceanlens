@@ -2,14 +2,17 @@
 	<view class="chat-page">
 		<!-- ================= 手机：整屏；电脑：居中卡片 ================= -->
 		<view class="chat-shell">
-			<!-- 顶部：返回 + 标题 + 模型配置入口（右上角） -->
+			<!-- 顶部：返回 + 标题 + 新建会话 / 设置 -->
 			<view class="chat-header">
 				<view class="header-side" @click="goBack"><text class="back-icon">‹</text></view>
 				<view class="header-center">
 					<view class="header-title">AI 问答</view>
 					<view class="header-sub">{{ engineLabel }}</view>
 				</view>
-				<view class="header-side config-entry" @click="openConfig"><text class="config-icon">⚙</text></view>
+				<view class="header-actions">
+					<view class="header-side" title="新建会话" @click="newSession"><text class="header-icon">＋</text></view>
+					<view class="header-side config-entry" title="设置" @click="openConfig"><text class="header-icon">⚙</text></view>
+				</view>
 			</view>
 
 			<!-- 消息列表：flex:1 + 高度锁死，撑满剩余空间 -->
@@ -18,8 +21,16 @@
 				<view class="message-item" v-for="item in messageList" :key="item.id" :id="'msg-' + item.id" :class="item.type">
 					<view class="avatar">{{ item.type === 'user' ? '🧑' : '🐬' }}</view>
 					<view class="message-content">
-						<text class="message-text" :class="{ 'is-error': item.error }" selectable user-select>{{ item.content }}</text>
-						<text class="message-time">{{ item.createTime }}</text>
+						<text v-if="item.content" class="message-text" :class="{ 'is-error': item.error, 'is-typing': item.typing }" selectable user-select>{{ item.content }}</text>
+						<text v-else-if="item.stopped" class="message-text stopped-text">已停止</text>
+						<view class="message-meta">
+							<text v-if="item.stopped && item.content" class="stopped-tag">已停止</text>
+							<text class="message-time">{{ item.createTime }}</text>
+						</view>
+						<view v-if="item.error" class="error-actions">
+							<text class="error-link" @click="retry(item)">重试</text>
+							<text v-if="item.fallback" class="error-link" @click="useFallback(item)">改用本地复读</text>
+						</view>
 					</view>
 				</view>
 
@@ -33,26 +44,29 @@
 				<view class="list-pad"></view>
 			</scroll-view>
 
-			<!-- 建议问题：只在没聊过时出现；自动换行，电脑端也不会冒出滚动条 -->
+			<!-- 建议问题：只在没聊过时出现 -->
 			<view v-if="showSuggest" class="suggest-bar">
 				<text class="suggest-label">试试问我：</text>
 				<view class="suggest-chip" v-for="(q, index) in suggestions" :key="index" @click="useSuggestion(q)">{{ q }}</view>
 			</view>
 
-			<!-- 底部输入栏：flex-shrink:0 钉底 -->
+			<!-- 底部输入栏：flex-shrink:0 钉底；adjust-position 让键盘弹出时上推 -->
 			<view class="input-bar">
 				<input ref="chatInput" class="chat-input" type="text" v-model="inputText" :placeholder="placeholder"
-					confirm-type="send" :maxlength="500" @confirm="handleSend" @focus="onInputFocus" @blur="onInputBlur" />
-				<view class="send-btn" :class="{ 'is-disabled': !canSend, 'is-active': inputFocus }" @click="handleSend">发送</view>
+					confirm-type="send" :maxlength="500" :adjust-position="true" cursor-spacing="16"
+					@confirm="handleSendOrStop" @focus="onInputFocus" @blur="onInputBlur" />
+				<view class="send-btn" :class="{ 'is-stop': isGenerating, 'is-disabled': !isGenerating && !canSend }" @click="handleSendOrStop">
+					{{ isGenerating ? '停止' : '发送' }}
+				</view>
 			</view>
 
-			<!-- ================= 模型配置抽屉 ================= -->
+			<!-- ================= 设置抽屉：只保留回复引擎 / 模型 / 复读风格 ================= -->
 			<view class="config-mask" v-if="configVisible" @click="closeConfig"></view>
 			<view class="config-panel" :class="{ 'is-open': configVisible }">
 				<view class="panel-head">
 					<view>
-						<view class="panel-title">模型配置</view>
-						<view class="panel-tip">学号 2502580009 · 配置只保存在本机浏览器</view>
+						<view class="panel-title">对话设置</view>
+						<view class="panel-tip">配置只保存在本机，不含任何密钥</view>
 					</view>
 					<text class="panel-close" @click="closeConfig">✕</text>
 				</view>
@@ -63,113 +77,29 @@
 						<view class="field">
 							<view class="field-label">回复引擎</view>
 							<view class="engine-row">
-								<view class="engine-card" :class="{ 'is-active': config.engine === 'echo' }" @click="switchEngine('echo')">
-									<text class="engine-name">🦜 本地复读</text>
-									<text class="engine-desc">不联网，你发什么就回什么</text>
-								</view>
 								<view class="engine-card" :class="{ 'is-active': config.engine === 'llm' }" @click="switchEngine('llm')">
 									<text class="engine-name">🛰️ 在线模型</text>
-									<text class="engine-desc">调用下面配置的第三方 API</text>
+									<text class="engine-desc">由后端代调大模型，支持打字机与停止生成</text>
+								</view>
+								<view class="engine-card" :class="{ 'is-active': config.engine === 'echo' }" @click="switchEngine('echo')">
+									<text class="engine-name">🦜 本地复读</text>
+									<text class="engine-desc">不联网，外部接口不可用时兜底</text>
 								</view>
 							</view>
 						</view>
 
-						<!-- ============ 在线模型 ============ -->
-						<view class="field">
-							<view class="field-label">供应商预设</view>
-							<view class="style-row">
-								<view class="style-chip" v-for="p in providers" :key="p.id" :class="{ 'is-active': config.llm.providerId === p.id }" @click="selectProvider(p)">{{ p.name }}</view>
+						<!-- 在线模型 -->
+						<view class="field" v-if="config.engine === 'llm'">
+							<view class="field-label">模型 <text class="field-value">{{ config.model || '默认' }}</text></view>
+							<view class="style-row" v-if="models.length">
+								<view class="style-chip" v-for="m in models" :key="m" :class="{ 'is-active': config.model === m }" @click="selectModel(m)">{{ m }}</view>
 							</view>
-							<view class="field-tip">{{ providerDesc }}</view>
+							<view class="field-tip" v-if="loadingModels">正在读取可用模型…</view>
+							<view class="field-tip" v-else-if="modelError">{{ modelError }}，将使用服务器默认模型</view>
+							<view class="field-tip" v-else>模型列表由服务器下发，前端不再保存接口地址与 Key</view>
 						</view>
 
-						<view class="field">
-							<view class="field-label">接口协议</view>
-							<view class="style-row">
-								<view class="style-chip" v-for="p in protocols" :key="p.id" :class="{ 'is-active': config.llm.protocol === p.id }" @click="selectProtocol(p.id)">{{ p.name }}</view>
-							</view>
-							<view class="field-tip">{{ protocolTip }}</view>
-						</view>
-
-						<view class="field">
-							<view class="field-label">接口地址</view>
-							<view class="endpoint-row">
-								<input class="endpoint-input" type="text" v-model="config.llm.baseUrl" :placeholder="defaultBase" @blur="onBaseUrlBlur" />
-							</view>
-							<view class="endpoint-row quick-row">
-								<view class="mini-btn" @click="fillBase('local')">用本地转发 5178（立即可用）</view>
-								<view class="mini-btn" @click="fillBase('proxy')">用 devServer 代理</view>
-								<view class="mini-btn" @click="fillBase('gateway')">用官方网关</view>
-							</view>
-							<view class="field-tip">实际请求：{{ baseUrlInfo.requestUrl }}</view>
-							<view class="warn-line" v-for="(w, i) in baseUrlInfo.warnings" :key="i">⚠️ {{ w }}</view>
-						</view>
-
-						<view class="field">
-							<view class="field-label">API Key</view>
-							<view class="endpoint-row">
-								<input class="endpoint-input" :password="!keyVisible" type="text" v-model="config.llm.apiKey" placeholder="粘贴你的 API Key" />
-								<view class="online-btn" :class="{ 'is-off': !keyVisible }" @click="keyVisible = !keyVisible">{{ keyVisible ? '隐藏' : '显示' }}</view>
-							</view>
-							<view class="field-tip">方式一（简单）：填在这里，只写入本机 localStorage。</view>
-							<view class="field-tip">方式二（更安全，推荐）：留空 —— 把 Key 写进 {{ 'tools/.env' }} 的 OPENCODE_API_KEY，由本地转发服务在服务端注入，浏览器与代码里都不会出现 Key。</view>
-						</view>
-
-						<view class="field">
-							<view class="field-label">会话 ID <text class="field-value">{{ config.llm.sessionId || '（自动生成）' }}</text></view>
-							<view class="endpoint-row">
-								<view class="mini-btn" @click="refreshSession">重新生成</view>
-								<view class="mini-btn" @click="copySession">复制</view>
-							</view>
-							<view class="field-tip">放在 x-opencode-session 请求头里，网关用它做路由与缓存优化，每个会话保持稳定即可</view>
-						</view>
-
-						<view class="field">
-							<view class="field-label">模型 <text class="field-value">{{ config.llm.model }}</text></view>
-							<view class="style-row">
-								<view class="style-chip" v-for="m in modelChips" :key="m.id" :class="{ 'is-active': config.llm.model === m.id }" @click="selectModelChip(m)">{{ m.name }}</view>
-							</view>
-							<view class="endpoint-row model-row">
-								<input class="endpoint-input" type="text" v-model="config.llm.model" placeholder="也可以手填模型 ID" />
-								<view class="online-btn" :class="{ 'is-off': !fetchingModels }" @click="fetchModels">{{ fetchingModels ? '拉取中' : '拉取列表' }}</view>
-							</view>
-							<view class="field-tip" v-if="liveModels.length">已从网关拉到 {{ liveModels.length }} 个模型（点上方胶囊或手填）</view>
-							<view class="field-tip">当前协议下可选：OpenAI 兼容含 GLM / Kimi / DeepSeek / MiMo / LongCat；Anthropic 兼容含 Claude Haiku / MiniMax / Qwen；Responses 含 Grok / GPT Luna</view>
-						</view>
-
-						<view class="field">
-							<view class="field-label">系统提示词</view>
-							<input class="endpoint-input prompt-input" type="text" v-model="config.llm.systemPrompt" placeholder="给模型的角色设定" />
-						</view>
-
-						<view class="field">
-							<view class="field-label">温度 <text class="field-value">{{ config.llm.temperature }}</text></view>
-							<slider class="delay-slider" :value="config.llm.temperature * 10" :min="0" :max="20" :step="1" block-size="20"
-								activeColor="#0E8C9E" backgroundColor="#dbe7ec" @changing="onTempChanging" @change="onTempChange" />
-							<view class="param-row">
-								<text class="param-label">最大回复长度</text>
-								<input class="param-input" type="number" v-model="config.llm.maxTokens" />
-								<text class="param-label">超时(ms)</text>
-								<input class="param-input" type="number" v-model="config.llm.timeout" />
-							</view>
-						</view>
-
-						<!-- 连通性 -->
-						<view class="field">
-							<view class="field-label">通道连通性</view>
-							<view class="test-row">
-								<view class="test-btn" :class="{ 'is-testing': testing }" @click="testChannel">{{ testing ? '测试中…' : '测试连接' }}</view>
-								<view class="test-result" v-if="!testResult">点一下，会真的去请求一次接口</view>
-							</view>
-							<view class="test-line" v-if="testResult && testResult.auth" :class="testResult.auth.ok ? 'ok' : 'fail'">
-								{{ testResult.auth.ok ? '✅ 地址可达 / Key 有效 · ' + testResult.auth.count + ' 个模型 · ' + testResult.auth.ms + 'ms' : '❌ 鉴权失败 · ' + testResult.auth.error }}
-							</view>
-							<view class="test-line" v-if="testResult && testResult.chat" :class="testResult.chat.ok ? 'ok' : 'fail'">
-								{{ testResult.chat.ok ? '✅ 模型可用 · 首字 ' + testResult.chat.ms + 'ms · 回复「' + testResult.chat.reply + '」' : '❌ 模型调用失败 · ' + testResult.chat.error }}
-							</view>
-						</view>
-
-						<!-- ============ 本地复读设置 ============ -->
+						<!-- 本地复读设置 -->
 						<view class="field" v-if="config.engine === 'echo'">
 							<view class="field-label">复读风格</view>
 							<view class="style-row">
@@ -198,8 +128,9 @@
 </template>
 
 <script>
-	import llm from '@/api/llm.js' // 第三方大模型接入封装
+	import { chat as requestChat, fetchModels } from '@/api/ai.js'
 	import { back } from '@/utils/router.js'
+	import { KEYS, read, write } from '@/utils/storage.js'
 
 	// 复读风格（本地复读模式下生效）
 	const STYLES = [
@@ -209,39 +140,29 @@
 		{ id: 'question', name: '反问式' }
 	]
 
-	// 默认配置：默认走「本地复读」，保证作业要求的复读效果；在线模型是可选项
+	// 打字机节奏：每 28ms 上屏 2 个字符，长回复也能在几秒内读完
+	const TYPE_INTERVAL = 28
+	const TYPE_CHUNK = 2
+
+	// 上下文：最近 10 条有效消息，总字数超过 6000 从最早的开始丢
+	const HISTORY_LIMIT = 10
+	const HISTORY_CHARS = 6000
+
 	const DEFAULT_CONFIG = {
-		engine: 'echo', // echo = 本地复读 | llm = 在线大模型
-		echo: { style: 'plain', delay: 600 },
-		llm: {
-			providerId: 'opencode-go',
-			protocol: 'openai',
-			baseUrl: '', // 空 = 用 llm.defaultBaseUrl()
-			apiKey: '',
-			model: 'glm-5.3',
-			sessionId: '',
-			systemPrompt: '你是「海洋生物知识助手」，用简洁友好的中文回答海洋生物相关问题。',
-			temperature: 0.7,
-			maxTokens: 512,
-			timeout: 30000
-		}
+		engine: 'llm',
+		model: '',
+		echo: { style: 'plain', delay: 600 }
 	}
 
-	// 兼容第一版配置（{ modelId, style, delay, endpoint, online }），避免升级后配置丢失
+	// 只保留当前版本认识的字段；旧配置里的 Key / 接口地址等会被丢弃
 	function normalizeConfig(saved) {
 		const base = JSON.parse(JSON.stringify(DEFAULT_CONFIG))
 		if (!saved || typeof saved !== 'object') return base
-		if (saved.engine) base.engine = saved.engine
-		if (saved.style) base.echo.style = saved.style
-		if (saved.delay !== undefined) base.echo.delay = saved.delay
+		if (saved.engine === 'llm' || saved.engine === 'echo') base.engine = saved.engine
+		if (saved.model) base.model = String(saved.model)
 		if (saved.echo && typeof saved.echo === 'object') {
 			if (saved.echo.style) base.echo.style = saved.echo.style
 			if (saved.echo.delay !== undefined) base.echo.delay = saved.echo.delay
-		}
-		if (saved.llm && typeof saved.llm === 'object') {
-			Object.keys(base.llm).forEach(key => {
-				if (saved.llm[key] !== undefined && saved.llm[key] !== null) base.llm[key] = saved.llm[key]
-			})
 		}
 		return base
 	}
@@ -249,27 +170,24 @@
 	export default {
 		data() {
 			return {
-				placeholder: '2502580009', // 输入框提示语：本人学号
+				placeholder: '聊聊海洋生物…',
 				inputText: '',
 				messageList: [],
 				nextId: 1,
 				typing: false,
+				typingId: 0,
+				requesting: false,
+				currentTask: null,
+				typingTimer: null,
+				echoTimer: null,
 				scrollTarget: '',
 				inputFocus: false,
 				configVisible: false,
 				config: normalizeConfig(null),
-
-				protocols: llm.PROTOCOLS,
-				providers: llm.PROVIDERS,
-				goModels: llm.GO_MODELS,
+				models: [],
+				loadingModels: false,
+				modelError: '',
 				styles: STYLES,
-
-				keyVisible: false,
-				fetchingModels: false,
-				liveModels: [],
-				testing: false,
-				testResult: null,
-
 				suggestions: [
 					'企鹅算是鸟类吗？',
 					'海龟能活多少年？',
@@ -280,93 +198,49 @@
 			}
 		},
 		computed: {
-			// 顶栏副标题：告诉用户现在是谁在回答
 			engineLabel() {
 				if (this.config.engine === 'llm') {
-					return '在线模型 · ' + (this.config.llm.model || '未选模型')
+					return '在线模型 · ' + (this.config.model || '默认')
 				}
-				const style = STYLES.find(s => s.id === this.config.echo.style)
+				const style = STYLES.find((s) => s.id === this.config.echo.style)
 				return '本地复读 · ' + (style ? style.name : '原样复读')
 			},
 			typingText() {
 				return this.config.engine === 'llm' ? '正在思考' : '正在复读'
 			},
+			isGenerating() {
+				return this.requesting || !!this.typingId || this.typing
+			},
 			canSend() {
-				return !!String(this.inputText).trim() && !this.typing
+				return !!String(this.inputText || '').trim()
 			},
 			showSuggest() {
-				return this.messageList.filter(item => item.type === 'user').length === 0
+				return this.messageList.filter((item) => item.type === 'user').length === 0
 			},
 			echoPreview() {
 				return this.echo(String(this.inputText).trim() || '我是一条消息')
-			},
-			defaultBase() {
-				return llm.defaultBaseUrl()
-			},
-			directBase() {
-				return 'https://opencode.ai/inference/go/v1'
-			},
-			providerDesc() {
-				const p = this.providers.find(x => x.id === this.config.llm.providerId)
-				return p ? p.desc : ''
-			},
-			// 接口地址自检：自动纠错 + 跨域/文档页等风险提示
-			baseUrlInfo() {
-				const protocol = this.protocols.find(p => p.id === this.config.llm.protocol)
-				return llm.inspectBaseUrl(this.config.llm.baseUrl, protocol ? protocol.path : '/chat/completions')
-			},
-			protocolTip() {
-				const p = this.protocols.find(x => x.id === this.config.llm.protocol)
-				if (!p) return ''
-				return p.tip + '（协议要和模型匹配，点下面的模型胶囊会自动切换）'
-			},
-			// 传给 api/llm.js 的最终配置
-			llmConfig() {
-				const c = this.config.llm
-				return {
-					protocol: c.protocol,
-					baseUrl: this.baseUrlInfo.base,
-					apiKey: String(c.apiKey || '').trim(),
-					model: String(c.model || '').trim(),
-					sessionId: c.sessionId,
-					systemPrompt: c.systemPrompt,
-					temperature: c.temperature,
-					maxTokens: c.maxTokens,
-					timeout: c.timeout
-				}
-			},
-			// 当前协议下可点的模型胶囊：内置表 + 从网关拉到的
-			modelChips() {
-				const out = []
-				const seen = {}
-				const push = (m) => {
-					if (m && m.id && !seen[m.id]) { seen[m.id] = true; out.push(m) }
-				}
-				this.goModels.filter(m => m.protocol === this.config.llm.protocol).forEach(push)
-				this.liveModels.forEach(m => push({ id: m.id, name: m.id, protocol: this.config.llm.protocol }))
-				return out.slice(0, 16)
 			}
 		},
 		onLoad() {
 			this.loadConfig()
+			this.loadModels()
 			this.resetSession()
 		},
+		onUnload() {
+			this.stopGeneration()
+			if (this.typingTimer) clearInterval(this.typingTimer)
+			if (this.echoTimer) clearTimeout(this.echoTimer)
+			this.typingTimer = null
+			this.echoTimer = null
+			this.saveConfig()
+		},
 		methods: {
-			/* ================= 配置读写 ================= */
+			/* ================= 配置 ================= */
 			loadConfig() {
-				try {
-					this.config = normalizeConfig(uni.getStorageSync('chat_config'))
-				} catch (e) {
-					console.warn('读取聊天配置失败', e)
-				}
-				if (!this.config.llm.sessionId) this.config.llm.sessionId = llm.newSessionId()
+				this.config = normalizeConfig(read(KEYS.CHAT_CONFIG, null))
 			},
 			saveConfig() {
-				try {
-					uni.setStorageSync('chat_config', this.config)
-				} catch (e) {
-					console.warn('保存聊天配置失败', e)
-				}
+				write(KEYS.CHAT_CONFIG, this.config)
 			},
 			openConfig() {
 				this.configVisible = true
@@ -380,86 +254,8 @@
 				this.saveConfig()
 				uni.showToast({ title: engine === 'llm' ? '已切到在线模型' : '已切到本地复读', icon: 'none' })
 			},
-			selectProvider(provider) {
-				this.config.llm.providerId = provider.id
-				if (provider.id !== 'custom') this.config.llm.baseUrl = ''
-				this.saveConfig()
-			},
-			selectProtocol(id) {
-				this.config.llm.protocol = id
-				this.saveConfig()
-			},
-			selectModelChip(model) {
-				this.config.llm.model = model.id
-				if (model.protocol && model.protocol !== this.config.llm.protocol) this.config.llm.protocol = model.protocol
-				this.saveConfig()
-			},
-			// 失焦时自动纠正地址（例如把文档页地址改成真正的网关）
-			onBaseUrlBlur() {
-				const fixed = llm.normalizeBaseUrl(this.config.llm.baseUrl)
-				if (fixed && fixed !== String(this.config.llm.baseUrl || '').trim()) {
-					this.config.llm.baseUrl = fixed
-					uni.showToast({ title: '地址不标准，已自动修正', icon: 'none' })
-				}
-				this.saveConfig()
-			},
-			fillBase(kind) {
-				if (kind === 'local') this.config.llm.baseUrl = llm.LOCAL_PROXY_BASE
-				else if (kind === 'proxy') this.config.llm.baseUrl = llm.PROXY_BASE
-				else this.config.llm.baseUrl = llm.GATEWAY_BASE
-				this.saveConfig()
-				uni.showToast({ title: '已填入 ' + this.config.llm.baseUrl, icon: 'none' })
-			},
-			refreshSession() {
-				this.config.llm.sessionId = llm.newSessionId()
-				this.saveConfig()
-				uni.showToast({ title: '已生成新的会话 ID', icon: 'none' })
-			},
-			copySession() {
-				const id = this.config.llm.sessionId
-				// #ifdef H5
-				try {
-					navigator.clipboard.writeText(id)
-					uni.showToast({ title: '已复制', icon: 'success' })
-				} catch (e) {
-					uni.showToast({ title: id, icon: 'none' })
-				}
-				// #endif
-				// #ifndef H5
-				uni.setClipboardData({ data: id })
-				// #endif
-			},
-			async fetchModels() {
-				if (this.fetchingModels) return
-				this.fetchingModels = true
-				try {
-					const list = await llm.listModels(this.llmConfig)
-					this.liveModels = list
-					uni.showToast({ title: '拉到 ' + list.length + ' 个模型', icon: 'none' })
-				} catch (e) {
-					uni.showModal({ title: '拉取模型列表失败', content: String((e && e.message) || e), showCancel: false })
-				} finally {
-					this.fetchingModels = false
-				}
-			},
-			// 真·连通性测试：先 GET /models 验鉴权，再用所选模型跑一条
-			async testChannel() {
-				if (this.testing) return
-				this.testing = true
-				this.testResult = null
-				try {
-					this.testResult = await llm.testConnection(this.llmConfig)
-				} catch (e) {
-					this.testResult = { auth: { ok: false, error: String((e && e.message) || e) }, chat: null }
-				} finally {
-					this.testing = false
-				}
-			},
-			onTempChanging(e) {
-				this.config.llm.temperature = (e.detail.value / 10).toFixed(1)
-			},
-			onTempChange(e) {
-				this.config.llm.temperature = (e.detail.value / 10).toFixed(1)
+			selectModel(model) {
+				this.config.model = model
 				this.saveConfig()
 			},
 			selectStyle(id) {
@@ -475,34 +271,62 @@
 			},
 			restoreDefaults() {
 				this.config = normalizeConfig(null)
-				this.config.llm.sessionId = llm.newSessionId()
-				this.testResult = null
-				this.liveModels = []
 				this.saveConfig()
 				uni.showToast({ title: '已恢复默认配置', icon: 'success' })
 			},
-			clearMessages() {
-				this.typing = false
-				this.resetSession()
-				uni.showToast({ title: '会话已清空', icon: 'success' })
+			async loadModels() {
+				if (this.loadingModels) return
+				this.loadingModels = true
+				this.modelError = ''
+				try {
+					const data = await fetchModels()
+					this.models = (data && data.models) || []
+					if (!this.config.model) {
+						this.config.model = (data && data.default) || ''
+						this.saveConfig()
+					}
+					// 欢迎语在模型列表回来前就渲染了，这里补一次（仅当还停在欢迎语）
+					if (this.messageList.length === 1 && this.messageList[0].welcome) this.resetSession()
+				} catch (e) {
+					this.models = []
+					this.modelError = (e && e.message) || '读取模型列表失败'
+				} finally {
+					this.loadingModels = false
+				}
 			},
 
-			/* ================= 会话与回复 ================= */
+			/* ================= 会话与消息 ================= */
 			resetSession() {
 				this.messageList = []
 				this.nextId = 1
 				this.scrollTarget = ''
-				if (this.config.engine === 'llm') {
-					this.pushMessage('ai', '你好！我是海洋生物知识助手 🐬 现在已经接入在线模型「' + (this.config.llm.model || '未选模型') + '」，有什么想了解的海洋生物，尽管问我吧～')
-				} else {
-					this.pushMessage('ai', '你好！我是海洋生物知识助手 🐬 当前是「复读模式」，你说什么我就跟着说什么，随便聊两句试试吧～')
-				}
+				this.typing = false
+				this.typingId = 0
+				this.requesting = false
+				this.currentTask = null
+				const engine = this.config.engine === 'llm' ? '在线模型「' + (this.config.model || '默认') + '」' : '本地复读'
+				this.pushMessage('ai', '你好！我是海洋生物知识助手 🐬 当前是「' + engine + '」，有什么想了解的海洋生物，尽管问我吧～', { welcome: true })
 			},
-			pushMessage(type, content, isError) {
+			pushMessage(type, content, extra = {}) {
 				const id = this.nextId++
-				this.messageList.push({ id: id, type: type, content: content, createTime: this.formatTime(new Date()), error: !!isError })
+				const message = Object.assign(
+					{
+						id: id,
+						type: type,
+						content: content,
+						createTime: this.formatTime(new Date()),
+						error: false,
+						stopped: false
+					},
+					extra
+				)
+				this.messageList.push(message)
 				this.scrollToBottom('msg-' + id)
 				return id
+			},
+			removeMessage(id) {
+				const index = this.messageList.findIndex((item) => item.id === id)
+				if (index >= 0) this.messageList.splice(index, 1)
 			},
 			scrollToBottom(target) {
 				this.$nextTick(() => {
@@ -513,14 +337,30 @@
 				const pad = (n) => (n < 10 ? '0' + n : '' + n)
 				return pad(date.getHours()) + ':' + pad(date.getMinutes())
 			},
+			buildHistory() {
+				const list = []
+				for (let i = this.messageList.length - 1; i >= 0 && list.length < HISTORY_LIMIT; i--) {
+					const item = this.messageList[i]
+					if (item.error || !item.content) continue
+					list.unshift({
+						role: item.type === 'user' ? 'user' : 'assistant',
+						content: item.content
+					})
+				}
+				let total = list.reduce((sum, item) => sum + item.content.length, 0)
+				while (list.length > 1 && total > HISTORY_CHARS) {
+					total -= list[0].content.length
+					list.shift()
+				}
+				return list
+			},
 			sleep(ms) {
-				return new Promise(resolve => setTimeout(resolve, ms))
+				return new Promise((resolve) => setTimeout(resolve, ms))
 			},
 			effectiveDelay() {
 				const value = Number(this.config.echo.delay)
 				return isNaN(value) ? 0 : Math.max(0, value)
 			},
-			// 本地复读：把用户说的话按所选风格送回
 			echo(text) {
 				const style = this.config.echo.style
 				if (style === 'emoji') return text + ' 🐬'
@@ -528,6 +368,11 @@
 				if (style === 'question') return '你是说「' + text + '」吗？'
 				return text
 			},
+			useSuggestion(question) {
+				this.inputText = question
+			},
+
+			/* ================= 发送 / 停止 ================= */
 			readInputValue(event) {
 				if (event && event.detail && typeof event.detail.value === 'string') return event.detail.value
 				// #ifdef H5
@@ -538,57 +383,165 @@
 				// #endif
 				return this.inputText
 			},
-			handleSend(event) {
-				const text = this.readInputValue(event).trim()
+			handleSendOrStop(event) {
+				if (this.isGenerating) {
+					this.stopGeneration()
+					return
+				}
+				const text = String(this.readInputValue(event) || '').trim()
 				if (!text) {
 					uni.showToast({ title: '先输入点内容吧', icon: 'none' })
 					return
 				}
-				if (this.typing) return
 				this.inputText = ''
+				// #ifdef H5
+				// 原生 input 的值由 v-model 异步回写，这里立刻清一次，避免连发时旧文字残留
+				const nativeInput = this.$refs.chatInput
+				const nativeEl = nativeInput && (nativeInput.$el || nativeInput)
+				const nativeField = nativeEl && nativeEl.querySelector ? nativeEl.querySelector('input') : null
+				if (nativeField) nativeField.value = ''
+				// #endif
 				this.pushMessage('user', text)
-				this.reply(text)
+				this.startReply(text)
 			},
-			async reply(text) {
+			async startReply(text) {
 				this.typing = true
 				this.scrollToBottom('msg-typing')
-				try {
-					if (this.config.engine === 'llm') {
-						await this.replyOnline(text)
-					} else {
-						await this.sleep(this.effectiveDelay())
-						this.typing = false
-						this.pushMessage('ai', this.echo(text))
-					}
-				} finally {
-					this.typing = false
+				if (this.config.engine === 'echo') {
+					this.startEcho(text)
+					return
 				}
+				await this.replyOnline(text)
 			},
-			// 在线模型：真正发起 HTTP 请求；失败时给出原因并复读兜底
+			startEcho(text) {
+				this.echoTimer = setTimeout(() => {
+					this.echoTimer = null
+					this.typing = false
+					this.typeReply(this.echo(text))
+				}, this.effectiveDelay())
+			},
 			async replyOnline(text) {
+				this.requesting = true
 				try {
-					const res = await llm.chat(this.llmConfig, this.buildHistory())
+					const data = await requestChat(this.buildHistory(), {
+						model: this.config.model,
+						onTask: (task) => {
+							this.currentTask = task
+						}
+					})
+					this.requesting = false
 					this.typing = false
-					this.pushMessage('ai', res.text)
-				} catch (e) {
+					this.currentTask = null
+					this.typeReply(String((data && data.reply) || ''))
+				} catch (error) {
+					this.requesting = false
 					this.typing = false
-					this.pushMessage('ai', '⚠️ 在线模型调用失败：' + String((e && e.message) || e), true)
-					this.pushMessage('ai', '先用本地复读兜底：' + this.echo(text))
+					this.currentTask = null
+					if (error && error.aborted) {
+						this.pushMessage('ai', '', { stopped: true })
+						return
+					}
+					this.pushError(error, text)
 				}
 			},
-			// 只带最近 10 条、跳过报错气泡，避免上下文过长
-			buildHistory() {
-				const list = []
-				this.messageList.filter(m => !m.error).slice(-10).forEach(m => {
-					if (m.content) list.push({ role: m.type === 'user' ? 'user' : 'assistant', content: m.content })
+			pushError(error, text) {
+				const code = Number(error && error.code)
+				const reason = (error && error.message) || '请求失败'
+				this.pushMessage('ai', '⚠️ ' + reason, {
+					error: true,
+					retryText: text,
+					fallback: code === 1010 || code === 1011 || code === 1012
 				})
-				return list
 			},
-			useSuggestion(question) {
-				this.inputText = question
+			/** 打字机：新开一个空 AI 气泡，定时把 fullText 逐段上屏 */
+			typeReply(fullText) {
+				const text = String(fullText || '')
+				const id = this.pushMessage('ai', '', { typing: true })
+				this.typingId = id
+				this.scrollToBottom('msg-' + id)
+				if (!text) {
+					this.typingId = 0
+					return
+				}
+				let shown = 0
+				this.typingTimer = setInterval(() => {
+					const item = this.messageList.find((m) => m.id === id)
+					if (!item) {
+						this.finishTyping()
+						return
+					}
+					shown = Math.min(text.length, shown + TYPE_CHUNK)
+					item.content = text.slice(0, shown)
+					item.typing = shown < text.length
+					this.scrollToBottom('msg-' + id)
+					if (shown >= text.length) this.finishTyping()
+				}, TYPE_INTERVAL)
+			},
+			finishTyping() {
+				if (this.typingTimer) {
+					clearInterval(this.typingTimer)
+					this.typingTimer = null
+				}
+				const item = this.messageList.find((m) => m.id === this.typingId)
+				if (item) item.typing = false
+				this.typingId = 0
+			},
+			stopGeneration() {
+				// 打字机进行中：停在已显示内容，气泡标「已停止」
+				if (this.typingId) {
+					if (this.typingTimer) {
+						clearInterval(this.typingTimer)
+						this.typingTimer = null
+					}
+					const item = this.messageList.find((m) => m.id === this.typingId)
+					if (item) {
+						item.typing = false
+						item.stopped = true
+					}
+					this.typingId = 0
+				}
+				// 复读延迟中：取消计时，补一条「已停止」
+				if (this.echoTimer) {
+					clearTimeout(this.echoTimer)
+					this.echoTimer = null
+					this.typing = false
+					this.pushMessage('ai', '', { stopped: true })
+					return
+				}
+				// 请求中：abort 掉 RequestTask，由 replyOnline 的 aborted 分支补「已停止」
+				if (this.requesting && this.currentTask) {
+					try {
+						this.currentTask.abort()
+					} catch (e) {}
+					this.currentTask = null
+				}
+			},
+			retry(item) {
+				const text = item.retryText || ''
+				if (!text) return
+				this.removeMessage(item.id)
+				this.startReply(text)
+			},
+			useFallback(item) {
+				this.config.engine = 'echo'
+				this.saveConfig()
+				this.removeMessage(item.id)
+				this.startReply(item.retryText || '')
+				uni.showToast({ title: '已改用本地复读', icon: 'none' })
+			},
+			newSession() {
+				this.stopGeneration()
+				this.resetSession()
+				uni.showToast({ title: '已新建会话', icon: 'success' })
+			},
+			clearMessages() {
+				this.stopGeneration()
+				this.resetSession()
+				uni.showToast({ title: '会话已清空', icon: 'success' })
 			},
 			onInputFocus() {
 				this.inputFocus = true
+				this.scrollToBottom('msg-typing')
 			},
 			onInputBlur() {
 				this.inputFocus = false
@@ -657,6 +610,14 @@
 		background-color: rgba(255, 255, 255, 0.16);
 	}
 
+	.header-actions {
+		display: flex;
+	}
+
+	.header-actions .header-side {
+		margin-left: 8px;
+	}
+
 	.back-icon {
 		font-size: 28px;
 		line-height: 1;
@@ -664,8 +625,9 @@
 		margin-top: -4px;
 	}
 
-	.config-icon {
-		font-size: 20px;
+	.header-icon {
+		font-size: 18px;
+		line-height: 1;
 		color: #ffffff;
 	}
 
@@ -769,10 +731,42 @@
 		border-color: #fecdca;
 	}
 
-	.message-time {
+	.stopped-text {
+		color: #78909c;
+		background-color: #eef4f7;
+		border-style: dashed;
+	}
+
+	.message-meta {
+		display: flex;
+		align-items: center;
 		margin-top: 4px;
+	}
+
+	.stopped-tag {
+		margin-right: 8px;
+		padding: 1px 8px;
+		font-size: 11px;
+		color: #78909c;
+		background-color: #e8eff2;
+		border-radius: 999px;
+	}
+
+	.message-time {
 		font-size: 11px;
 		color: #9aabb3;
+	}
+
+	.error-actions {
+		display: flex;
+		margin-top: 6px;
+	}
+
+	.error-link {
+		margin-right: 14px;
+		font-size: 12.5px;
+		font-weight: 600;
+		color: #0E8C9E;
 	}
 
 	.typing-text {
@@ -860,17 +854,18 @@
 		box-shadow: 0 4px 12px rgba(14, 140, 158, 0.28);
 	}
 
+	.send-btn.is-stop {
+		background: linear-gradient(135deg, #F2695A 0%, #C0392B 100%);
+		box-shadow: 0 4px 12px rgba(242, 105, 90, 0.32);
+	}
+
 	.send-btn.is-disabled {
 		color: #eef6f8;
 		background: #c9dae0;
 		box-shadow: none;
 	}
 
-	.send-btn.is-active {
-		transform: translateY(-1px);
-	}
-
-	/* ==================== 配置抽屉 ==================== */
+	/* ==================== 设置抽屉 ==================== */
 	.config-mask {
 		position: absolute;
 		left: 0;
@@ -889,9 +884,8 @@
 		z-index: 21;
 		display: flex;
 		flex-direction: column;
-		/* 用确定高度而不是 max-height：否则内部 scroll-view 高度不确定，内容会溢出抽屉底部 */
-		height: 92%;
-		max-height: 92%;
+		height: 72%;
+		max-height: 72%;
 		overflow: hidden;
 		background-color: #f7fbfc;
 		border-radius: 18px 18px 0 0;
@@ -977,7 +971,6 @@
 		border-radius: 10px;
 	}
 
-	/* 回复引擎卡片 */
 	.engine-row {
 		display: flex;
 	}
@@ -1039,139 +1032,6 @@
 
 	.delay-slider {
 		margin: 0 4px;
-	}
-
-	.endpoint-row {
-		display: flex;
-		align-items: center;
-	}
-
-	.model-row {
-		margin-top: 8px;
-	}
-
-	.quick-row {
-		margin-top: 8px;
-	}
-
-	.warn-line {
-		margin-top: 6px;
-		font-size: 11.5px;
-		line-height: 1.6;
-		color: #b26a00;
-	}
-
-	.endpoint-input {
-		flex: 1;
-		min-width: 0;
-		height: 40px;
-		padding: 0 13px;
-		font-size: 13px;
-		color: #14304A;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.12);
-		border-radius: 10px;
-		box-sizing: border-box;
-	}
-
-	.prompt-input {
-		width: 100%;
-	}
-
-	.online-btn {
-		flex-shrink: 0;
-		margin-left: 10px;
-		height: 40px;
-		padding: 0 16px;
-		display: flex;
-		align-items: center;
-		font-size: 13px;
-		font-weight: 600;
-		color: #ffffff;
-		background-color: #0E8C9E;
-		border-radius: 10px;
-	}
-
-	.online-btn.is-off {
-		background-color: #b0bec5;
-	}
-
-	.mini-btn {
-		margin-right: 10px;
-		padding: 7px 14px;
-		font-size: 12.5px;
-		color: #0E8C9E;
-		background-color: #e6f5f7;
-		border-radius: 9px;
-	}
-
-	.param-row {
-		display: flex;
-		align-items: center;
-		margin-top: 10px;
-	}
-
-	.param-label {
-		font-size: 12.5px;
-		color: #607d8b;
-		margin-right: 8px;
-	}
-
-	.param-input {
-		width: 90px;
-		height: 36px;
-		padding: 0 10px;
-		margin-right: 16px;
-		font-size: 13px;
-		color: #14304A;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.12);
-		border-radius: 9px;
-		box-sizing: border-box;
-	}
-
-	.test-row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-	}
-
-	.test-btn {
-		flex-shrink: 0;
-		padding: 9px 16px;
-		font-size: 13px;
-		font-weight: 600;
-		color: #ffffff;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		border-radius: 10px;
-	}
-
-	.test-btn.is-testing {
-		opacity: 0.6;
-	}
-
-	.test-result {
-		flex: 1;
-		min-width: 0;
-		margin-left: 10px;
-		font-size: 12px;
-		line-height: 1.5;
-		color: #90a4ae;
-	}
-
-	.test-line {
-		margin-top: 8px;
-		font-size: 12px;
-		line-height: 1.6;
-		word-break: break-all;
-	}
-
-	.test-line.ok {
-		color: #1a7f37;
-	}
-
-	.test-line.fail {
-		color: #b42318;
 	}
 
 	.panel-foot {

@@ -2,21 +2,76 @@ const config = require('../config')
 const rate = require('../lib/rate-limit')
 const llm = require('../lib/llm')
 const baidu = require('../lib/baidu')
-const { readBody, sendOk } = require('../lib/http')
-const { requireUser } = require('../lib/auth')
+const { clientIp, readBody, sendOk } = require('../lib/http')
+const { optionalUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
 
+const CHAT_BODY_LIMIT = 128 * 1024
 const IDENTIFY_BODY_LIMIT = 6 * 1024 * 1024
 const RATE_WINDOW = 60 * 1000
-const CHAT_LIMIT = 20
-const IDENTIFY_LIMIT = 10
+
+// 已登录：按用户每分钟；游客：按 IP 每分钟，另加全站每日总上限
+const LIMITS = {
+	chatUser: 20,
+	identifyUser: 10,
+	chatGuest: 10,
+	identifyGuest: 5
+}
+
+// 游客全站每日额度：进程内按自然日计数，重启归零（课程作业单进程足够）
+let guestDay = ''
+let guestCalls = 0
+
+function today() {
+	const now = new Date()
+	const month = now.getMonth() + 1
+	const day = now.getDate()
+	return now.getFullYear() + '-' + (month < 10 ? '0' + month : month) + '-' + (day < 10 ? '0' + day : day)
+}
+
+function consumeGuestQuota() {
+	const date = today()
+	if (date !== guestDay) {
+		guestDay = date
+		guestCalls = 0
+	}
+	if (guestCalls >= config.AI_GUEST_DAILY_LIMIT) {
+		throw new HttpError(CODES.RATE_LIMIT, '今日游客额度已用完，请登录后再试', 429)
+	}
+	guestCalls += 1
+}
 
 function enforceLimit(key, max, message) {
 	if (rate.tooMany(key, max, RATE_WINDOW)) {
 		throw new HttpError(CODES.RATE_LIMIT, message, 429)
 	}
 	rate.record(key)
+}
+
+/**
+ * 识别 / 对话的准入。登录用户按用户限流；游客按 IP 限流并消耗全站每日额度。
+ * 返回 { user, sessionSeed }：游客用 IP 作会话种子，x-opencode-session 依然稳定。
+ */
+function guard(req, kind) {
+	const user = optionalUser(req)
+	if (user) {
+		enforceLimit(
+			'ai-' + kind + ':' + user.id,
+			kind === 'chat' ? LIMITS.chatUser : LIMITS.identifyUser,
+			kind === 'chat' ? '聊天太频繁，请稍后再试' : '识别太频繁，请稍后再试'
+		)
+		return { user: user, sessionSeed: user.id }
+	}
+
+	const ip = clientIp(req)
+	enforceLimit(
+		'ai-' + kind + '-ip:' + ip,
+		kind === 'chat' ? LIMITS.chatGuest : LIMITS.identifyGuest,
+		'游客调用太频繁，请稍后再试或先登录'
+	)
+	consumeGuestQuota()
+	return { user: null, sessionSeed: 'guest:' + ip }
 }
 
 function readMessages(input) {
@@ -51,8 +106,7 @@ async function models(req, res) {
 }
 
 async function chat(req, res) {
-	const user = requireUser(req)
-	const body = await readBody(req)
+	const body = await readBody(req, CHAT_BODY_LIMIT)
 	const messages = readMessages(body.messages)
 
 	const model = asString(body.model).trim() || config.LLM_MODEL
@@ -60,7 +114,7 @@ async function chat(req, res) {
 		throw new HttpError(CODES.PARAM, '不支持的模型：' + model)
 	}
 
-	enforceLimit('ai-chat:' + user.id, CHAT_LIMIT, '聊天太频繁，请稍后再试')
+	const actor = guard(req, 'chat')
 
 	// 停止生成：客户端断开时中断上游请求，避免白烧 token。
 	const controller = new AbortController()
@@ -74,7 +128,7 @@ async function chat(req, res) {
 
 	try {
 		const result = await llm.chat({
-			userId: user.id,
+			sessionSeed: actor.sessionSeed,
 			messages,
 			model,
 			signal: controller.signal
@@ -87,7 +141,6 @@ async function chat(req, res) {
 }
 
 async function identify(req, res) {
-	const user = requireUser(req)
 	const body = await readBody(req, IDENTIFY_BODY_LIMIT)
 
 	const image = stripDataPrefix(body.image).replace(/\s+/g, '')
@@ -98,7 +151,7 @@ async function identify(req, res) {
 		throw new HttpError(CODES.PARAM, '图片内容不是合法的 base64')
 	}
 
-	enforceLimit('ai-identify:' + user.id, IDENTIFY_LIMIT, '识别太频繁，请稍后再试')
+	guard(req, 'identify')
 
 	const results = await baidu.identify(image)
 	sendOk(res, { results })

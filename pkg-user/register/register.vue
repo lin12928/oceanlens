@@ -13,7 +13,7 @@
 		</view>
 
 		<view class="form-card">
-			<AuthField label="账号" v-model="formData.username" placeholder="4–20 位数字 / 字母 / 下划线"
+			<AuthField label="账号" v-model="formData.username" placeholder="3–20 位数字 / 字母 / 下划线"
 				:error="errors.username" :maxlength="20" confirm-type="next" />
 
 			<AuthField label="昵称（可选）" v-model="formData.nickname" placeholder="默认：海洋探索者"
@@ -85,7 +85,15 @@
 				showConfirm: false,
 				agree: false,
 				submitting: false,
-				errors: {}
+				errors: {},
+				// 注册成功后的跳转定时器，页面销毁要清掉
+				redirectTimer: null
+			}
+		},
+		onUnload() {
+			if (this.redirectTimer) {
+				clearTimeout(this.redirectTimer)
+				this.redirectTimer = null
 			}
 		},
 		computed: {
@@ -117,7 +125,7 @@
 				if (!username) {
 					errors.username = '请输入账号'
 				} else if (!isUsername(username)) {
-					errors.username = '账号为 4–20 位数字 / 字母 / 下划线'
+					errors.username = '账号为 3–20 位数字 / 字母 / 下划线'
 				}
 
 				if (nickname && !isNickname(nickname)) {
@@ -163,7 +171,8 @@
 					})
 					toast('注册成功，请登录', 'success')
 					// 成功后保持 disabled，直到页面跳走
-					setTimeout(() => {
+					this.redirectTimer = setTimeout(() => {
+						this.redirectTimer = null
 						redirect(ROUTES.LOGIN + '?username=' + encodeURIComponent(username))
 					}, 600)
 				} catch (e) {

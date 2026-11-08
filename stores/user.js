@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
+import { AUTH_MODE } from '@/config/app.js'
 import * as auth from '@/api/auth.js'
 import { KEYS, read, readJSON, write, writeJSON, remove } from '@/utils/storage.js'
-import { syncFavorites } from '@/utils/favorites.js'
-import { syncHistory } from '@/utils/recognitions.js'
+import { syncFavorites, dropLocalFavorites } from '@/utils/favorites.js'
+import { syncHistory, dropLocalHistory } from '@/utils/recognitions.js'
 
 /**
  * 全局唯一 user 状态容器（Pinia）。
@@ -77,12 +78,24 @@ export const useUserStore = defineStore('user', {
 			return auth.register(payload)
 		},
 
+		/**
+		 * 退出登录。
+		 * http 模式：业务数据在服务端，本地只是缓存，连缓存和同步标记一起清掉，
+		 *          避免换账号登录后看到上一个人的数据；
+		 * local 模式：Storage 本身就是数据库，只清登录态，不动收藏与识别历史。
+		 */
 		async logout() {
+			const uid = this.userInfo && this.userInfo.id ? this.userInfo.id : ''
 			try {
 				await auth.logout()
 			} catch (e) {
 				// 退出接口失败也要清本地，否则用户卡在"已登录"
 				console.warn('[user] 退出接口失败:', e)
+			}
+			if (AUTH_MODE === 'http' && uid) {
+				dropLocalFavorites(uid)
+				dropLocalHistory(uid)
+				remove(KEYS.HISTORY_SYNCED(uid))
 			}
 			this.clearSession()
 		},

@@ -34,6 +34,7 @@ Copy-Item server/.env.example server/.env
 | `LLM_SYSTEM_PROMPT` | 「海洋生物知识助手」提示词 | 服务端固定拼在对话最前面 |
 | `LLM_TIMEOUT` | `60000` | 上游超时（毫秒），超时返回 1012 |
 | `LLM_MAX_TOKENS` | `800` | 单次回复的 token 上限 |
+| `AI_GUEST_DAILY_LIMIT` | `300` | 游客（未登录）AI 调用的全站每日总上限 |
 
 以下变量仍可继续用环境变量覆盖：`AUTH_SECRET`（默认自动生成）、`AUTH_TTL`（默认 7 天）、`DB_PATH`、`DATA_DIR`。
 
@@ -164,12 +165,12 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 - 退出登录 / 改密码会 `token_version++`，旧 token 立即失效；
 - 登录失败 5 次 / 分钟（IP + 账号）触发 429 / 1009；
 - 改密码 5 次 / 分钟（用户）触发 429 / 1009；
-- 注册 10 次 / 分钟（IP）；
+- 注册 10 次 / 分钟（IP），账号 3–20 位数字 / 字母 / 下划线；
 - 识别历史只存 240px 缩略图（≤48KB），原图不上传；每人最多 50 条；
 - 百度 / 大模型 Key 只从 `server/.env` 读，接口响应和日志里都不出现，前端不再持有任何 Key；
-- AI 限流：聊天 20 次 / 分钟 / 用户，识别 10 次 / 分钟 / 用户；
+- AI 限流：登录用户聊天 20 次 / 分钟、识别 10 次 / 分钟；游客按 IP 聊天 10 次 / 分钟、识别 5 次 / 分钟，并受全站每日额度限制；
 - 识别图只转发给百度、不落盘；客户端断开时立即中断上游聊天请求；
-- 请求体上限：普通接口 64 KB、识别历史 128 KB、AI 识别 6 MB；
+- 请求体上限：普通接口 64 KB、识别历史 128 KB、AI 对话 128 KB、AI 识别 6 MB；
 - SQL 全部使用 prepared statement；
 - 日志不打印密码 / token / Authorization；
 - 本地开发 HTTP，生产环境必须 HTTPS。
