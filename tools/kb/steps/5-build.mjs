@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { SEED_DIR, ensureDir } from '../lib/env.mjs'
+import { SEED_DIR, MEDIA_DIR, ROOT, ensureDir } from '../lib/env.mjs'
 import { readOk } from '../lib/cache.mjs'
 import { GROUPS, IUCN, readSpeciesCsv, readLegacyAliases, groupOf } from '../lib/data.mjs'
 
@@ -26,6 +26,52 @@ function dedupe(list) {
 	return out
 }
 
+function chars(text) {
+	return Array.from(String(text || '')).length
+}
+
+/** 裁剪/规范文本字数到 [min, max] 区间 */
+export function fitLength(text, min, max) {
+	let str = String(text || '').trim()
+	if (!str || str === '资料暂缺') return str
+	let count = chars(str)
+	if (count >= min && count <= max) return str
+
+	// 超长裁剪
+	if (count > max) {
+		const sentences = str.match(/[^。！？；\n]+[。！？；]?/g) || [str]
+		let acc = ''
+		for (const s of sentences) {
+			if (chars(acc + s) <= max) {
+				acc += s
+			} else {
+				break
+			}
+		}
+		if (chars(acc) >= min) {
+			str = acc.trim()
+		} else {
+			const clauses = str.match(/[^，、；。！？\n]+[，、；。！？]?/g) || [str]
+			let clauseAcc = ''
+			for (const c of clauses) {
+				const candidate = clauseAcc + c
+				if (chars(candidate) + 1 <= max) {
+					clauseAcc = candidate
+				} else {
+					break
+				}
+			}
+			if (chars(clauseAcc) >= min) {
+				str = clauseAcc.replace(/[，、；]$/, '') + '。'
+			} else {
+				const arr = Array.from(str)
+				str = arr.slice(0, max - 1).join('').replace(/[，、；，]$/, '') + '。'
+			}
+		}
+	}
+	return str
+}
+
 /** 相似物种：同科优先，其次同类群；不选自己，最多 2 个 */
 function pickSimilar(species, all, records) {
 	const own = records.get(species.id) || {}
@@ -41,8 +87,22 @@ function pickSimilar(species, all, records) {
 	return sameFamily.concat(sameGroup).slice(0, 2)
 }
 
+function loadMockProfiles() {
+	const file = path.join(ROOT, 'mock', 'data.js')
+	if (!fs.existsSync(file)) return {}
+	const code = fs.readFileSync(file, 'utf8')
+	const match = code.match(/const speciesProfiles = ({[\s\S]*?\n})/)
+	if (!match) return {}
+	try {
+		return eval('(' + match[1] + ')')
+	} catch {
+		return {}
+	}
+}
+
 export function buildSpecies(speciesList) {
 	const aliases = readLegacyAliases()
+	const mockProfiles = loadMockProfiles()
 	const records = new Map()
 	for (const species of speciesList) {
 		records.set(species.id, {
@@ -82,6 +142,40 @@ export function buildSpecies(speciesList) {
 				: null
 		].filter(Boolean)
 
+		// 属性整合与兜底
+		const stats = { ...(llm.stats || {}) }
+		const isMissing = (v) => !v || String(v).trim() === '' || String(v).trim() === '资料暂缺'
+
+		// 1. mock profiles (id 1..25)
+		if (species.id <= 25 && mockProfiles[species.id]) {
+			const p = mockProfiles[species.id]
+			const s = p.stats || {}
+			if (isMissing(stats.length) && s['体长']) stats.length = s['体长']
+			if (isMissing(stats.weight) && s['体重']) stats.weight = s['体重']
+			if (isMissing(stats.lifespan) && s['寿命']) stats.lifespan = s['寿命']
+			if (isMissing(stats.distribution) && s['分布']) stats.distribution = s['分布']
+			if (isMissing(stats.diet) && Array.isArray(p.habits)) {
+				const dietPair = p.habits.find((h) => h[0] === '食性')
+				if (dietPair && dietPair[1]) stats.diet = dietPair[1]
+			}
+		}
+
+		// 2. wikidataNumeric 兜底
+		if (source.wikidataNumeric) {
+			const wn = source.wikidataNumeric
+			if (isMissing(stats.length) && wn.length) stats.length = wn.length
+			if (isMissing(stats.weight) && wn.weight) stats.weight = wn.weight
+			if (isMissing(stats.lifespan) && wn.lifespan) stats.lifespan = wn.lifespan
+			if (isMissing(stats.depth) && wn.depth) stats.depth = wn.depth
+		}
+
+		// 过滤实际存在的文件
+		const validImages = (media.images || []).filter((image) => {
+			const thumb = path.join(MEDIA_DIR, image.thumb)
+			const large = path.join(MEDIA_DIR, image.large)
+			return fs.existsSync(thumb) && fs.existsSync(large)
+		})
+
 		output.push({
 			id: species.id,
 			name: species.name,
@@ -99,19 +193,19 @@ export function buildSpecies(speciesList) {
 				gbifKey: gbif.usageKey || 0
 			},
 			iucn: { code: iucn.code, label: iucn.label },
-			stats: llm.stats || {},
-			summary: llm.summary || '',
-			intro: llm.intro || '',
-			morphology: llm.morphology || '',
+			stats,
+			summary: fitLength(llm.summary || '', 40, 80),
+			intro: fitLength(llm.intro || '', 150, 300),
+			morphology: fitLength(llm.morphology || '', 80, 200),
 			habits: llm.habits || [],
-			conservation: llm.conservation || '',
+			conservation: fitLength(llm.conservation || '', 60, 150),
 			funFacts: llm.funFacts || [],
 			identifyTips: llm.identifyTips || [],
 			similar: pickSimilar(species, speciesList, records),
-			images: (media.images || []).map((image) => ({
+			images: validImages.map((image) => ({
 				thumb: image.thumb,
 				large: image.large,
-				author: image.author,
+				author: image.author || 'Wikimedia Commons',
 				license: image.license,
 				licenseUrl: image.licenseUrl,
 				sourceUrl: image.sourceUrl

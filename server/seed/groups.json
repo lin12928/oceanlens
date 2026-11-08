@@ -1,0 +1,86 @@
+[
+  {
+    "key": "cetacean",
+    "name": "鲸豚",
+    "order": 1,
+    "icon": "icon-cetacean",
+    "emoji": "🐋"
+  },
+  {
+    "key": "pinniped",
+    "name": "鳍足类与其他哺乳",
+    "order": 2,
+    "icon": "icon-pinniped",
+    "emoji": "🦭"
+  },
+  {
+    "key": "shark_ray",
+    "name": "鲨鳐",
+    "order": 3,
+    "icon": "icon-shark",
+    "emoji": "🦈"
+  },
+  {
+    "key": "fish",
+    "name": "硬骨鱼",
+    "order": 4,
+    "icon": "icon-fish",
+    "emoji": "🐟"
+  },
+  {
+    "key": "reptile",
+    "name": "海龟与海蛇",
+    "order": 5,
+    "icon": "icon-turtle",
+    "emoji": "🐢"
+  },
+  {
+    "key": "seabird",
+    "name": "海鸟",
+    "order": 6,
+    "icon": "icon-seabird",
+    "emoji": "🐧"
+  },
+  {
+    "key": "cephalopod",
+    "name": "头足类",
+    "order": 7,
+    "icon": "icon-cephalopod",
+    "emoji": "🦑"
+  },
+  {
+    "key": "mollusc",
+    "name": "贝螺",
+    "order": 8,
+    "icon": "icon-shell",
+    "emoji": "🐚"
+  },
+  {
+    "key": "crustacean",
+    "name": "甲壳类",
+    "order": 9,
+    "icon": "icon-crustacean",
+    "emoji": "🦀"
+  },
+  {
+    "key": "cnidarian",
+    "name": "水母珊瑚海葵",
+    "order": 10,
+    "icon": "icon-jellyfish",
+    "emoji": "🪼"
+  },
+  {
+    "key": "echinoderm",
+    "name": "棘皮动物",
+    "order": 11,
+    "icon": "icon-starfish",
+    "emoji": "⭐"
+  },
+  {
+    "key": "other",
+    "name": "其他海洋生物",
+    "order": 12,
+    "icon": "icon-other",
+    "emoji": "🌿"
+  }
+]

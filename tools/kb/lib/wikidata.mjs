@@ -190,12 +190,17 @@ export async function resolveSpeciesWikidata(speciesList) {
 			resolved[species.latin] = null
 			continue
 		}
-		// P225 一致最稳；英文维基标题就是学名时也认（分类条目常见）
+		// P225 一致最稳；英文维基标题就是学名时也认（分类条目常见）；
+		// 学名在英文维基是重定向时（如 Balaenoptera edeni → Bryde's whale，条目 P225 是异名）也认，
+		// 因为查询就是拿这个学名去问的，重定向本身就说明了对应关系
 		const latin = species.latin.toLowerCase()
 		const sameP225 = entity.p225.some((name) => String(name).toLowerCase() === latin)
 		const titleIsLatin = String(entry.title || '').toLowerCase() === latin
-		if (sameP225 || titleIsLatin) {
-			resolved[species.latin] = Object.assign({}, entity, { verified: sameP225 ? 'p225' : 'title' })
+		const viaRedirect = !!entry.title && !sameP225 && !titleIsLatin
+		if (sameP225 || titleIsLatin || viaRedirect) {
+			resolved[species.latin] = Object.assign({}, entity, {
+				verified: sameP225 ? 'p225' : titleIsLatin ? 'title' : 'redirect'
+			})
 		} else {
 			resolved[species.latin] = null
 		}
