@@ -58,7 +58,8 @@
 	import { ROUTES } from '@/config/routes.js'
 	import { useUserStore } from '@/stores/user.js'
 	import { go, redirect, back } from '@/utils/router.js'
-	import { KEYS, readJSON, writeJSON, remove } from '@/utils/storage.js'
+	import { KEYS, remove } from '@/utils/storage.js'
+	import { readRemembered, saveRemembered as persistRemembered } from '@/utils/secure-store.js'
 	import { isUsername, isPassword } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
 
@@ -81,7 +82,9 @@
 				showPassword: false,
 				submitting: false,
 				errors: {},
-				redirect: ''
+				redirect: '',
+				// 登录成功后的跳转定时器，页面销毁要清掉
+				loginTimer: null
 			}
 		},
 		watch: {
@@ -111,22 +114,25 @@
 			}
 			this.restoreRemembered()
 		},
+		onUnload() {
+			if (this.loginTimer) {
+				clearTimeout(this.loginTimer)
+				this.loginTimer = null
+			}
+		},
 		methods: {
-			/** 课件同款：进页面读取 rememberLogin 回填 */
+			/** 进页面读取 rememberLogin 回填；旧明文格式读到即改写 */
 			restoreRemembered() {
-				const saved = readJSON(KEYS.REMEMBER, null)
+				const saved = readRemembered()
 				if (!saved || !saved.username) return
 				if (!this.formData.username) this.formData.username = saved.username
 				this.formData.password = saved.password || ''
 				this.rememberMe = true
 			},
-			/** 课件同款：勾选才存，不勾就清（只在登录成功后调用） */
+			/** 勾选才存（存的是密文），不勾就清（只在登录成功后调用） */
 			saveRemembered() {
 				if (this.rememberMe) {
-					writeJSON(KEYS.REMEMBER, {
-						username: this.formData.username.trim(),
-						password: this.formData.password
-					})
+					persistRemembered(this.formData.username.trim(), this.formData.password)
 				} else {
 					remove(KEYS.REMEMBER)
 				}
@@ -137,7 +143,7 @@
 				if (!username) {
 					errors.username = '请输入账号'
 				} else if (!isUsername(username)) {
-					errors.username = '账号为 4–20 位数字 / 字母 / 下划线'
+					errors.username = '账号为 3–20 位数字 / 字母 / 下划线'
 				}
 				if (!this.formData.password) {
 					errors.password = '请输入密码'
@@ -160,7 +166,10 @@
 					this.saveRemembered()
 					toast('登录成功', 'success')
 					// 成功后保持 disabled，直到页面跳走，避免连点触发两次登录
-					setTimeout(() => this.afterLogin(), 400)
+					this.loginTimer = setTimeout(() => {
+						this.loginTimer = null
+						this.afterLogin()
+					}, 400)
 				} catch (e) {
 					this.submitting = false
 					if (e && e.code === 1003) {

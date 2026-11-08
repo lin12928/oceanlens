@@ -97,11 +97,10 @@
 
 <script>
 	import { speciesList } from '@/mock/data.js'
-	import { AUTH_MODE } from '@/config/app.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
-	import { createRecognition } from '@/api/user.js'
+	import { addRecord } from '@/utils/recognitions.js'
 	import baiduAI from '@/api/baiduai.js' // 引入百度AI封装
 
 	export default {
@@ -323,12 +322,9 @@
 				go(ROUTES.DETAIL + '?id=' + id);
 			},
 
-			// 写入识别历史（local 写 Storage；http 额外同步服务端）
+			// 写入识别历史：本地缓存、超配额降级、http 上报全交给 utils/recognitions.js
 			async saveHistory(resultData) {
 				if (!this.imagePath && !this.base64Data) return;
-
-				let historyList = uni.getStorageSync('recognize_history');
-				if (!Array.isArray(historyList)) historyList = [];
 
 				const best = (resultData && resultData.best) || {};
 				const newRecord = {
@@ -341,51 +337,25 @@
 					// #endif
 					thumb: this.thumbData || '', // 缩略图 dataURL（持久，历史列表显示用）
 					base64Data: this.base64Data,
-					time: new Date().toLocaleString(),
+					createdAt: Date.now(),
 					resultId: best.id || null,
 					resultName: best.name || '',
 					resultScore: best.score || ''
 				};
 
-				historyList.unshift(newRecord);
-				if (historyList.length > 10) historyList = historyList.slice(0, 10);
-				this.persistHistory(historyList);
-
-				if (AUTH_MODE === 'http' && this.userStore.isLogin) {
-					const thumb = this.thumbData && this.thumbData.length <= 48 * 1024 ? this.thumbData : '';
-					try {
-						await createRecognition({
-							clientId: String(newRecord.id),
-							speciesId: best.id ? String(best.id) : '',
-							speciesName: String(best.name || '未知物种').slice(0, 40),
-							score: String(best.score || ''),
-							thumb: thumb
-						});
-					} catch (error) {
-						console.warn('[recognitions] 云端同步失败:', error);
-						uni.showToast({ title: '已保存本机，云端同步失败', icon: 'none' });
-					}
+				const owner = this.userStore.isLogin && this.userStore.userInfo ? this.userStore.userInfo.id : '';
+				const result = await addRecord(owner, newRecord);
+				if (!result.ok) {
+					uni.showToast({ title: '历史记录保存失败', icon: 'none' });
+					return;
 				}
-			},
-
-			// 写入 Storage：超配额时逐级降级，避免静默失败
-			persistHistory(list) {
-				const plans = [
-					{ data: list, tip: '' },
-					{ data: list.map(item => Object.assign({}, item, { base64Data: '' })), tip: '存储空间不足，已仅保留缩略图' },
-					{ data: list.slice(0, 5).map(item => Object.assign({}, item, { base64Data: '' })), tip: '存储空间不足，已清理旧记录' }
-				];
-				for (let i = 0; i < plans.length; i++) {
-					try {
-						uni.setStorageSync('recognize_history', plans[i].data);
-						if (plans[i].tip) uni.showToast({ title: plans[i].tip, icon: 'none' });
-						return true;
-					} catch (err) {
-						console.warn('识别历史写入失败，降级重试', err);
-					}
+				if (result.tip) {
+					uni.showToast({ title: result.tip, icon: 'none' });
 				}
-				uni.showToast({ title: '历史记录保存失败', icon: 'none' });
-				return false;
+				if (result.cloudError) {
+					console.warn('[recognitions] 云端同步失败:', result.cloudError);
+					uni.showToast({ title: '已保存本机，云端同步失败', icon: 'none' });
+				}
 			},
 
 			goToHistory() {
