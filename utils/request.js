@@ -1,7 +1,8 @@
 import { API_BASE } from '@/config/app.js'
 import { ROUTES } from '@/config/routes.js'
 import { KEYS, read, remove } from '@/utils/storage.js'
-import { ApiError } from '@/utils/api-error.js'
+import { ApiError } from '@/utils/api-error.js'
+import { go } from '@/utils/router.js'
 
 /**
  * uni.request 的统一出口。
@@ -33,14 +34,10 @@ function redirectToLogin() {
 	if (redirectingToLogin) return
 	redirectingToLogin = true
 	const query = fullPath ? '?redirect=' + encodeURIComponent(fullPath) : ''
-	uni.navigateTo({
-		url: ROUTES.LOGIN + query,
-		complete() {
-			setTimeout(() => {
-				redirectingToLogin = false
-			}, 1000)
-		}
-	})
+	go(ROUTES.LOGIN + query)
+	setTimeout(() => {
+		redirectingToLogin = false
+	}, 1000)
 }
 
 function handleExpired() {

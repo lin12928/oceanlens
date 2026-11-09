@@ -253,10 +253,11 @@ const LOCAL_ONLY = [
 /** 图片地址归一：后端下发的 /media/... 要补服务端来源，空值按 id 回退本地图 */
 export function resolveMediaUrl(url, fallbackId) {
 	const id = Number(fallbackId) || 0
-	const fallback = id > 0 ? '/static/species/' + id + '.png' : '/static/species/placeholder-1.png'
+	const fallback = '/static/species/placeholder-1.png'
 	if (!url) return fallback
 
-	const text = String(url)
+	let text = String(url)
+	if (/^\d+-\d+(-thumb)?\.(jpg|jpeg|png|webp)$/i.test(text)) text = '/media/' + text
 	if (text.indexOf('/media/') !== 0) return text
 
 	// App 端 API_BASE 是绝对地址，媒体同样直连服务器
@@ -325,10 +326,10 @@ function normalizeSpecies(raw, fallbackId) {
 				sourceUrl: ''
 			}
 		}
-		const thumb = resolveMediaUrl(item.thumb || item.large || item.url, id)
+		const thumb = resolveMediaUrl(item.thumbUrl || item.thumb || item.largeUrl || item.large || item.url, id)
 		return {
 			thumb: thumb,
-			large: resolveMediaUrl(item.large || item.thumb || item.url, id),
+			large: resolveMediaUrl(item.largeUrl || item.large || item.thumbUrl || item.thumb || item.url, id),
 			author: item.author || item.creator || '未标注',
 			license: item.license || '未标注',
 			licenseUrl: item.licenseUrl || '',
@@ -359,7 +360,7 @@ function normalizeSpecies(raw, fallbackId) {
 		conservation: raw.conservation || '',
 		funFacts: toArray(raw.funFacts),
 		identifyTips: toArray(raw.identifyTips),
-		similar: toArray(raw.similar || raw.similarSpecies),
+		similar: toArray(raw.similarSpecies || raw.similar).map((s) => (s && typeof s === 'object' ? Object.assign({}, s, { thumb: resolveMediaUrl(s.thumb || s.image, s.id), image: resolveMediaUrl(s.image || s.thumb, s.id) }) : s)),
 		image: resolveMediaUrl(raw.image || (mediaImages[0] && mediaImages[0].thumb), id),
 		thumb: resolveMediaUrl(raw.thumb || (mediaImages[0] && mediaImages[0].thumb), id),
 		bigImage: resolveMediaUrl(raw.bigImage || (mediaImages[0] && mediaImages[0].large), id),
@@ -676,7 +677,7 @@ const useHttp = () => AUTH_MODE === 'http'
  *   - WP6b 合并后，把下面这个常量改成 true 即可切到在线数据；
  *   - 代码路径（契约字段、分页、筛选、详情、兜底）已经全部写好，不需要再改。
  */
-const SPECIES_API_READY = false
+const SPECIES_API_READY = true
 
 /** 运行期熔断：一次失败后本次会话不再重试，避免每翻一页都报一次网络错误 */
 let remoteDisabled = false

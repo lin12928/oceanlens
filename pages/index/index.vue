@@ -102,6 +102,7 @@
 			<view class="about-text">姓名：{{ author }}</view>
 			<view class="about-text">学号：{{ studentId }}</view>
 		</view>
+		<PrivacyPopup />
 	</view>
 </template>
 
