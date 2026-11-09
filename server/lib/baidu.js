@@ -3,8 +3,14 @@ const { CODES, HttpError } = require('./errors')
 const { describeNetworkError } = require('./http')
 
 const TOKEN_URL = 'https://aip.baidubce.com/oauth/2.0/token'
-const ANIMAL_URL = 'https://aip.baidubce.com/rest/2.0/image-classify/v1/animal'
+const ANIMAL_PATH = '/rest/2.0/image-classify/v1/animal'
+const PLANT_PATH = '/rest/2.0/image-classify/v1/plant'
+const GENERAL_PATH = '/rest/2.0/image-classify/v2/advanced_general'
 const UPSTREAM_TIMEOUT = 20000
+
+// 主通道首项置信度低于该阈值（百分比）时启用辅通道
+const LOW_SCORE = 30
+const BACKGROUND_NAMES = new Set(['非动物', '非植物', '自然风景', '水域', '背景', '其他'])
 
 // access_token 按 expires_in 提前 1 天过期，进程内复用，避免每次识别都换 token。
 let cachedToken = ''
@@ -81,18 +87,14 @@ async function getAccessToken() {
 	return cachedToken
 }
 
-/**
- * 动物识别。image 为纯 base64（不带 data: 前缀）。
- * 返回 [{ name, score }]，score 是保留 1 位小数的百分比字符串，和前端旧实现一致。
- */
-async function identify(image) {
-	assertConfigured()
-	const token = await getAccessToken()
-	const form = new URLSearchParams({ image, top_num: '5', baike_num: '0' })
+/** 通用图像分类调用：同一 access_token 可复用于动物 / 植物 / 通用物体。 */
+async function callClassify(path, image, token, extraParams) {
+	const url = 'https://aip.baidubce.com' + path + '?access_token=' + encodeURIComponent(token)
+	const form = new URLSearchParams(Object.assign({ image: image, baike_num: '0' }, extraParams))
 
 	let res
 	try {
-		res = await fetch(ANIMAL_URL + '?access_token=' + encodeURIComponent(token), {
+		res = await fetch(url, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 			body: form.toString(),
@@ -114,18 +116,60 @@ async function identify(image) {
 			502
 		)
 	}
+	return body
+}
 
-	const list = Array.isArray(body.result) ? body.result : []
-	const results = list
-		.filter((item) => item && item.name)
-		.map((item) => {
-			const score = Number(item.score)
-			return {
-				name: String(item.name),
-				score: Number.isFinite(score) ? (score * 100).toFixed(1) : '0.0'
+/** 统一成 { name, value(百分比数值) }，过滤背景词 */
+function normalizeItems(list, nameKey) {
+	return (Array.isArray(list) ? list : [])
+		.map((item) => ({
+			name: String((item && (item[nameKey] || item.name || item.keyword)) || '').trim(),
+			value: Number(item && item.score) * 100
+		}))
+		.filter((item) => item.name && !BACKGROUND_NAMES.has(item.name) && Number.isFinite(item.value) && item.value > 0)
+}
+
+/**
+ * 多通道识别：
+ * 1. 主通道 animal（top_num=5）；
+ * 2. 首项为空 / 「非动物」/ 置信度 < 30 时，并行尝试 plant 与 advanced_general；
+ * 3. 辅通道无权限或报错时静默忽略，合并去重后按置信度取前 5。
+ */
+async function identify(image) {
+	assertConfigured()
+	const token = await getAccessToken()
+
+	const animalBody = await callClassify(ANIMAL_PATH, image, token, { top_num: '5' })
+	const rawAnimal = Array.isArray(animalBody.result) ? animalBody.result : []
+	const first = rawAnimal[0] || null
+	const firstScore = first ? Number(first.score) * 100 : 0
+	const needExtra = !rawAnimal.length || String((first && first.name) || '') === '非动物' || !(firstScore >= LOW_SCORE)
+
+	let candidates = normalizeItems(rawAnimal, 'name')
+
+	if (needExtra) {
+		const requests = [
+			callClassify(PLANT_PATH, image, token, { top_num: '5' }).then((body) => normalizeItems(body.result, 'name')),
+			callClassify(GENERAL_PATH, image, token, { top_num: '5' }).then((body) => normalizeItems(body.result, 'keyword'))
+		]
+		const settled = await Promise.allSettled(requests)
+		for (const result of settled) {
+			if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+				candidates = candidates.concat(result.value)
 			}
-		})
-	return results
+		}
+	}
+
+	const deduped = new Map()
+	for (const item of candidates) {
+		const current = deduped.get(item.name)
+		if (!current || item.value > current.value) deduped.set(item.name, item)
+	}
+
+	return Array.from(deduped.values())
+		.sort((a, b) => b.value - a.value)
+		.slice(0, 5)
+		.map((item) => ({ name: item.name, score: item.value.toFixed(1) }))
 }
 
 module.exports = { isConfigured, getAccessToken, identify }

@@ -105,7 +105,7 @@ async function deleteAccount(req, res) {
 	}
 
 	rate.reset(key)
-	if (row.username === db.DEMO_USERNAME) {
+	if (db.isDemoUsername(row.username)) {
 		db.resetDemoAccount(row)
 	} else {
 		db.deleteAccount(row.id)

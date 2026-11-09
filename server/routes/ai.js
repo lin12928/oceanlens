@@ -3,6 +3,7 @@ const rate = require('../lib/rate-limit')
 const llm = require('../lib/llm')
 const baidu = require('../lib/baidu')
 const speciesKb = require('../lib/species-kb')
+const tts = require('../lib/tts')
 const { clientIp, readBody, sendOk } = require('../lib/http')
 const { optionalUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
@@ -168,10 +169,56 @@ async function identify(req, res) {
 	guard(req, 'identify')
 
 	const results = await baidu.identify(image)
-	const matchedResults = results.map((item) => Object.assign({}, item, {
-		matched: speciesKb.matchSpeciesByName(item.name)
-	}))
+	const matchedResults = results.map((item) => {
+		const matched = speciesKb.matchSpeciesByName(item.name)
+		const extra = matched ? {} : { unlistedCard: speciesKb.buildUnlistedCard(item.name) }
+		return Object.assign({}, item, { matched: matched }, extra)
+	})
 	sendOk(res, { results: matchedResults })
 }
 
-module.exports = { models, chat, identify }
+const TTS_LIMIT = 30
+const TTS_TEXT_MAX = 300
+
+/**
+ * 语音播报：GET /api/ai/tts?text=... 或 POST /api/ai/tts { text }。
+ * 游客与登录用户都能用，按用户 / IP 每分钟 30 次；超出 300 字自动截断。
+ */
+async function ttsAudio(req, res, ctx) {
+	let raw = ''
+	if (req.method === 'POST') {
+		const body = await readBody(req)
+		raw = asString(body.text)
+	} else {
+		raw = asString(ctx.url.searchParams.get('text'))
+	}
+
+	const text = raw.replace(/\s+/g, ' ').trim()
+	const chars = Array.from(text)
+	if (!chars.length) {
+		throw new HttpError(CODES.PARAM, '请输入要朗读的文本', 400)
+	}
+	const clipped = chars.slice(0, TTS_TEXT_MAX).join('')
+
+	const user = optionalUser(req)
+	const ip = clientIp(req)
+	const key = 'tts:' + (user ? user.id : ip)
+	if (rate.tooMany(key, TTS_LIMIT, RATE_WINDOW)) {
+		throw new HttpError(CODES.RATE_LIMIT, '语音播报太频繁，请稍后再试', 429)
+	}
+	rate.record(key)
+
+	const buffer = await tts.synthesize(clipped)
+	if (res.writableEnded) return
+	res.writeHead(200, {
+		'Content-Type': 'audio/mpeg',
+		'Content-Length': buffer.length,
+		'Accept-Ranges': 'bytes',
+		'Cache-Control': 'public, max-age=86400',
+		'Access-Control-Allow-Origin': '*',
+		'X-Content-Type-Options': 'nosniff'
+	})
+	res.end(buffer)
+}
+
+module.exports = { models, chat, identify, tts: ttsAudio }
