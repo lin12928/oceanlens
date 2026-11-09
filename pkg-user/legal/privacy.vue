@@ -5,10 +5,10 @@
 		<view class="content">
 			<view class="legal-card header-card">
 				<view class="badge">合规与隐私保护指南</view>
-				<view class="doc-title">海洋生物识别隐私政策</view>
+				<view class="doc-title">观海识物隐私政策</view>
 				<view class="doc-meta">版本号：v1.0.0 · 最近更新日期：2026年11月</view>
 				<view class="doc-intro">
-					“海洋生物识别”（以下简称“本应用”）高度重视用户的隐私保护与个人信息安全。本隐私政策旨在向您说明我们在您使用拍照识别、AI问答及个人中心等服务时，如何收集、使用、存储及保护您的信息，以及您享有的权利。
+					“观海识物”（以下简称“本应用”）高度重视用户的隐私保护与个人信息安全。本隐私政策旨在向您说明我们在您使用拍照识别、AI问答及个人中心等服务时，如何收集、使用、存储及保护您的信息，以及您享有的权利。
 				</view>
 			</view>
 
@@ -16,7 +16,7 @@
 				<view class="section-title">一、我们如何收集与使用信息</view>
 				<view class="section-body">
 					<view class="paragraph">
-						1. <text class="highlight">账号与资料信息：</text>当您注册或登录账号时，我们会收集您的账号名、昵称、个性签名及自选头像。学号信息用于演示与作业身份对照。
+						1. <text class="highlight">账号与资料信息：</text>当您注册或登录账号时，我们会收集您的账号名、昵称、个性签名及自选头像用于个人中心展示与跨端数据同步。
 					</view>
 					<view class="paragraph">
 						2. <text class="highlight">物种识别历史与收藏：</text>在您使用拍照识别和收藏物种时，系统会记录物种名称、识别时间、置信度以及生成的小尺寸缩略图，便于您在个人中心回顾；这些记录严格绑定在您的用户标识下，不会公开给第三方。

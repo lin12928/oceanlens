@@ -7,10 +7,10 @@
 
 		<view class="brand">
 			<view class="brand-logo">
-				<text class="brand-mark">海</text>
+				<text class="brand-mark">观</text>
 			</view>
 			<view class="brand-name">{{ appName }}</view>
-			<view class="brand-slogan">探索蓝色家园 · 认识海洋生物</view>
+			<view class="brand-slogan">潮间带至深海 · AI 生态图鉴</view>
 		</view>
 
 		<view class="form-card">
@@ -19,7 +19,7 @@
 				<view class="card-sub">登录后可同步识别记录与收藏</view>
 			</view>
 
-			<AuthField label="账号" v-model="formData.username" placeholder="请输入账号 / 学号" :error="errors.username"
+			<AuthField label="账号" v-model="formData.username" placeholder="请输入账号（3–20 位字母/数字）" :error="errors.username"
 				:maxlength="20" confirm-type="next" />
 
 			<AuthField label="密码" v-model="formData.password" placeholder="请输入密码" password
@@ -34,6 +34,10 @@
 					<text class="remember-text">记住密码</text>
 				</view>
 				<text class="forgot-link" @click="handleForgot">忘记密码？</text>
+			</view>
+
+			<view class="demo-fill-row" @click="fillDemoAccount">
+				<text class="demo-fill-btn">⚡ 填入演示账号（demo）</text>
 			</view>
 
 			<view class="agree-row" @click="agree = !agree">
@@ -59,7 +63,7 @@
 
 		<view class="footer">
 			<view class="guest-entry" @click="goHome">游客先逛逛 →</view>
-			<view class="copyright">学号 {{ studentId }} · v{{ version }}</view>
+			<view class="copyright">观海识物 · v{{ version }}</view>
 		</view>
 
 		<PrivacyPopup />
@@ -67,7 +71,7 @@
 </template>
 
 <script>
-	import { APP_INFO } from '@/config/app.js'
+	import { APP_INFO, DEMO_ACCOUNT } from '@/config/app.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { useUserStore } from '@/stores/user.js'
 	import { go, redirect, back } from '@/utils/router.js'
@@ -83,7 +87,6 @@
 		data() {
 			return {
 				appName: APP_INFO.name,
-				studentId: APP_INFO.studentId,
 				version: APP_INFO.version,
 				formData: {
 					username: '',
@@ -234,6 +237,12 @@
 			},
 			goPrivacy() {
 				go(ROUTES.PRIVACY)
+			},
+			fillDemoAccount() {
+				this.formData.username = DEMO_ACCOUNT.username
+				this.formData.password = DEMO_ACCOUNT.password
+				this.agree = true
+				toast('已填入演示账号')
 			}
 		}
 	}
@@ -387,6 +396,21 @@
 	.forgot-link {
 		font-size: 24rpx;
 		color: #0E8C9E;
+	}
+
+	.demo-fill-row {
+		display: flex;
+		justify-content: flex-end;
+		margin: 12rpx 0 4rpx;
+	}
+
+	.demo-fill-btn {
+		font-size: 22rpx;
+		color: #0E8C9E;
+		font-weight: 500;
+		padding: 4rpx 10rpx;
+		background-color: #EAF4F6;
+		border-radius: 8rpx;
 	}
 
 	.agree-row {
