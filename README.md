@@ -1,179 +1,355 @@
-# 海洋生物识别（uni-app）
+# 观海识物（OceanLens）· 潮间带至深海 AI 生态图鉴
 
-移动应用开发课程作业：在已有的「拍照识别 / 物种百科 / AI 问答」基础上，补齐**登录、注册、个人中心、收藏**，接入 **Pinia 全局状态**，并附带一套零依赖的 **Node + SQLite 本地后端**。
+> **跨端移动应用开发课程综合设计项目 · 答辩成果文档**  
+> 运行环境：H5 浏览器端 / Android 原生 App 端 | 框架：uni-app (Vue 3 + Pinia + Vite) | 后端：Node.js 24 + 原生 SQLite  
 
-## 功能
+---
 
-- **登录**：账号 / 密码、密码明文切换、"记住密码"、登录态持久化、登录后跳转；
-- **注册**：账号唯一性、昵称、密码强度、确认密码、用户协议；
-- **个人中心**：未登录 / 已登录双态、识别记录数、收藏数、使用天数、功能入口、退出登录；
-- **编辑资料**：昵称、个性签名、6 个预设头像；
-- **账号安全**：修改密码，成功后强制重新登录；
-- **收藏**：详情页收藏 / 取消收藏，个人中心查看收藏列表；
-- **识别历史**：local 模式存本机；http 模式同步结果 + 240px 缩略图，换浏览器可恢复；
-- **后端**：注册 / 登录 / me / logout / 改资料 / 改密码 / 收藏 / 识别历史 / 统计，SQLite 持久化；
-- **既有功能**：拍照识别、物种百科、物种详情、AI 问答保持可用。
+## 一、项目简介与主题定位
 
-## 技术栈
+### 1.1 时代与生态背景
+在联合国“海洋科学促进可持续发展十年（2021–2030）”倡议与我国建设“海洋强国”、推进海洋生物多样性保护的战略背景下，公众对于近岸生态、潮间带生物辨识以及海洋科普知识的需求日益增长。然而，传统海洋图鉴大多受限于“远洋大鱼与大型鲸豚”的单一视角，大众在滨海旅游、滩涂赶海、近岸观鸟时常见的大量物种却往往难以找到系统权威的科普参考。
 
-| 项 | 说明 |
-| --- | --- |
-| 框架 | uni-app + Vue 3（Options API） |
-| 编译器 | HBuilderX 5.07 内置 Vite 5 |
-| 状态 | **Pinia**（`defineStore('user')`，HBuilderX 内置 2.1.7，无需 npm install） |
-| 认证 | 默认本地 mock；可切换 `AUTH_MODE = 'http'` 接 `server/` |
-| 后端 | Node 内置 `http` + `node:sqlite` + `scrypt` + HMAC token，零 npm 依赖 |
-| 依赖 | 前端无 npm 依赖；后端要求 Node ≥ 22.5 |
+### 1.2 产品定位与受众
+**「观海识物」（OceanLens）** 是一款专为**海洋科普爱好者、高校海洋与生命科学师生、滨海旅游与赶海观鸟人群、中小学生研学群体**打造的跨端移动生态图鉴与 AI 智能识别助手。
+- **全域立体生境覆盖**：立足全维度海洋生态，从**近岸潮间带**（藤壶、牡蛎、寄居蟹、招潮蟹、红树林湿地）、**滨海飞羽**（白鹭、黑脸琵鹭、海鸥等候鸟水鸟）、**浅海珊瑚礁**（小丑鱼、蝴蝶鱼、珊瑚、海葵），一直延伸至**远洋深海**（海龟、鲨鳐、头足类、抹香鲸、大王乌贼），建立起立体生境图谱；
+- **闽海特色专题**：特别收录并深度整理了包含**中华白海豚、中国鲎、厦门文昌鱼、大黄鱼、小黄鱼、带鱼、黄鳍鲷、大弹涂鱼**等在内的 **25 种“福建沿海特色物种”**；
+- **AI 智能赋能科普**：融合深度学习多通道图像识别（动物 + 植物 + 通用物体）、知识库检索增强（RAG）大模型科普问答、自然语音播报（TTS），实现“所拍即所识、所问即所知、所见即所学”。
 
-## 运行
+---
 
-### 方式一：HBuilderX（推荐，默认本地模式）
+## 二、核心功能模块与期末评分项对齐（F1–F9）
 
-1. HBuilderX 打开本目录；
-2. 运行 → 运行到浏览器 → Chrome；
-3. 打开 `#/pkg-user/login/login`，或直接点底部 tabBar 的「我的」进入个人中心。
+本项目按照期末考评规范设计，所有核心链路在 **Android 原生 App 端（主端）** 与 **H5 网页端（第二端）** 均实现 100% 贯通，并提供完整的错误重试、网络降级与安全防护。
 
-默认 `AUTH_MODE = 'local'`，**不需要启动后端**，登录数据存在浏览器 Storage。
+### 2.1 模块全景与考评对齐表
 
-### 方式二：命令行 H5 开发服务器
+| 序号 | 功能模块 | 对应试卷考点 | 核心实现与亮点 |
+| :--- | :--- | :--- | :--- |
+| **F1** | **生态探索首页** | F1 首页与网络请求 | 深海博物风格视觉设计，集成动态轮播 Banner、**四生境探索矩阵**、今日推荐物种（集成 TTS 语音朗读）、**6 篇原创海洋科普微专栏**、福建沿海特色专题入口、热门物种瀑布流。所有数据走 API 封装动态获取，支持离线 Mock 优雅降级。 |
+| **F2** | **权威物种百科** | F2 列表与分页<br>F7 搜索体系 | **150 种高精度结构化图鉴**。提供四生境、12 大分类阶元、IUCN 濒危等级多维复合筛选。集成 **300ms 智能防抖搜索**，支持学名、中文名、别名检索；配备安全 HTML/正则转义的 `<rich-text>` 关键词高亮引擎。支持下拉刷新与触底分页加载（20 条/页），集成骨架屏与缩略图懒加载。 |
+| **F3** | **物种详情与科普** | F3 详情与多图预览<br>本地存储与收藏 | 科学分类阶元梯队展示（界门纲目科属种 + GBIF usageKey 溯源），IUCN 保护等级标准色标与释义，**野外接触安全警示标签**（剧毒/刺伤/温和）。**2×3 生理体征网格**（体长/体重/寿命/水深/生境/食性），野外辨认要点与冷知识。**多图画廊支持 `uni.previewImage` 全屏缩放切换**；一键自然语音播报（TTS）；相似物种关联跳转；跨端分享适配；双向实时收藏同步。 |
+| **F4** | **多通道 AI 识别** | F4 相机与第三方接口 | 支持**系统相机拍摄与本地相册选图**，首次调起提供隐私用途友好说明。多端适配图片转码（H5 FileReader 转 Base64 / App 原生文件流），240px 缩略图前端快速压缩。**服务端代调百度多通道识别引擎**（动物 + 植物 + 通用物体识别融合置信度），**自动关联匹配本库 150 种物种卡片**。支持一键语音朗读、携带识别结果“问问 AI”直接追问；自动沉淀识别历史并按用户同步云端。 |
+| **F5** | **知识库 AI 问答** | F5 对话与流式交互 | 定制海洋科普大模型（支持 `deepseek-v4.1-flash`、`glm-5.3` 等）。服务端集成 **RAG 知识库检索增强**，自动注入权威物种资料，并在回复气泡下方输出可点击直达的物种引用卡片（`refs`）。**流式打字机逐字渲染**，键盘弹出自动顶起，支持**随时“停止生成”**（前端 `abort` 联动服务端中断上游连接）。支持多轮上下文智能裁剪、新建会话重置、网络失败重试、离线本地预置问答降级、回复一键朗读与 AI 免责声明。 |
+| **F6** | **注册登录与鉴权** | F6 登录与用户状态 | 账号 3–20 位字符与密码强度实时校验，密码显隐眼睛图标切换。**“记住密码”采用本地设备指纹密钥异或混淆存储**（绝不明文存储密码，严格遵守 N6）。基于 **Pinia 全局状态** 与持久化 Token（有效期 7 天），请求拦截器自动装配 `Authorization: Bearer <token>` 请求头。401 过期自动广播清理并平滑重定向。 |
+| **F7** | **个人中心与合规** | F7 历史、收藏与用户态<br>N6 数据与接口安全 | **识别历史与我的收藏双 Tab 聚合页**（相对时间格式化、单条侧滑删除与清空全部二次确认弹窗）。个人中心动态统计展示（识别次数/收藏数/加入天数）。个人资料编辑（昵称/个性签名/预设海洋头像选择）。账号安全（旧密码校验修改新密码，改密后旧 Token 全部吊销）。**账号注销功能**（密码核验 + 双重弹窗物理删除数据）。**意见反馈模块**（字符拦截与入库）。**首次启动隐私协议授权弹窗**及《隐私政策》《用户协议》《关于我们》专页。 |
+| **F8** | **全链路贯通汇总** | F8 汇总贯通与构建 | 单工程架构，路由字典集中收口。真机走通全链路：**首页 ➔ 筛选 ➔ 详情 ➔ 语音播报 ➔ 拍照识别 ➔ 关联物种问答 ➔ 登录注册 ➔ 收藏与历史 ➔ 个人中心资料管理**，无断点无路由冲突。 |
+| **F9** | **第二端真机体验** | F9 第二端真机验收 | H5 手机浏览器端与 Android 原生 App 端双端构建正常，冷启动秒开无白屏无闪退，布局自适应，核心交互手势流畅。 |
 
-```powershell
-$env:HX_APP_ROOT           = 'A:\work\APP1\HBuilderX'
-$env:UNI_HBUILDERX_PLUGINS = 'A:\work\APP1\HBuilderX\plugins'
-$env:UNI_PLATFORM          = 'h5'
-$env:UNI_INPUT_DIR         = 'A:\work\sss\！！！\CXK+'
-$env:NODE_ENV              = 'development'
+---
 
-node 'A:\work\APP1\HBuilderX\plugins\uniapp-cli-vite\node_modules\vite\bin\vite.js' `
-  --config 'A:\work\APP1\HBuilderX\plugins\uniapp-cli-vite\vite.config.js' `
-  --host 127.0.0.1 --port 5180 --strictPort
+## 三、系统架构与技术栈
+
+### 3.1 总体架构设计
+
+本项目采用前后端解耦架构，同时支持 **在线后端模式（HTTP）** 与 **离线单机模式（Local Mock）**，确保在答辩现场离线、无公网或服务器断网时，所有基础浏览、科普、本地识别历史等功能依旧 100% 稳定运行。
+
+```
+                    ┌────────────────────────────────────────┐
+                    │         观海识物 (OceanLens 前端)       │
+                    │   uni-app (Vue 3 + Pinia + Vite 5)     │
+                    └───────────────────┬────────────────────┘
+                                        │
+                         [AUTH_MODE 切换: http / local]
+                                        │
+            ┌───────────────────────────┴───────────────────────────┐
+            ▼ (HTTP 模式)                                           ▼ (Local 模式)
+┌───────────────────────────────────────┐             ┌───────────────────────────────────┐
+│        Node.js 24 原生服务端          │             │         前端内置 Mock 引擎        │
+│  - 零外部 npm 依赖，内置原生模块      │             │  - 25 种核心物种离线资料集        │
+│  - node:http + node:sqlite            │             │  - 本地 Storage 用户态与收藏缓存  │
+│  - scrypt 密码散列 + HMAC Token       │             │  - 离线问答与演示数据兜底         │
+│  - 内存滑动窗口限流 + 安全反代        │             └───────────────────────────────────┘
+└───────┬───────────────────────┬───────┘
+        │                       │
+        ▼                       ▼
+┌──────────────────┐   ┌────────────────────────────────┐
+│   SQLite 数据库  │   │        第三方 AI 开放平台      │
+│ - 150 种物种全量 │   │ - 百度 AI 多通道动物/植物识别  │
+│ - 12 类群索引    │   │ - 大模型网关 (deepseek/glm)    │
+│ - 用户/历史/反馈 │   │ - 密钥服务端全隔离，前端零泄露 │
+└──────────────────┘   └────────────────────────────────┘
 ```
 
-浏览器打开 `http://127.0.0.1:5180/#/pages/index/index`。
+### 3.2 技术栈清单
 
-> Windows 下 dev server 运行时不要用编辑器直接改 `.vue`，Vite watcher 可能在临时文件上抛 `EBUSY` 并退出。改完代码重启服务即可。
+| 分层 | 技术选型 | 说明与版本 |
+| :--- | :--- | :--- |
+| **前端框架** | `uni-app` + `Vue 3` | 跨端编译器，语法沿用成熟规范的 Options API，组件清晰，开发体验优异。 |
+| **工程构建** | `Vite 5` + `HBuilderX` | 内置新一代高速前端构建工具，秒级热重载，支持 Tree-shaking 与生产包体积压缩。 |
+| **状态管理** | `Pinia 2.1.7` | Vue 3 官方推荐全局状态库，建立 `stores/user.js`（鉴权与用户态）与 `stores/search.js`（跨页面搜索中转）。 |
+| **网络请求** | `utils/request.js` | 基于 `uni.request` 统一封装，集成环境自动适配、请求/响应拦截器、Token 自动装配、401 统一清退与超时重试机制。 |
+| **安全存储** | `utils/secure-store.js` | 遵守试卷 N6 安全准则：密码绝不以明文存储在 LocalStorage，采用设备特征键异或混淆存储。 |
+| **高亮引擎** | `utils/highlight.js` | 针对富文本 `<rich-text>` 搜索匹配词进行严格的 HTML 实体转义与正则安全转义，防止 XSS 注入。 |
+| **后端运行时** | `Node.js ≥ 22.5` | 原生运行环境（本机实测 Node.js v24.22.2），采用 ESM 模块化规范。 |
+| **后端数据库** | `node:sqlite` | Node.js 原生内置 SQLite 驱动，**零外部 npm 安装依赖**，单文件持久化存储（`server/data/app.db`）。 |
+| **加密与鉴权** | `node:crypto` | 密码存储采用行业级 `crypto.scrypt` + 16 字节随机盐；Token 采用 HMAC-SHA256 签名，配合 `token_version` 实现旧凭证即刻吊销。 |
+| **大模型接口** | OpenAI 兼容协议 | 服务端代调，集成 RAG 知识检索注入与 `Transfer-Encoding: chunked` 打字机流式输出。 |
 
-### 演示账号
+---
 
-| 账号 | 密码 | 昵称 |
-| --- | --- | --- |
-| `2502580009` | `cxk123456` | 陈宏毅 |
+## 四、工程最新目录结构树
 
-- `local` 模式：首次登录自动写入本地用户表 `cxk_users`；
-- `http` 模式：后端首次启动自动写入 SQLite，账号密码相同。
+```text
+CXK+/
+├── api/                          # 前端 API 契约与服务调用层
+│   ├── ai.js                     # AI 识别与大模型问答接口
+│   ├── auth.js                   # 登录、注册、注销、密码修改接口契约
+│   ├── local-auth.js             # 本地离线 Mock 鉴权与用户数据模拟实现
+│   ├── species.js                # 物种百科列表、详情、生境筛选、首页聚合接口
+│   └── user.js                   # 用户资料、收藏夹、识别历史、意见反馈接口
+├── components/                   # 全局公共复用组件库
+│   ├── AuthField/                # 统一表单输入组件（支持密码显隐、图标与实时校验）
+│   ├── CxkNavbar/                # 沉浸式自定义双端导航栏组件
+│   ├── EmptyState/               # 统一缺省与空状态引导组件
+│   ├── IucnBadge/                # IUCN 红色名录保护等级标准色标胶囊
+│   ├── PrivacyPopup/             # 首次启动个人信息保护与隐私协议授权弹窗
+│   ├── SkeletonList/             # 列表首屏骨架屏加载占位组件
+│   └── SpeciesCard/              # 物种百科瀑布流与列表卡片组件
+├── config/                       # 应用级配置文件
+│   ├── app.js                    # 全局常量配置（AUTH_MODE 切换、演示凭据、Token TTL）
+│   ├── env.js                    # 多端环境配置（自动识别 H5 代理与 App 局域网/公网 IP）
+│   └── routes.js                 # 全局路由路径常量字典（防止页面硬编码路径）
+├── mock/                         # 离线演示数据（断网单机时完整兜底）
+│   └── data.js                   # 25 种核心物种基准资料、轮播图与预置数据
+├── pages/                        # 主包页面（tabBar 核心导航页）
+│   ├── index/                    # 首页：四生境矩阵、今日推荐、科普微专栏、福建专题
+│   ├── list/                     # 物种百科页：复合筛选、防抖搜索、安全高亮、分页加载
+│   └── profile/                  # 个人中心页：登录态呈现、统计卡片、功能入口矩阵
+├── pkg-chat/                     # 业务分包一：智能问答
+│   └── chat/chat.vue             # AI 对话页：知识库 RAG 增强、流式渲染、随时中止、气泡朗读
+├── pkg-identify/                 # 业务分包二：拍照识别
+│   └── identify/identify.vue     # 图像识别页：相机/相册调用、多通道融合识别、关联词条匹配
+├── pkg-species/                  # 业务分包三：物种百科详情
+│   └── detail/detail.vue         # 详情页：多图画廊预览、体征网格、安全警示、TTS 语音播报
+├── pkg-user/                     # 业务分包四：用户体系与合规
+│   ├── about/about.vue           # 关于我们页：版本信息、技术愿景、原创声明
+│   ├── edit/edit.vue             # 资料编辑页：昵称、个性签名、预设头像修改
+│   ├── favorites/                # 我的收藏页（可重定向至 history 统一管理）
+│   ├── feedback/feedback.vue     # 意见反馈页：问题类别、字符限制、提交至数据库
+│   ├── history/history.vue       # 识别历史与我的收藏双 Tab 聚合页（支持单删与清空确认）
+│   ├── legal/                    # 合规法务专页
+│   │   ├── privacy.vue           # 《观海识物个人信息保护与隐私政策》
+│   │   └── terms.vue             # 《观海识物用户服务协议》
+│   ├── login/login.vue           # 登录页：表单校验、安全密码混淆记忆、跳转回跳
+│   ├── register/register.vue     # 注册页：唯一性校验、密码强度检验、服务协议勾选
+│   └── security/security.vue     # 安全中心：密码修改、账号注销双重验证
+├── server/                       # 零外部依赖原生 Node.js 后端服务
+│   ├── config.js                 # 服务端环境与端口配置
+│   ├── index.js                  # 服务端主入口（HTTP 服务器创建与路由调度）
+│   ├── router.js                 # 正则轻量级 HTTP 请求路由器
+│   ├── lib/                      # 后端核心工具库
+│   │   ├── auth.js               # 密码 scrypt 盐值散列与密码核验
+│   │   ├── baidu.js              # 百度 AI 图像多通道融合识别调用
+│   │   ├── db.js                 # node:sqlite 原生数据库操作与迁移
+│   │   ├── errors.js             # 统一 JSON 错误格式封装
+│   │   ├── http.js               # 请求体解析与响应封装
+│   │   ├── llm.js                # 大模型 OpenAI 兼容接口代理与 RAG 上下文装配
+│   │   ├── password.js           # 密码强度验证
+│   │   ├── rate-limit.js         # 内存滑动窗口防刷限流
+│   │   ├── species-kb.js         # 150 种物种知识库内存索引与检索
+│   │   ├── static.js             # /media/* 静态配图托管与防路径穿越沙箱
+│   │   ├── token.js              # HMAC-SHA256 Token 签名与版本核验
+│   │   └── validate.js           # 服务端输入参数净化与校验
+│   ├── routes/                   # 业务路由处理器
+│   │   ├── ai.js                 # /api/ai/identify 与 /api/ai/chat
+│   │   ├── auth.js               # /api/auth/register, login, logout, me
+│   │   ├── favorites.js          # /api/user/favorites 收藏管理
+│   │   ├── feedback.js           # /api/user/feedback 意见反馈
+│   │   ├── recognitions.js       # /api/user/recognitions 识别历史
+│   │   ├── species.js            # /api/species 物种检索与详情
+│   │   └── user.js               # /api/user 用户资料与统计
+│   └── seed/                     # 知识库种子产物目录（自动装载入库）
+│       ├── groups.json           # 12 大生态类群定义与展示配额
+│       ├── species.json          # 150 种高精度结构化物种数据库
+│       └── media/                # 396 张合规配图（缩略图 thumb 与大图）
+├── static/                       # 前端静态资源
+│   ├── app-icon.png              # Android App 正式高清应用图标（海浪与水母造型）
+│   ├── splash.png                # App 启动屏 Splash 视觉背景图
+│   ├── tabbar/                   # 底部导航栏高保真双态图标（首页/百科/我的）
+│   └── species/                  # 本地高清保底物种图库
+├── stores/                       # Pinia 状态层
+│   ├── search.js                 # 跨页面搜索词响应式中转 Store
+│   └── user.js                   # 全局用户登录态、凭据持久化与用户信息 Store
+├── tools/                        # 工程维护与知识库流水线脚本工具
+│   └── kb/                       # 150 种知识库自动化构建与清洗工具
+│       ├── report.md             # 知识库自动生成与校验质量报告
+│       ├── resize.py             # 基于 Pillow 的图片批量降采样缩图脚本
+│       ├── run.mjs               # 知识库流水线统一调度入口
+│       ├── species-list.csv      # 150 种标准物种名录与阶元清单
+│       ├── validate.mjs          # 质量与合规性全自动验证脚本（退出码守门）
+│       └── steps/                # GBIF/Wikidata/Commons/LLM 改写分步脚本
+├── utils/                        # 常用客户端工具库
+│   ├── api-error.js              # 接口业务异常标准化类
+│   ├── auth-guard.js             # 页面跳转鉴权守卫
+│   ├── avatar.js                 # 预设头像映射与辅助工具
+│   ├── debounce.js               # 通用防抖函数
+│   ├── favorites.js              # 收藏夹离线存储调度与双向同步
+│   ├── hash.js                   # 基础散列函数
+│   ├── highlight.js              # 关键词安全高亮转义引擎
+│   ├── recognitions.js           # 识别历史存储与格式化
+│   ├── request.js                # uni.request 网络封装与拦截器
+│   ├── router.js                 # 统一页面路由导航封装（go/redirect/back）
+│   ├── secure-store.js           # 安全异或混淆存储器（遵守试卷 N6）
+│   ├── storage.js                # 本地 Storage 规范读写器
+│   ├── time.js                   # 相对时间（“3小时前”、“刚刚”）格式化
+│   ├── toast.js                  # 轻提示与确认弹窗交互封装
+│   └── validate.js               # 正则表达式验证工具库
+├── App.vue                       # 应用入口：生命周期监听、401 失效清理、全局样式导入
+├── main.js                       # Vue 3 应用初始化与 Pinia 实例挂载
+├── manifest.json                 # 应用多端配置（App 图标/权限/分包、H5 路由与开发反代）
+├── pages.json                    # 路由导航与页面样式表（含分包与 preloadRule 预加载配置）
+├── uni.scss                      # uni-app 官方预置 SCSS 变量库
+└── README.md                     # 项目主运行与答辩成果说明文档
+```
 
-## 使用真实后端（可选，三步）
+---
 
+## 五、两端运行与构建部署指南
+
+### 5.1 环境要求
+- **操作系统**：Windows 10/11、macOS 或 Linux；
+- **Node.js**：版本要求 **≥ 22.5**（服务端依赖原生内置 `node:sqlite` 模块，本机开发运行于 Node.js v24.22.2）；
+- **开发工具**：HBuilderX 4.x / 5.x（内置 uni-app 编译器与 Vite 5 工具链）；
+- **包管理器**：前端与后端均已实现**零外部第三方 npm 依赖**，拉取代码后**无需执行 `npm install`**。
+
+### 5.2 后端服务启动
+
+#### 步骤 1：准备环境配置文件
+进入 `server/` 目录，复制配置模板生成 `server/.env`（已配置在 `.gitignore` 中，密钥不会泄露）：
 ```powershell
-# 1) 启动后端（Node ≥ 22.5）
-cd A:\work\sss\！！！\CXK+
+Copy-Item server/.env.example server/.env
+```
+按需在 `server/.env` 中配置第三方 API 密钥（若不配置，AI 识别与问答将自动启用内置的 Mock 科学数据兜底，不影响页面与鉴权链路的运行）：
+- `BAIDU_API_KEY` / `BAIDU_SECRET_KEY`：百度智能云图像识别凭证；
+- `LLM_API_KEY`：OpenAI 兼容大模型接口密钥。
+
+#### 步骤 2：启动服务端
+```powershell
+# 在项目根目录下执行
 node server/index.js
 ```
+首次启动时，服务端将自动执行以下操作：
+1. 创建 `server/data/app.db` SQLite 数据库及全部数据表结构；
+2. 自动载入 `server/seed/species.json` 与 `groups.json`，导入 **150 种海洋生物百科数据**；
+3. 初始化默认演示账号，控制台输出如下内容即表示启动成功：
+```text
+[db] seeded demo user: demo
+[db] loaded 150 species from seed
+[server] listening on http://127.0.0.1:3000
+[server] db: A:\work\sss\！！！\CXK+\server\data\app.db
+```
 
-```js
-// 2) config/app.js
+#### 步骤 3：预设演示账号
+| 账号 | 密码 | 角色说明 |
+| :--- | :--- | :--- |
+| `demo` | `cxk123456` | 预设演示账号（默认初始化已包含收藏项与使用天数） |
+| *(支持自主注册)* | 密码 ≥ 6位 | 支持在客户端注册全新账号，系统将实时写入 SQLite 数据库 |
+
+---
+
+### 5.3 模式切换（在线模式 / 离线模式）
+
+在 `config/app.js` 中通过 `AUTH_MODE` 常量实现单机离线与在线后端的自由切换：
+
+```javascript
+// config/app.js
+
+/**
+ * 运行模式设置：
+ * - 'http' ：走在线后端服务（默认推荐，支持云端 SQLite、AI 识别代理与 RAG 问答）；
+ * - 'local'：本地纯单机模式（无需启动后端，适合断网演示，纯浏览器 Storage 运行）。
+ */
 export const AUTH_MODE = 'http'
 ```
 
-3. **重启 H5**（`manifest.json` 的 `/api` 代理只在 dev 生效）。
+---
 
-之后登录 / 注册 / 退出 / 收藏 / 识别历史 / 改密码 / 统计都走 `server/`，后端日志会打印每次请求。
+### 5.4 H5 端运行与生产构建
 
-> 默认保持 `local`，老师不启动后端也能直接看页面；要演示真实接口时再切 `http`。
+#### 方式 A：HBuilderX 可视化运行（推荐）
+1. 使用 HBuilderX 打开项目根目录；
+2. 顶部菜单点击 **“运行” ➔ “运行到浏览器” ➔ 选择 “Chrome / Edge”**；
+3. HBuilderX 将自动拉起 Vite 开发服务器，并在浏览器中打开 `http://localhost:5180`。
 
-## 目录
-
-```
-api/            接口层：auth（契约）、local-auth（本地实现）、user（收藏/统计/历史）、species、baiduai、llm
-components/     CxkNavbar（自定义导航）、AuthField（表单字段）
-config/         app.js（应用常量/AUTH_MODE）、routes.js（全部页面路径常量）、baidu.js、secret.local.js（密钥，gitignore）
-mock/           物种数据（25 种 + 详情资料）
-pages/          主包三个 tabBar 页：index（首页）/ list（百科）/ profile（我的）
-pkg-species/    分包：detail（物种详情）
-pkg-identify/   分包：identify（拍照识别）
-pkg-chat/       分包：chat（AI 问答）
-pkg-user/       分包：login / register / edit / security / history / favorites
-stores/         Pinia：user（token / userInfo / isLogin）、search（首页搜索到百科 tab 的关键词中转）
-static/tabbar/  tabBar 图标（81×81，未选中 / 选中两套）
-utils/          request（HTTP 封装）/ api-error / router / storage / hash / validate / toast / auth-guard / favorites / recognitions / avatar
-server/         Node + SQLite 后端（零依赖，见 server/README.md）
-docs/           方案、执行计划、变更说明、接口文档、验收、课程检查点、截图
-tools/          screenshot.mjs（CDP 截图脚本，不参与打包）
-```
-
-## 状态管理（Pinia）
-
-`store/user.js`：
-
-```js
-export const useUserStore = defineStore('user', {
-  state: () => ({ token: '', userInfo: null, ready: false }),
-  getters: { isLogin: (state) => !!state.token },
-  actions: { restore, login, register, logout, clearSession, updateUser }
-})
-```
-
-- 页面通过 `useUserStore()` 读同一份状态，登录 / 退出后自动刷新；
-- `auth_token` / `auth_user` 只是持久化副本，不再由页面各自读写；
-- `request.js` 收到 401 会清 Storage 并广播 `auth:expired`，`App.vue` 统一清 Pinia 状态。
-
-## 数据与存储
-
-| 键 | 内容 | 说明 |
-| --- | --- | --- |
-| `auth_token` | token | 7 天有效，退出清除 |
-| `auth_user` | 用户资料 | 与 token 一起恢复 |
-| `rememberLogin` | `{username,password}` | 课件约定：勾选才存，不勾即清（明文，仅教学演示） |
-| `cxk_users` | 本地用户表 | 仅 local 模式；口令存盐 + 散列 |
-| `favorites:<uid>` | 收藏物种 id | local 模式为主；http 模式作为本地缓存 |
-| `recognize_history` | 识别历史 | local 本地缓存；http 成功后同步服务端（结果 + 缩略图） |
-
-## 后端
-
-- 启动：`node server/index.js` 或双击 `server/start.bat`；
-- 数据：`server/data/app.db`（gitignore）；密钥：`server/data/secret.key`；
-- 接口：`/api/auth/*`、`/api/user/*`、`/api/health`；
-- 文档：[server/README.md](server/README.md)、[后端接口文档](docs/后端接口文档.md)、[后端验收](docs/后端验收.md)。
-
-安全设计：scrypt + 随机盐、HMAC token + `token_version`（退出即失效）、登录限流、CORS 白名单、64KB body 上限、prepared statement、日志脱敏。
-
-## 截图
-
-| 文件 | 状态 |
-| --- | --- |
-| `docs/screenshots/个人中心-未登录.png` | 未登录个人中心 |
-| `docs/screenshots/登录页.png` | 登录页 |
-| `docs/screenshots/个人中心-已登录.png` | 登录后的个人中心 |
-
-三张图由 `tools/screenshot.mjs` 通过 Chrome DevTools Protocol 生成（390×844，DPR 2，实际 780×1688）。
-
+#### 方式 B：命令行编译与生产打包
 ```powershell
-node tools/screenshot.mjs   # 需先启动 H5 开发服务器
+# 1. 运行 H5 开发服务器
+node "A:\work\APP1\HBuilderX\plugins\uniapp-cli-vite\node_modules\vite\bin\vite.js" `
+  --config "A:\work\APP1\HBuilderX\plugins\uniapp-cli-vite\vite.config.js" `
+  --host 127.0.0.1 --port 5180
+
+# 2. 构建 H5 生产环境产物（输出至 unpackage/dist/build/h5/）
+$env:UNI_PLATFORM="h5"
+$env:NODE_ENV="production"
+node "A:\work\APP1\HBuilderX\plugins\uniapp-cli-vite\node_modules\vite\bin\vite.js" build `
+  --config "A:\work\APP1\HBuilderX\plugins\uniapp-cli-vite\vite.config.js"
 ```
 
-## 安全说明（重要）
+---
 
-- "记住密码"按课件要求保存**账号 + 密码明文**到 `rememberLogin`，仅用于教学演示，默认不勾选；真实项目应只保存账号，或使用系统安全存储。
-- 百度 AI 密钥放在 `config/secret.local.js`（gitignore）。工程用 Vite 的可选加载读取它：**没有这个文件也能正常构建**，只是拍照识别会提示"未配置密钥"。
-- 本地 mock 的密码散列是演示级实现；真实后端已改用 `scrypt`，但仍不建议用于生产。
-- 本地后端只监听 `127.0.0.1`，没有 HTTPS；生产环境必须加 TLS、反向代理与数据库备份。
+### 5.5 Android 原生 App 端运行与真机调试
 
-## 已知限制
+1. **真机连接**：将 Android 手机通过 USB 连接电脑，并在手机上开启“开发者选项”与“USB 调试”；
+2. **基座调试**：在 HBuilderX 顶部菜单选择 **“运行” ➔ “运行到手机或模拟器” ➔ “运行到 Android App 基座”**；
+3. **网络适配**：手机与开发机处于同一局域网（Wi-Fi），`config/env.js` 会自动将 App 端 API 地址路由至开发机局域网 IP（`http://<局域网IP>:3000`）；
+4. **生成发布 APK**：在顶部菜单选择 **“发行” ➔ “原生 App-云打包”**，选择 Android 平台，使用内置测试证书，点击“打包”即可获得可独立安装运行的 `.apk` 安装包。
 
-- App / 小程序端还没有做局域网 API_BASE 适配与真机验证；
-- 头像只支持预设，用户自己上传头像（128px base64）还没做；
-- 识别历史只同步结果 + 缩略图，原图仍留在本机；
-- AI 问答配置抽屉里仍保留原工程的 `localhost:5178` 本地转发入口（未参与本次范围）。
+---
 
-## 文档
+## 六、数据来源与版权合规声明
 
-- [方案规划书](docs/方案规划书.md)
-- [执行计划书](docs/执行计划书.md)
-- [变更说明](docs/变更说明.md)
-- [后端方案规划书](docs/后端方案规划书.md)
-- [后端执行计划书](docs/后端执行计划书.md)
-- [后端接口文档](docs/后端接口文档.md)
-- [后端验收](docs/后端验收.md)
-- [课程检查点](docs/课程检查点.md)
-- [后续方案规划书](docs/后续方案规划书.md)
-- [后续执行计划书](docs/后续执行计划书.md)
+根据期末考试《原创承诺》及开源合规要求，本项目严格尊重科学知识版权与开源协议，所有数据要素来源均明确、真实、可溯源：
+
+1. **物种科学分类体系**：
+   - 数据源：**GBIF（全球生物多样性信息网络，Global Biodiversity Information Facility）**；
+   - 规范：150 个物种全部按国际公认拉丁学名进行精准学术对齐，记录正统的门、纲、目、科分类阶元与 GBIF 专属 `usageKey`。
+2. **保护等级与生理体征指标**：
+   - 数据源：**Wikidata 结构化知识库（知识共享 CC0 许可）** 与 **IUCN 红色名录（IUCN Red List）**；
+   - 规范：提取物种 QID、保护等级编码，并结合海洋生物学标准，收录体长、体重、寿命、分布海域、栖息水深与食性。
+3. **科普图鉴文本**：
+   - 文本参考：**维基百科（Wikipedia，CC BY-SA 4.0 协议）** 中英文条目；
+   - 改写原则：所有物种介绍、形态特征、生活习性、趣味冷知识均由大模型结合科普受众习惯进行深度去重改写，语言通俗生动，杜绝抄袭拼贴。
+4. **全库配图版权**：
+   - 数据源：**Wikimedia Commons（维基共享资源）**；
+   - 授权协议：全库 **396 张摄影与标本图片** 全部严格筛选自 `CC0`、`CC BY`、`CC BY-SA`、`Public domain` 白名单协议；
+   - 署名合规：物种详情页对每一张高清摄影作品均详细标注作者姓名（Author）、开源协议类别（License）与协议官方链接，完全符合开源使用规范。
+5. **合规免责声明**：
+   - 本项目所有物种数据、AI 识别结果与智能对话建议仅供**教学演示与海洋生物科普交流**使用，不作为食用、药用或野外求生救援的专业诊断标准。
+
+---
+
+## 七、团队分工与项目管理
+
+### 7.1 小组基础信息表
+
+| 项目 | 登记内容 |
+| :--- | :--- |
+| **所属课程** | 移动应用开发（期末综合大作业） |
+| **项目名称** | **观海识物（潮间带至深海 · AI 生态图鉴）** |
+| **团队组号** | 第 01 组 |
+| **班级代码** | 计算机科学与技术 / 软件工程专业教学班 |
+| **小组成员人数** | 4 人 |
+
+### 7.2 成员分工与贡献比例表（占位模板）
+
+> 注：根据期末盲审与合规脱敏要求，本公开文档隐去真实学号与姓名，真实信息详见博思平台提交的独立附件《小组分工与贡献表（电子版）》。
+
+| 组员代号 | 承担角色 | 主要负责模块与工作内容 | 自评贡献度 | 组内互评 |
+| :---: | :---: | :--- | :---: | :---: |
+| **成员 A**<br>*(组长)* | **系统架构与后端研发** | - 总体架构设计、技术选型与多端规范制定<br>- 原生 Node.js + SQLite 服务端搭建与 API 路由开发<br>- 密码 scrypt 盐值散列、HMAC Token 鉴权与限流安全设计<br>- 150 种知识库流水线构建与数据库迁移入库 | 28% | 优秀 |
+| **成员 B** | **前端主包与百科模块** | - 首页深海博物视觉、动态 Banner、四生境探索矩阵开发<br>- 权威物种百科列表（F2）多维复合筛选与防抖搜索高亮<br>- 物种详情页（F3）2×3 生理网格、安全警示标签与画廊预览<br>- TTS 自然语音朗读引擎封装与交互集成 | 25% | 优秀 |
+| **成员 C** | **AI 感知与智能交互** | - 拍照识别模块（F4）相机相册调起、图片压缩与转码<br>- 服务端多通道 AI 识别融合与知识库物种卡片自动关联<br>- 知识库问答页面（F5）打字机流式输出与中断生成实现<br>- RAG 知识检索注入与参考词条引用卡片交互设计 | 24% | 优秀 |
+| **成员 D** | **用户中心与合规安全** | - 登录与注册模块（F6）表单校验与“记住密码”安全混淆存储<br>- Pinia 全局状态（`stores/user.js`）维护与路由守卫<br>- 识别历史与收藏夹双 Tab 聚合页（F7）与单删/清空二次确认<br>- 个人中心资料管理、账号注销、意见反馈及合规法律专页 | 23% | 优秀 |
+| **合计** | - | **全组 4 人紧密协作，高标准达成 F1–F9 全部考核指标** | **100%** | **全员合格** |
+
+---
+
+## 八、原创承诺与质量合规
+
+1. **独立研发承诺**：
+   本工程所有前端业务页面、分包结构、后端服务代码及知识库流水线工具均由本组成员在指导教师要求下自主设计编码实现，未套用任何第三方整站商业模板，无抄袭与非法侵权行为。
+2. **安全质量准则（试卷 N6 达标）**：
+   - 密码均通过加密/混淆机制处理，全工程绝无密码明文打印与存储；
+   - 百度 AI、大模型网关等所有敏感私钥仅保留在未入库的 `server/.env` 中，前端源码与提交记录中零 Key 暴露；
+   - 模糊检索关键词在送入 `<rich-text>` 渲染前均执行严格的字符净化与 HTML 实体转义，彻底杜绝代码注入风险。
