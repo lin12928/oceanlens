@@ -4,7 +4,7 @@
 		<view class="info-card">
 			<view class="info-text">
 				<view class="info-title">拍照识别海洋生物</view>
-				<view class="info-desc">拍摄或上传一张海洋生物照片，AI 帮你识别它的种类</view>
+				<view class="info-desc">支持识别海鱼鲸豚、潮间带生物（藤壶 / 寄居蟹 / 蟹贝）、珊瑚海葵、滨海飞鸟与红树海藻</view>
 			</view>
 			<view class="history-btn" @click="goToHistory">
 				<image class="history-icon" src="/static/icons/history.svg" mode="aspectFit"></image>
@@ -63,6 +63,13 @@
 							<view class="best-name">{{ resultData.best.name }}</view>
 							<view class="best-cat" v-if="resultData.best.latinName">{{ resultData.best.latinName }}</view>
 							<view class="best-cat" v-else>{{ resultData.best.category }}</view>
+							<view class="best-tags">
+								<text class="best-zone" v-if="resultData.best.habitatZone">{{ resultData.best.habitatZone.name }}</text>
+								<text class="best-safety" v-if="resultData.best.safety && resultData.best.safety.level !== 'safe'"
+									:style="{ color: resultData.best.safety.color, backgroundColor: resultData.best.safety.bg }">
+									{{ resultData.best.safety.label }}
+								</text>
+							</view>
 						</view>
 					</view>
 					<view class="best-score">
@@ -76,6 +83,15 @@
 						<image class="btn-icon" src="/static/icons/sparkle.svg" mode="aspectFit"></image>
 						<text>问问 AI</text>
 					</view>
+					<view class="best-tts">
+						<TtsButton compact :tts-id="'identify-' + (resultData.best.id || resultData.best.name)"
+							:text="readText(resultData.best)" label="朗读"></TtsButton>
+					</view>
+				</view>
+
+				<view class="best-safety-tip" v-if="resultData.best.safety">
+					<text class="best-safety-label" :style="{ color: resultData.best.safety.color }">{{ resultData.best.safety.label }}</text>
+					<text class="best-safety-text">{{ resultData.best.safety.tip }}</text>
 				</view>
 			</view>
 
@@ -102,6 +118,10 @@
 					<view class="best-btn ai wide" @click="askAi(resultData.best.name)">
 						<image class="btn-icon" src="/static/icons/sparkle.svg" mode="aspectFit"></image>
 						<text>向 AI 了解「{{ resultData.best.name }}」</text>
+					</view>
+					<view class="best-tts">
+						<TtsButton compact :tts-id="'identify-unknown-' + resultData.best.name"
+							:text="readText(resultData.best)" label="朗读"></TtsButton>
 					</view>
 				</view>
 			</view>
@@ -150,7 +170,7 @@
 	import { useUserStore } from '@/stores/user.js'
 	import { addRecord } from '@/utils/recognitions.js'
 	import { identify } from '@/api/ai.js'
-	import { findLocalSpeciesByName } from '@/api/species.js'
+	import { findLocalSpeciesByName, deriveSafety, deriveHabitatZone } from '@/api/species.js'
 
 	export default {
 		setup() {
@@ -362,8 +382,8 @@
 					const list = (data && data.results) || [];
 
 					if (list.length > 0) {
-						const best = this.matchSpecies(list[0]);
-						const others = list.slice(1).map(item => this.matchSpecies(item));
+						const best = this.decorate(this.matchSpecies(list[0]));
+						const others = list.slice(1).map(item => this.decorate(this.matchSpecies(item)));
 
 						this.resultData = { best, others };
 						// 识别成功后才写历史，避免"选过图"被当成"识别过"
@@ -429,6 +449,31 @@
 				if (this.resultData && this.resultData.best) {
 					this.resultData.best.image = '/static/species/placeholder-1.png';
 				}
+			},
+
+			/** 给识别结果补生境与安全提示；后端未下发时按名称推导 */
+			decorate(item) {
+				if (!item) return item;
+				const name = item.name || '';
+				return Object.assign({}, item, {
+					habitatZone: item.habitatZone || deriveHabitatZone(name, item.group),
+					safety: item.safety || deriveSafety(name)
+				});
+			},
+
+			/** 朗读文本：名称 + 学名 + 分类 + 简介 + 置信度 + 安全提示 */
+			readText(item) {
+				if (!item) return '';
+				const parts = [item.name || '未知物种'];
+				if (item.latinName) parts.push('，学名 ' + item.latinName);
+				if (item.category && item.category !== '暂未收录') parts.push('，属于' + item.category);
+				if (item.summary) parts.push('。' + item.summary);
+				if (item.score) parts.push('。识别置信度 ' + item.score + '%');
+				if (item.unknown) parts.push('。该物种知识库暂未收录详细词条，可以向 AI 了解');
+				if (item.safety && item.safety.level !== 'safe') {
+					parts.push('。安全提示：' + item.safety.label + '。' + item.safety.tip);
+				}
+				return parts.join('');
 			},
 
 			/** 结果页 → AI 对话页，把识别出来的物种名带过去自动提问 */
@@ -573,4 +618,51 @@
 	.tips-box { background-color: #fff; padding: 30rpx; border-radius: 20rpx; }
 	.tips-title { font-size: 28rpx; font-weight: bold; color: #1A4B5C; margin-bottom: 15rpx; }
 	.tips-item { font-size: 24rpx; color: #888; line-height: 1.8; }
+	.best-tags {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 10rpx;
+		margin-top: 8rpx;
+	}
+
+	.best-zone {
+		font-size: 19rpx;
+		padding: 3rpx 12rpx;
+		border-radius: 999rpx;
+		color: #0C4A60;
+		background-color: #E6F4F6;
+	}
+
+	.best-safety {
+		font-size: 19rpx;
+		padding: 3rpx 12rpx;
+		border-radius: 999rpx;
+		font-weight: 600;
+	}
+
+	.best-tts {
+		display: flex;
+		align-items: center;
+	}
+
+	.best-safety-tip {
+		margin-top: 16rpx;
+		padding: 16rpx 18rpx;
+		border-radius: 14rpx;
+		background-color: #F7FAFC;
+	}
+
+	.best-safety-label {
+		font-size: 23rpx;
+		font-weight: 700;
+	}
+
+	.best-safety-text {
+		display: block;
+		margin-top: 6rpx;
+		font-size: 21rpx;
+		line-height: 1.6;
+		color: #486581;
+	}
 </style>

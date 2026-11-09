@@ -36,6 +36,15 @@
 						"navigationBarTitleText": "物种详细",
 						"navigationBarBackgroundColor": "#F8F8F8"
 					}
+				},
+				{
+					"path": "article/article",
+					"style": {
+						"navigationStyle": "default",
+						"navigationBarTitleText": "海洋科普专栏",
+						"navigationBarBackgroundColor": "#0B293B",
+						"navigationBarTextStyle": "white"
+					}
 				}
 			]
 		},

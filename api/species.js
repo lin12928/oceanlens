@@ -301,6 +301,114 @@ function pickList(payload) {
  * 后端单条 → 页面契约。
  * 兼容 WP6b 的目标结构，也兼容还没升级时缺字段的旧结构（例如只有 name/category）。
  */
+/* ============================ 四生境与野外安全 ============================ */
+
+/**
+ * 四生境分区：把 150 种从"海里"扩到"从潮间带到深海"的完整视野。
+ * 后端（WP8a）如果下发 habitatZone 就直接用；没下发时前端按名称关键词 + 类群推导，
+ * 保证任何时候卡片上都有生境标签，不出现空白。
+ */
+export const HABITAT_ZONES = [
+	{ key: 'intertidal', name: '潮间带与滩涂', sub: '藤壶 · 寄居蟹 · 贝蟹 · 红树林', badge: '赶海常见' },
+	{ key: 'coastal_air', name: '滨海湿地与海空', sub: '白鹭 · 黑脸琵鹭 · 海鸥 · 海兽', badge: '观鸟湿地' },
+	{ key: 'reef_shallow', name: '珊瑚礁与浅海', sub: '珊瑚 · 海葵 · 小丑鱼 · 海龟', badge: '浅海潜游' },
+	{ key: 'pelagic_deep', name: '远洋与深海', sub: '蓝鲸 · 虎鲸 · 鲨鳐 · 大王乌贼', badge: '深海巨兽' }
+]
+
+const ZONE_BY_KEY = HABITAT_ZONES.reduce((map, item) => {
+	map[item.key] = item
+	return map
+}, {})
+
+/** 名称关键词 → 生境，命中优先级高于类群兜底 */
+const ZONE_KEYWORDS = [
+	{
+		zone: 'intertidal',
+		words: ['藤壶', '寄居蟹', '牡蛎', '蛤', '蛏', '蚶', '贻贝', '扇贝', '螺', '蟹', '鲎', '文昌鱼', '海鞘', '石莼', '紫菜', '海带', '秋茄', '弹涂鱼', '沙蚕', '沙蟹', '招潮']
+	},
+	{
+		zone: 'coastal_air',
+		words: ['白鹭', '琵鹭', '鸥', '燕鸥', '鲣鸟', '海雀', '鹈鹕', '军舰鸟', '鸻', '鹬', '鹭', '海豹', '海狮', '海象', '海獭', '中华白海豚', '江豚']
+	},
+	{
+		zone: 'reef_shallow',
+		words: ['珊瑚', '海葵', '小丑鱼', '蝴蝶鱼', '海马', '海龟', '海星', '海胆', '海参', '章鱼', '乌贼', '砗磲', '龙虾', '石斑鱼', '雀鲷', '海兔', '海蛞蝓', '海蛇尾']
+	},
+	{
+		zone: 'pelagic_deep',
+		words: ['鲸', '海豚', '鲨', '鳐', '鲼', '金枪鱼', '旗鱼', '剑鱼', '大王乌贼', '水母', '翻车鱼', '带鱼', '鲭', '鲣']
+	}
+]
+
+/** 类群兜底：关键词都没命中时按大类放进最贴近的生境 */
+const ZONE_BY_GROUP = {
+	cetacean: 'pelagic_deep',
+	pinniped: 'coastal_air',
+	seabird: 'coastal_air',
+	shark_ray: 'pelagic_deep',
+	fish: 'pelagic_deep',
+	reptile: 'reef_shallow',
+	cnidarian: 'reef_shallow',
+	echinoderm: 'reef_shallow',
+	cephalopod: 'reef_shallow',
+	crustacean: 'intertidal',
+	mollusc: 'intertidal',
+	other: 'intertidal'
+}
+
+/** 按名称与类群推导生境，返回 HABITAT_ZONES 里的完整条目 */
+export function deriveHabitatZone(name, group) {
+	const text = String(name || '')
+	for (const rule of ZONE_KEYWORDS) {
+		if (rule.words.some((word) => text.indexOf(word) >= 0)) return ZONE_BY_KEY[rule.zone]
+	}
+	return ZONE_BY_KEY[ZONE_BY_GROUP[group] || 'intertidal']
+}
+
+/** 按 key 取生境定义，页面与接口共用 */
+export function getHabitatZone(key) {
+	return ZONE_BY_KEY[String(key || '')] || null
+}
+
+/**
+ * 野外观察与接触安全提示。
+ * 分三档：剧毒/高危严禁触碰、可能夹刺需留意、性情温和仍建议远观。
+ */
+const SAFETY_LEVELS = {
+	danger: {
+		level: 'danger',
+		label: '高危 · 严禁触碰',
+		color: '#D92D20',
+		bg: '#FEF3F2',
+		tip: '含剧毒刺细胞或毒素，赶海、潜水时请保持距离，不要徒手触碰、不要捡拾活体；若不慎受伤请立即用海水冲洗并尽快就医。'
+	},
+	caution: {
+		level: 'caution',
+		label: '留意 · 避免夹刺',
+		color: '#B54708',
+		bg: '#FFFAEB',
+		tip: '可能夹伤、刺伤或蜇伤。翻石、抓取时戴厚手套并穿包脚鞋，不要把手伸进石缝与洞穴，离开时把石头放回原处。'
+	},
+	safe: {
+		level: 'safe',
+		label: '温和 · 远观为宜',
+		color: '#027A48',
+		bg: '#ECFDF3',
+		tip: '性情温和，但仍应保持距离观察：不追逐、不投喂、不带走活体，随手带走垃圾与废弃渔网。'
+	}
+}
+
+const DANGER_WORDS = ['箱水母', '僧帽水母', '芋螺', '河豚', '河鲀', '石头鱼', '毒鲉', '蓝环章鱼', '蓑鲉', '火珊瑚', '海蛇']
+const CAUTION_WORDS = ['水母', '海蜇', '蟹', '龙虾', '虾蛄', '海胆', '魟', '鲼', '鲎', '海葵', '章鱼', '乌贼', '鲨', '鳐', '海鳝', '藤壶', '牡蛎', '贻贝']
+
+/** 按名称推导安全等级；后端下发 safety 时以服务端为准 */
+export function deriveSafety(name) {
+	const text = String(name || '')
+	if (DANGER_WORDS.some((word) => text.indexOf(word) >= 0)) return Object.assign({}, SAFETY_LEVELS.danger)
+	if (CAUTION_WORDS.some((word) => text.indexOf(word) >= 0)) return Object.assign({}, SAFETY_LEVELS.caution)
+	return Object.assign({}, SAFETY_LEVELS.safe)
+}
+
 function normalizeSpecies(raw, fallbackId) {
 	if (!raw || typeof raw !== 'object') return null
 	const id = raw.id !== undefined ? raw.id : fallbackId
@@ -368,7 +476,10 @@ function normalizeSpecies(raw, fallbackId) {
 		mediaImages: mediaImages,
 		sources: toArray(raw.sources),
 		descriptionNodes: raw.descriptionNodes || null,
-		legacyStats: raw.legacyStats || null
+		legacyStats: raw.legacyStats || null,
+		// 生境与安全：服务端下发就用服务端的，没下发按名称/类群推导
+		habitatZone: raw.habitatZone || deriveHabitatZone(raw.name, group),
+		safety: raw.safety || deriveSafety(raw.name)
 	})
 }
 
@@ -589,7 +700,9 @@ function toCard(detail) {
 		desc: detail.summary,
 		image: detail.image,
 		thumb: detail.thumb,
-		isHot: detail.isHot === true
+		isHot: detail.isHot === true,
+		habitatZone: detail.habitatZone || deriveHabitatZone(detail.name, detail.group),
+		safety: detail.safety || deriveSafety(detail.name)
 	}
 }
 
@@ -635,11 +748,13 @@ function localList(options) {
 	const group = String(opts.group || '').trim()
 	const iucn = String(opts.iucn || '').trim().toUpperCase()
 	const local = opts.local === true
+	const zone = String(opts.zone || '').trim()
 
 	const filtered = LOCAL_CARDS.filter((item) => {
 		if (local && !item.local) return false
 		if (group && item.group !== group) return false
 		if (iucn && (!item.iucn || item.iucn.code !== iucn)) return false
+		if (zone && (!item.habitatZone || item.habitatZone.key !== zone)) return false
 		if (keyword) {
 			const haystack = [item.name, item.latinName, item.groupName, item.summary].join(' ')
 			if (haystack.indexOf(keyword) < 0) return false
@@ -731,6 +846,44 @@ export async function fetchHotSpecies(limit = 6) {
 	return list.slice(0, limit)
 }
 
+/** 一次拉全量物种池，供后端不支持的筛选（生境）在本地兜底；同一会话只拉一次 */
+let zonePoolPromise = null
+
+async function fetchZonePool() {
+	if (zonePoolPromise) return zonePoolPromise
+	zonePoolPromise = (async () => {
+		const all = []
+		// 后端单页上限 50，最多翻 4 页拿满 150 条
+		for (let page = 1; page <= 4; page++) {
+			const remote = await getRemote('/species', { page: page, pageSize: 50 })
+			const list = pickList(remote)
+			if (!list.length) break
+			list.forEach((item) => {
+				const normalized = normalizeSpecies(item, item.id)
+				if (normalized) all.push(normalized)
+			})
+			if (list.length < 50) break
+		}
+		return all
+	})().catch(() => [])
+	return zonePoolPromise
+}
+
+/** 与后端同口径的本地筛选：关键词 / 类群 / 福建沿海 / 保护等级 */
+function matchLocalFilters(item, opts) {
+	const keyword = String(opts.keyword || '').trim()
+	const group = String(opts.group || '').trim()
+	const iucn = String(opts.iucn || '').trim().toUpperCase()
+	if (opts.local === true && item.local !== true) return false
+	if (group && item.group !== group) return false
+	if (iucn && (!item.iucn || item.iucn.code !== iucn)) return false
+	if (keyword) {
+		const haystack = [item.name, item.latinName, item.groupName, item.summary].join(' ')
+		if (haystack.indexOf(keyword) < 0) return false
+	}
+	return true
+}
+
 /** 12 个类群及其物种数 */
 export async function fetchSpeciesGroups() {
 	const remote = await getRemote('/species/groups')
@@ -750,7 +903,7 @@ export async function fetchSpeciesGroups() {
 }
 
 /**
- * 物种列表（分页 + 关键词 + 类群 + 福建沿海 + 保护等级）。
+ * 物种列表（分页 + 关键词 + 类群 + 福建沿海 + 保护等级 + 生境）。
  * 旧签名 fetchSpeciesList(page, pageSize, keyword) 也兼容：只传三个数字/字符串时自动识别。
  */
 export async function fetchSpeciesList(pageOrOptions = {}, pageSizeArg, keywordArg) {
@@ -760,15 +913,51 @@ export async function fetchSpeciesList(pageOrOptions = {}, pageSizeArg, keywordA
 		: (pageOrOptions || {})
 	const page = Math.max(1, Number(opts.page) || 1)
 	const pageSize = Math.max(1, Number(opts.pageSize) || 10)
+	const zone = String(opts.zone || '').trim()
 
 	const params = { page: page, pageSize: pageSize }
 	if (opts.keyword) params.keyword = String(opts.keyword).trim()
 	if (opts.group) params.group = opts.group
 	if (opts.local === true) params.local = 1
 	if (opts.iucn) params.iucn = String(opts.iucn).toUpperCase()
+	if (zone) params.zone = zone
 
 	const remote = await getRemote('/species', params)
 	const list = pickList(remote)
+
+	if (zone) {
+		const data = list.map((item) => normalizeSpecies(item, item.id)).filter(Boolean)
+		// 后端若已支持 zone，返回的一定全是该生境，直接用
+		const remoteSupportsZone = data.length > 0 &&
+			data.every((item) => item.habitatZone && item.habitatZone.key === zone)
+
+		if (remoteSupportsZone) {
+			const total = Number(remote && (remote.total !== undefined ? remote.total : remote.count)) || data.length
+			return {
+				data: data,
+				total: total,
+				page: page,
+				pageSize: pageSize,
+				hasMore: remote && remote.hasMore !== undefined ? remote.hasMore === true : page * pageSize < total
+			}
+		}
+
+		// 后端忽略 zone（返回了别的生境）：拉全量池，按生境 + 其余条件在本地筛
+		const pool = await fetchZonePool()
+		const filtered = pool.filter((item) =>
+			item.habitatZone && item.habitatZone.key === zone && matchLocalFilters(item, opts)
+		)
+		const start = (page - 1) * pageSize
+		const pageData = filtered.slice(start, start + pageSize)
+		return {
+			data: pageData,
+			total: filtered.length,
+			page: page,
+			pageSize: pageSize,
+			hasMore: start + pageData.length < filtered.length
+		}
+	}
+
 	if (list.length || (remote && Number(remote.total) >= 0)) {
 		const data = list.map((item) => normalizeSpecies(item, item.id)).filter(Boolean)
 		const total = Number(remote && (remote.total !== undefined ? remote.total : remote.count)) || data.length
@@ -777,7 +966,7 @@ export async function fetchSpeciesList(pageOrOptions = {}, pageSizeArg, keywordA
 			: page * pageSize < total
 		return { data: data, total: total, page: page, pageSize: pageSize, hasMore: hasMore }
 	}
-	return localList({ page, pageSize, keyword: opts.keyword, group: opts.group, local: opts.local, iucn: opts.iucn })
+	return localList({ page, pageSize, keyword: opts.keyword, group: opts.group, local: opts.local, iucn: opts.iucn, zone: zone })
 }
 
 /** 物种详情：后端没有或字段不全时用本地同 id 兜底 */
@@ -842,4 +1031,320 @@ export function findLocalSpeciesByName(name) {
 /** 供页面判断当前数据来自后端还是本地，用于提示条 */
 export function isOfflineMode() {
 	return !(SPECIES_API_READY && useHttp()) || remoteDisabled
+}
+
+/* ============================ 海洋科普微专栏 ============================ */
+
+/**
+ * 6 篇科普专栏的离线兜底数据。
+ * 优先请求后端 /species/articles，拿不到就用这份内置内容，
+ * 保证专栏入口任何时候都能点开、都有正文可读。
+ * related 里的 id 对应 server/seed/species.json 的真实物种 id。
+ */
+const LOCAL_ARTICLES = [
+	{
+		id: 'intertidal-guide',
+		title: '潮间带赶海观察指南：礁石上的藤壶、寄居蟹与牡蛎',
+		summary: '退潮后的两小时，是一片垂直分布的迷你森林。学会看懂潮位线，赶海就不只是捡贝壳。',
+		category: '潮间带观察',
+		minutes: 6,
+		cover: '/static/species/118-1.jpg',
+		author: '观海识物编辑部',
+		lead: '潮间带是陆地与海洋之间那条会呼吸的缝。它每天两次被海水淹没、两次暴露在空气里，住在这里的生物都得同时扛住干燥、暴晒、浪击和捕食者。看懂它们怎么"排班"，是赶海最有意思的部分。',
+		sections: [
+			{
+				title: '一条垂直的生存阶梯',
+				paragraphs: [
+					'从高潮线走到低潮线，短短十几米，环境差异比从山脚到山顶还剧烈。最上面是藤壶与滨螺的地盘，它们能闭壳保水熬过数小时暴晒；中间是牡蛎与贻贝组成的"水泥层"，靠彼此挤压抵御浪击；最下面才轮到海葵、海星和藻类。',
+					'所以"越往下物种越丰富"是对的，但越往下也越危险：湿滑的藻面、突然涨回来的潮水，都在下面等着。'
+				]
+			},
+			{
+				title: '藤壶：把自己浇筑在石头上',
+				paragraphs: [
+					'藤壶是甲壳动物，和虾蟹是亲戚，只是成年后不再搬家。它用自身分泌的胶质把自己粘死在礁石上，只留一对羽毛状的蔓足伸出壳口滤食。',
+					'退潮时它会紧闭壳板保住体内水分，看起来像一块白色小火山。别小看这层壳：船底一旦被它占领，油耗能涨两成，这也是它成为著名"污损生物"的原因。'
+				]
+			},
+			{
+				title: '寄居蟹：一辈子在找房子',
+				paragraphs: [
+					'寄居蟹的腹部柔软无壳，必须钻进空螺壳里保护自己。随着长大要不断换更大的壳，遇到合适的会"验房"：翻过来看壳口、敲一敲、量一量。',
+					'更有意思的是壳上的"室友"：有些海葵会附着在寄居蟹的壳上，随它移动、吃它剩下的食物，寄居蟹则获得刺细胞的保护——这是典型的互利共生。观察时请把翻开的石头放回原位，空壳也请放回去。'
+				]
+			},
+			{
+				title: '牡蛎礁：被低估的海岸基础设施',
+				paragraphs: [
+					'成片的牡蛎壳堆叠成礁，是天然的消浪堤。它们滤食水中的藻类与悬浮物，一只成年牡蛎一天能过滤上百升海水。',
+					'福建沿海的牡蛎养殖与野生牡蛎礁世代共存，但采捕、围填与污染让天然礁体大幅减少。赶海时看到的"整片白壳"，往往就是一段还在生长的海岸防线。'
+				]
+			}
+		],
+		related: [
+			{ id: 118, name: '藤壶' },
+			{ id: 115, name: '寄居蟹' },
+			{ id: 94, name: '福建牡蛎' },
+			{ id: 141, name: '中国鲎' }
+		]
+	},
+	{
+		id: 'coral-symbiosis',
+		title: '珊瑚不是植物也不是石头：虫黄藻与珊瑚礁的共生奇迹',
+		summary: '珊瑚虫体内住着上百万个单细胞藻类，它们交换的是一顿饭，也是一整片礁盘。',
+		category: '珊瑚礁生态',
+		minutes: 7,
+		cover: '/static/species/127-1.jpg',
+		author: '观海识物编辑部',
+		lead: '很多人第一次浮潜看到珊瑚，会以为那是彩色的岩石。其实每一丛珊瑚都是由成千上万个只有几毫米的珊瑚虫建成的，而它们真正的"房东"是住在体内的虫黄藻。',
+		sections: [
+			{
+				title: '一场双赢的交换',
+				paragraphs: [
+					'珊瑚虫是动物，靠触手捕食浮游生物；但它们九成以上的能量来自体内的虫黄藻。藻类进行光合作用，把糖类交给珊瑚虫；珊瑚虫则提供庇护所和氮磷养分。',
+					'这种共生让珊瑚礁以"贫瘠海水中的绿洲"著称——热带海域营养盐稀薄，正是这套内部循环撑起了整个礁盘生态系统。'
+				]
+			},
+			{
+				title: '白化：一场驱逐室友的事故',
+				paragraphs: [
+					'当水温持续偏高 1–2℃，虫黄藻的光合系统会失控产生毒素，珊瑚虫只能把它们赶出去。失去藻类色素的珊瑚露出白色的骨骼，这就是"珊瑚白化"。',
+					'白化不等于死亡：短期降温后珊瑚可以重新招募藻类恢复；但如果高温持续数周，珊瑚就会饿死。'
+				]
+			},
+			{
+				title: '造礁的速度与代价',
+				paragraphs: [
+					'造礁石珊瑚每年只能长几毫米到几厘米，一片成熟礁盘往往需要几百年到上千年。台风可以一夜折断它们，而恢复要按十年计。',
+					'福建东山、平潭一带的珊瑚群落处于热带礁分布的北缘，物种数不及南海，但对研究气候变化下的礁体北移很有价值。'
+				]
+			},
+			{
+				title: '观察时别做的事',
+				paragraphs: ['不要踩踏、不要抚摸；看到断枝可以扶正，但不要掰断带走。珊瑚一旦长时间离开海水就会死亡，请让它在原地继续生长。']
+			}
+		],
+		related: [
+			{ id: 127, name: '脑珊瑚' },
+			{ id: 120, name: '鹿角珊瑚' },
+			{ id: 130, name: '绿海葵' },
+			{ id: 128, name: '红珊瑚' }
+		]
+	},
+	{
+		id: 'coastal-birds',
+		title: '滨海飞羽：在滩涂与海空之间觅食的黑脸琵鹭与海鸟们',
+		summary: '潮沟、鱼塘与滩涂构成一张"候鸟补给网"。黑脸琵鹭每年往返数千公里，只为赶上退潮。',
+		category: '滨海湿地',
+		minutes: 6,
+		cover: '/static/species/79-1.jpg',
+		author: '观海识物编辑部',
+		lead: '把望远镜对准退潮后的滩涂，你会看到一场按潮汐排班的觅食接力：先是鸻鹬类在浅水区快速点啄，接着鹭类缓步压上，最后是琵鹭用勺子一样的嘴在水里左右扫动。',
+		sections: [
+			{
+				title: '黑脸琵鹭：一张自带"扫荡模式"的嘴',
+				paragraphs: [
+					'黑脸琵鹭最醒目的特征是那副长而扁平、末端像勺子的喙。它把喙半张着插入浅水，左右扫动，靠触觉捕捉小鱼虾——这种"触觉觅食"让它能在浑浊水体里高效进食。',
+					'全球种群一度不足 300 只，近年回升到 6000 只上下，仍被 IUCN 列为濒危（EN）。福建闽江口、福清湾、泉州湾都是它越冬的重要停歇地。'
+				]
+			},
+			{
+				title: '为什么是"闽南的冬天"',
+				paragraphs: [
+					'闽南沿海的滩涂、鱼塘和红树林正好落在东亚—澳大利西亚候鸟迁飞区的节点上。冬季水温相对温和、潮差大、滩涂生产力高，对候鸟来说是最划算的越冬站。',
+					'观鸟的最佳时段是涨潮前两小时：鸟被潮水赶到高处，距离更近、打扰更少。'
+				]
+			},
+			{
+				title: '白鹭与它的邻居们',
+				paragraphs: [
+					'白鹭是福建沿海最日常的风景，常在滩涂、稻田与鱼塘间来回。它脑后那两根细长的饰羽只在繁殖季出现，是判断成鸟与亚成鸟的好线索。',
+					'同一片湿地还住着苍鹭、大白鹭、燕鸥、鸻鹬等。它们通过"喙长 + 腿长 + 觅食动作"分层，减少相互竞争。'
+				]
+			},
+			{
+				title: '观鸟礼仪',
+				paragraphs: ['保持 30 米以上距离，不追逐、不播放鸟鸣录音引诱；无人机在候鸟停歇地普遍被劝阻。一次惊飞，鸟可能多消耗掉一整天觅食换来的能量。']
+			}
+		],
+		related: [
+			{ id: 79, name: '黑脸琵鹭' },
+			{ id: 78, name: '白鹭' }
+		]
+	},
+	{
+		id: 'pink-dolphin',
+		title: '“妈祖鱼”为什么是粉红色的？泉州湾与闽南海域的守护故事',
+		summary: '中华白海豚并不真的"白"。粉色来自皮下血管，而它与妈祖信仰、闽南渔村的联结比体色更动人。',
+		category: '闽海故事',
+		minutes: 5,
+		cover: '/static/species/3-1.jpg',
+		author: '观海识物编辑部',
+		lead: '闽南渔民把中华白海豚称作"妈祖鱼"：它常在渔船附近游弋，被认为是妈祖派来护航的使者。至今不少渔村仍保留"不捕、不伤"的老规矩。',
+		sections: [
+			{
+				title: '粉色的真相',
+				paragraphs: [
+					'中华白海豚出生时是深灰色，随着年龄增长逐渐褪去色素，到成年几乎全身浅色。皮肤变薄后，皮下血管的颜色透出来，加上运动时血流加快，就成了我们看到的粉白或粉红。',
+					'所以"越粉越老"这句民间说法大体是对的：粉红色是成年个体的标志。'
+				]
+			},
+			{
+				title: '为什么离不开河口',
+				paragraphs: [
+					'它是少数常年生活在河口咸淡水交汇区的小型海豚，靠回声定位在浑浊水域捕食鲻鱼、石首鱼等近岸鱼类。',
+					'这也意味着它的栖息地恰好是人类活动最密集的区域：港口、航道、围填海、渔网，全都与它重叠。'
+				]
+			},
+			{
+				title: '闽南的种群处境',
+				paragraphs: [
+					'厦门—泉州—漳州近海是中华白海豚的重要分布区之一。种群监测长期依赖目视调查与照片识别，个体数量少、繁殖率低，任何一次意外死亡对种群都是重创。',
+					'IUCN 将其列为易危（VU），我国列为国家一级保护野生动物。'
+				]
+			},
+			{
+				title: '普通人的三件事',
+				paragraphs: ['乘船出海时配合船长减速、不追逐围堵；发现搁浅或受伤个体立即联系当地渔政或海洋部门，不要徒手推回；少用一次性塑料，河口垃圾是它最主要的威胁之一。']
+			}
+		],
+		related: [
+			{ id: 3, name: '中华白海豚' },
+			{ id: 41, name: '大黄鱼' },
+			{ id: 142, name: '厦门文昌鱼' }
+		]
+	},
+	{
+		id: 'whale-fall',
+		title: '鲸落：一头巨鲸留给深海百年的温柔生态绿洲',
+		summary: '一具鲸尸沉到海底，会按"软组织—骨脂—硫化物"三个阶段养活一整套生态系，持续几十年到上百年。',
+		category: '深海生态',
+		minutes: 6,
+		cover: '/static/species/2-1.jpg',
+		author: '观海识物编辑部',
+		lead: '在食物极度匮乏的深海，一具鲸的尸体就像突然降落的补给站。科学家把它分解的过程命名为"鲸落"（whale fall）。',
+		sections: [
+			{
+				title: '第一阶段：移动清道夫',
+				paragraphs: ['鲸尸刚沉底时，盲鳗、睡鲨与端足类会在几个月内迅速啃食掉九成软组织。这个阶段营养最集中，生物量也最高。']
+			},
+			{
+				title: '第二阶段：机会主义者',
+				paragraphs: ['软组织吃完后，多毛类与甲壳类钻进残骸和沉积物取食残渣。这一阶段可以持续数年。']
+			},
+			{
+				title: '第三阶段：化能自养',
+				paragraphs: [
+					'鲸骨富含脂质，厌氧分解会缓慢释放硫化氢。硫化细菌靠它合成有机物，进而养活贻贝、管虫、铠甲虾——和热液喷口、冷泉是同一套逻辑。',
+					'这一阶段最长，可达几十年甚至上百年。也正因为在深海中提供了"硫化物绿洲"，鲸落被认为是深海物种扩散的踏脚石。'
+				]
+			},
+			{
+				title: '为什么鲸落越来越少见',
+				paragraphs: ['近现代商业捕鲸让大型鲸类种群锐减九成以上，鲸落数量随之骤降。今天研究鲸落，很大程度是在复原一个被抽掉了底座的深海生态。']
+			}
+		],
+		related: [
+			{ id: 2, name: '蓝鲸' },
+			{ id: 5, name: '抹香鲸' },
+			{ id: 6, name: '虎鲸' }
+		]
+	},
+	{
+		id: 'beach-safety',
+		title: '海边安全必修课：水母、海胆、魔鬼鱼与剧毒生物防范指南',
+		summary: '赶海与潜水最常见的受伤，大多来自"想摸一下"。认清这些生物，能把风险降到最低。',
+		category: '安全科普',
+		minutes: 5,
+		cover: '/static/species/123-1.jpg',
+		author: '观海识物编辑部',
+		lead: '海边绝大多数伤害不是生物主动攻击，而是人靠得太近、伸手去摸。了解几种高风险的沿海生物，比"勇敢"更有用。',
+		sections: [
+			{
+				title: '水母与箱水母：看不见的刺细胞',
+				paragraphs: [
+					'水母的触手上密布刺细胞，接触瞬间弹出刺丝注入毒液。箱水母毒性极强，可致心肺骤停。',
+					'被蜇后用大量海水冲洗（不要用淡水或酒精），去除残留触手，尽快就医。下水前留意海滩警示旗与当日水母通报。'
+				]
+			},
+			{
+				title: '海胆与魔鬼鱼：会扎人的刺',
+				paragraphs: [
+					'海胆的棘刺折断在皮肤里会引起感染，踩踏与翻石是最常见场景——穿包脚鞋能避免绝大部分。',
+					'魟类（俗称魔鬼鱼）尾部有带倒钩的毒棘，受踩踏才反击。在水中行走时采用"拖步"，给底栖生物让路。'
+				]
+			},
+			{
+				title: '芋螺与河鲀：吃出来的风险',
+				paragraphs: [
+					'芋螺用毒针捕食，活体采集曾有致死案例；河鲀内脏含河鲀毒素，无解药，务必只吃有资质的加工品。',
+					'这两类都以"严禁触碰 / 严禁随意食用"为准，不要因为好奇尝试。'
+				]
+			},
+			{
+				title: '三条通用守则',
+				paragraphs: ['一看不碰：任何不认识的海边生物都只用眼睛看；二穿装备：包脚鞋加防割手套；三留余地：永远给潮水留出退路，涨潮速度常被低估。']
+			}
+		],
+		related: [
+			{ id: 123, name: '箱水母' },
+			{ id: 119, name: '海月水母' },
+			{ id: 133, name: '紫海胆' },
+			{ id: 141, name: '中国鲎' }
+		]
+	}
+]
+
+/**
+ * 后端是否已经提供专栏接口（WP8a 的 /species/articles）。
+ * 没上线前不发起请求：既避免每次进首页都留一条 404，也保证专栏内容随时可读。
+ * WP8a 合并后改 true，就会优先用后端文章。
+ */
+const ARTICLES_API_READY = false
+
+/** 专栏列表：优先后端，失败回退内置 6 篇 */
+export async function fetchArticles() {
+	const remote = ARTICLES_API_READY ? await getRemote('/species/articles') : null
+	const list = remote && Array.isArray(remote.list) ? remote.list : pickList(remote)
+	if (list.length) {
+		return list.map((item) => ({
+			id: item.id || item.slug || '',
+			title: item.title || '',
+			summary: item.summary || item.excerpt || '',
+			category: item.category || '海洋科普',
+			minutes: Number(item.minutes) || 5,
+			cover: item.cover ? resolveMediaUrl(item.cover) : '/static/species/placeholder-1.png'
+		}))
+	}
+	return LOCAL_ARTICLES.map((item) => ({
+		id: item.id,
+		title: item.title,
+		summary: item.summary,
+		category: item.category,
+		minutes: item.minutes,
+		cover: item.cover
+	}))
+}
+
+/** 专栏详情：优先后端，失败回退内置正文 */
+export async function fetchArticleDetail(id) {
+	const key = String(id || '')
+	if (!key) return null
+	const remote = ARTICLES_API_READY ? await getRemote('/species/articles/' + encodeURIComponent(key)) : null
+	if (remote && remote.title) {
+		return {
+			id: remote.id || key,
+			title: remote.title,
+			summary: remote.summary || '',
+			category: remote.category || '海洋科普',
+			minutes: Number(remote.minutes) || 5,
+			cover: remote.cover ? resolveMediaUrl(remote.cover) : '/static/species/placeholder-1.png',
+			author: remote.author || '观海识物编辑部',
+			lead: remote.lead || remote.summary || '',
+			sections: toArray(remote.sections),
+			related: toArray(remote.related)
+		}
+	}
+	const local = LOCAL_ARTICLES.find((item) => item.id === key) || LOCAL_ARTICLES[0]
+	return Object.assign({}, local, { related: toArray(local.related) })
 }

@@ -14,6 +14,16 @@
 		</view>
 
 		<!-- 第一行：全部 + 福建沿海 + 12 个类群 -->
+		<!-- 生境快筛：从潮间带到深海 -->
+		<scroll-view class="filter-bar zone-bar" scroll-x enable-flex :show-scrollbar="false">
+			<view class="zone-chip" :class="{ active: !activeZone }" @click="selectZone('')">全部生境</view>
+			<view class="zone-chip" v-for="item in zoneOptions" :key="item.key" :class="{ active: activeZone === item.key }"
+				@click="selectZone(item.key)">
+				<text class="zone-chip-emoji">{{ item.emoji }}</text>
+				<text>{{ item.short }}</text>
+			</view>
+		</scroll-view>
+
 		<scroll-view class="filter-bar" scroll-x enable-flex :show-scrollbar="false">
 			<view class="filter-chip" :class="{ active: isAllGroups }" @click="selectGroup('')">全部</view>
 			<view class="filter-chip local" :class="{ active: activeLocal }" @click="toggleLocal">
@@ -59,7 +69,7 @@
 </template>
 
 <script>
-	import { fetchSpeciesList, fetchSpeciesGroups } from '@/api/species.js'
+	import { fetchSpeciesList, fetchSpeciesGroups, HABITAT_ZONES } from '@/api/species.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { debounce } from '@/utils/debounce.js'
@@ -84,6 +94,14 @@
 		{ key: 'other', name: '其他' }
 	]
 
+	/** 生境快筛：短名与 emoji 只用于这一行，完整名称在 api/species.js 的 HABITAT_ZONES 里 */
+	const ZONE_OPTIONS = [
+		{ key: 'intertidal', emoji: '🏖️', short: '潮间带赶海' },
+		{ key: 'coastal_air', emoji: '🪶', short: '滨海飞羽' },
+		{ key: 'reef_shallow', emoji: '🪸', short: '珊瑚礁浅海' },
+		{ key: 'pelagic_deep', emoji: '🌊', short: '远洋深海' }
+	]
+
 	const IUCN_OPTIONS = [
 		{ code: 'CR', label: '极危', color: '#D92D20' },
 		{ code: 'EN', label: '濒危', color: '#F04438' },
@@ -101,12 +119,15 @@
 				list: [],
 				total: 0,
 				groups: FALLBACK_GROUPS,
+				zoneOptions: ZONE_OPTIONS,
+				zones: HABITAT_ZONES,
 				iucnOptions: IUCN_OPTIONS,
 				searchText: '',
 				keyword: '',
 				activeGroup: '',
 				activeLocal: false,
 				activeIucn: '',
+				activeZone: '',
 				page: 1,
 				pageSize: 10,
 				isLoading: false,
@@ -124,12 +145,16 @@
 				return !this.activeGroup && !this.activeLocal
 			},
 			hasFilter() {
-				return !!(this.keyword || this.activeGroup || this.activeLocal || this.activeIucn)
+				return !!(this.keyword || this.activeGroup || this.activeLocal || this.activeIucn || this.activeZone)
 			},
 			resultSummary() {
 				const parts = []
 				if (this.keyword) parts.push('关键词「' + this.keyword + '」')
 				if (this.activeLocal) parts.push('福建沿海')
+				if (this.activeZone) {
+					const zone = this.zones.find((item) => item.key === this.activeZone)
+					parts.push(zone ? zone.name : this.activeZone)
+				}
 				if (this.activeGroup) {
 					const group = this.groups.find((item) => item.key === this.activeGroup)
 					parts.push(group ? group.name : this.activeGroup)
@@ -248,6 +273,7 @@
 				this.activeGroup = String(next.group || '')
 				this.activeLocal = next.local === true
 				this.activeIucn = String(next.iucn || '').toUpperCase()
+				this.activeZone = String(next.zone || '')
 				this.loaded = true
 				this.reload()
 			},
@@ -261,6 +287,10 @@
 				if (this.activeLocal) this.activeGroup = ''
 				this.reload()
 			},
+			selectZone(zone) {
+				this.activeZone = this.activeZone === zone ? '' : zone
+				this.reload()
+			},
 			selectIucn(code) {
 				this.activeIucn = this.activeIucn === code ? '' : code
 				this.reload()
@@ -272,6 +302,7 @@
 				this.activeGroup = ''
 				this.activeLocal = false
 				this.activeIucn = ''
+				this.activeZone = ''
 				this.reload()
 			},
 			/** 收藏标记：只拼一次 map，模板里 O(1) 判断 */
@@ -308,7 +339,8 @@
 						keyword: this.keyword,
 						group: this.activeGroup,
 						local: this.activeLocal,
-						iucn: this.activeIucn
+						iucn: this.activeIucn,
+						zone: this.activeZone
 					})
 					this.list = this.list.concat(this.decorate(res.data))
 					this.total = res.total
@@ -478,4 +510,32 @@
 		font-size: 24rpx;
 		color: #829AB1;
 	}
+	/* 生境快筛：比类群行更轻，作为"从潮间带到深海"的第一层入口 */
+	.zone-bar {
+		margin-bottom: 10rpx;
+	}
+
+	.zone-chip {
+		display: inline-flex;
+		align-items: center;
+		height: 54rpx;
+		padding: 0 22rpx;
+		margin-right: 12rpx;
+		font-size: 23rpx;
+		color: #0C4A60;
+		background-color: #E6F4F6;
+		border-radius: 999rpx;
+	}
+
+	.zone-chip.active {
+		color: #FFFFFF;
+		font-weight: 600;
+		background: linear-gradient(135deg, #0C4A60 0%, #0E8C9E 100%);
+	}
+
+	.zone-chip-emoji {
+		margin-right: 6rpx;
+		font-size: 22rpx;
+	}
+
 </style>

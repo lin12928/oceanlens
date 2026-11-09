@@ -7,6 +7,7 @@ export const ROUTES = {
 	LIST: '/pages/list/list',
 	PROFILE: '/pages/profile/profile',
 	DETAIL: '/pkg-species/detail/detail',
+	ARTICLE: '/pkg-species/article/article',
 	IDENTIFY: '/pkg-identify/identify/identify',
 	CHAT: '/pkg-chat/chat/chat',
 	LOGIN: '/pkg-user/login/login',
