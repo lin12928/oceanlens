@@ -1,0 +1,256 @@
+/**
+ * 校验产物并生成 tools/kb/report.md。
+ * 用法：node tools/kb/validate.mjs [--partial]
+ * 退出码 0 = 无错误；1 = 有错误（--partial 时只统计不判错，用于试跑）。
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { KB_DIR, SEED_DIR, MEDIA_DIR } from './lib/env.mjs'
+import { GROUPS, IUCN, readSpeciesCsv, LICENSE_WHITELIST } from './lib/data.mjs'
+import { readOk } from './lib/cache.mjs'
+
+const PARTIAL = process.argv.includes('--partial')
+
+/** 任务书要求的"福建沿海"必含清单 */
+const LOCAL_REQUIRED = [
+	'中华白海豚', '东亚江豚', '中国鲎', '厦门文昌鱼', '大黄鱼', '小黄鱼', '带鱼', '黄鳍鲷', '大弹涂鱼',
+	'日本鳗鲡', '三疣梭子蟹', '锯缘青蟹', '中国对虾', '福建牡蛎', '泥蚶', '缢蛏', '文蛤', '坛紫菜',
+	'海带', '秋茄', '白鹭', '黑脸琵鹭', '绿海龟', '真蛸', '曼氏无针乌贼'
+]
+
+const RANGES = {
+	summary: [40, 80],
+	intro: [150, 300],
+	morphology: [80, 200],
+	conservation: [60, 150]
+}
+
+function chars(text) {
+	return Array.from(String(text || '')).length
+}
+
+function load() {
+	const file = path.join(SEED_DIR, 'species.json')
+	if (!fs.existsSync(file)) throw new Error('缺少 server/seed/species.json，先跑步骤 5')
+	return JSON.parse(fs.readFileSync(file, 'utf8'))
+}
+
+export function validate(speciesList = load(), { partial = false } = {}) {
+	const errors = []
+	const warnings = []
+	const fixes = []
+	const missingStats = {}
+	const noImage = []
+	const groupCount = {}
+
+	const csv = readSpeciesCsv()
+	const csvById = new Map(csv.map((item) => [item.id, item]))
+
+	const seenId = new Set()
+	const seenName = new Set()
+
+	for (const item of speciesList) {
+		const label = '#' + item.id + ' ' + item.name
+		if (seenId.has(item.id)) errors.push(label + '：id 重复')
+		seenId.add(item.id)
+		if (seenName.has(item.name)) errors.push(label + '：中文名重复')
+		seenName.add(item.name)
+
+		groupCount[item.group] = (groupCount[item.group] || 0) + 1
+
+		// 必填
+		for (const key of ['name', 'latinName', 'group', 'summary', 'intro', 'morphology', 'conservation']) {
+			if (!item[key] || !String(item[key]).trim()) errors.push(label + '：缺字段 ' + key)
+		}
+		if (!item.taxonomy || !item.taxonomy.gbifKey) errors.push(label + '：缺 gbifKey')
+		if (!Array.isArray(item.images) || item.images.length === 0) noImage.push(item.name)
+
+		// 结构
+		if (!Array.isArray(item.funFacts) || item.funFacts.length !== 3) errors.push(label + '：funFacts 不是 3 条')
+		if (!Array.isArray(item.identifyTips) || item.identifyTips.length !== 2) errors.push(label + '：identifyTips 不是 2 条')
+		if (!Array.isArray(item.habits) || item.habits.length < 2) errors.push(label + '：habits 少于 2 组')
+		if (!Array.isArray(item.similar)) errors.push(label + '：similar 不是数组')
+
+		// 字数（"资料暂缺"不计长度错误，单独统计）
+		for (const [key, [min, max]] of Object.entries(RANGES)) {
+			const value = String(item[key] || '')
+			if (value === '资料暂缺') continue
+			const n = chars(value)
+			if (n < min || n > max) warnings.push(label + '：' + key + ' 字数 ' + n + '（要求 ' + min + '–' + max + '）')
+		}
+
+		// 资料暂缺统计
+		const statKeys = ['length', 'weight', 'lifespan', 'depth', 'distribution', 'habitat', 'diet']
+		for (const key of statKeys) {
+			const value = item.stats && item.stats[key]
+			if (!value || value === '资料暂缺') missingStats[key] = (missingStats[key] || 0) + 1
+		}
+
+		// 图片许可 + 文件存在
+		for (const image of item.images || []) {
+			if (LICENSE_WHITELIST.indexOf(image.license) < 0) {
+				errors.push(label + '：图片许可不在白名单 ' + image.license)
+			}
+			for (const file of [image.thumb, image.large]) {
+				if (!file || !fs.existsSync(path.join(MEDIA_DIR, file))) {
+					errors.push(label + '：图片文件缺失 ' + file)
+				}
+			}
+			if (!image.author) warnings.push(label + '：图片缺作者')
+		}
+
+		// 文本卫生
+		const texts = [item.summary, item.intro, item.morphology, item.conservation]
+			.concat(item.funFacts || [])
+			.concat((item.identifyTips || []).map(String))
+			.concat((item.habits || []).map((pair) => (Array.isArray(pair) ? pair[1] : '')))
+			.join(' ')
+		if (/作为\s*AI|作为一个\s*AI|AI\s*生成|语言模型/i.test(texts)) errors.push(label + '：出现"作为 AI"类字样')
+		const englishRun = texts.match(/[A-Za-z][A-Za-z ,.'-]{40,}/g)
+		if (englishRun) {
+			// 允许拉丁学名与专有名词，长英文句子才算问题
+			const bad = englishRun.filter((run) => run.split(/\s+/).length >= 6)
+			if (bad.length) warnings.push(label + '：疑似英文残句 ' + bad[0].slice(0, 40))
+		}
+
+		// IUCN 与 Wikidata 一致
+		const source = readOk('sources', item.id)
+		if (source && source.iucn && source.iucn.code && source.iucn.code !== item.iucn.code) {
+			fixes.push(label + '：IUCN 由 ' + item.iucn.code + ' 改为 ' + source.iucn.code + '（以 Wikidata 为准）')
+			item.iucn = { code: source.iucn.code, label: (IUCN[source.iucn.code] || {}).label || '' }
+		}
+		if (!IUCN[item.iucn.code]) errors.push(label + '：IUCN 代码非法 ' + item.iucn.code)
+
+		// 与 CSV 一致性
+		const row = csvById.get(item.id)
+		if (!row) errors.push(label + '：CSV 里没有这个 id')
+		else if (row.latin !== item.latinName) errors.push(label + '：学名与 CSV 不一致')
+	}
+
+	// 类群配额
+	for (const group of GROUPS) {
+		const count = groupCount[group.key] || 0
+		if (count !== group.quota) errors.push('类群 ' + group.key + ' 数量 ' + count + '，要求 ' + group.quota)
+	}
+	const unknownGroups = Object.keys(groupCount).filter((key) => !GROUPS.some((group) => group.key === key))
+	if (unknownGroups.length) errors.push('未知类群：' + unknownGroups.join(','))
+
+	// 福建沿海
+	const localNames = speciesList.filter((item) => item.local).map((item) => item.name)
+	if (localNames.length < 25) errors.push('local=1 只有 ' + localNames.length + ' 种，要求 ≥25')
+	const missingLocal = LOCAL_REQUIRED.filter((name) => localNames.indexOf(name) < 0)
+	if (missingLocal.length) errors.push('福建沿海必含清单缺少：' + missingLocal.join('、'))
+
+	// 总量与体积
+	const total = speciesList.length
+	if (total !== 150) errors.push('species.json 共 ' + total + ' 条，要求 150')
+	let mediaBytes = 0
+	let mediaCount = 0
+	if (fs.existsSync(MEDIA_DIR)) {
+		for (const file of fs.readdirSync(MEDIA_DIR)) {
+			mediaBytes += fs.statSync(path.join(MEDIA_DIR, file)).size
+			mediaCount++
+		}
+	}
+	if (mediaBytes > 40 * 1024 * 1024) errors.push('server/seed/media 总大小 ' + Math.round(mediaBytes / 1048576) + 'MB，超过 40MB')
+
+	const statTotal = speciesList.length * 7
+	const statMissing = Object.values(missingStats).reduce((sum, value) => sum + value, 0)
+	const missingRatio = statTotal ? statMissing / statTotal : 0
+
+	if (noImage.length > 10) errors.push('无图物种 ' + noImage.length + ' 种，要求 ≤10')
+	if (missingRatio > 0.1) errors.push('"资料暂缺" 字段占比 ' + (missingRatio * 100).toFixed(1) + '%，要求 ≤10%')
+
+	if (partial) {
+		// 试跑模式：只把统计打出来，不判错
+	}
+
+	return {
+		errors,
+		warnings,
+		fixes,
+		groupCount,
+		noImage,
+		missingStats,
+		missingRatio,
+		mediaBytes,
+		mediaCount,
+		total,
+		localCount: localNames.length,
+		generatedAt: new Date().toISOString()
+	}
+}
+
+export function writeReport(result) {
+	const lines = []
+	lines.push('# 知识库生成报告')
+	lines.push('')
+	lines.push('生成时间：' + result.generatedAt)
+	lines.push('')
+	lines.push('## 总览')
+	lines.push('')
+	lines.push('| 项 | 值 |')
+	lines.push('| --- | --- |')
+	lines.push('| 物种数 | ' + result.total + ' / 150 |')
+	lines.push('| 福建沿海物种 | ' + result.localCount + '（要求 ≥25） |')
+	lines.push('| 有图物种 | ' + (result.total - result.noImage.length) + ' |')
+	lines.push('| 无图物种 | ' + result.noImage.length + '（要求 ≤10） |')
+	lines.push('| 配图文件数 | ' + result.mediaCount + '（thumbs + large） |')
+	lines.push('| media 总大小 | ' + (result.mediaBytes / 1048576).toFixed(2) + ' MB（要求 ≤40MB） |')
+	lines.push('| "资料暂缺" 占比 | ' + (result.missingRatio * 100).toFixed(1) + '%（要求 ≤10%） |')
+	lines.push('| 错误 | ' + result.errors.length + ' |')
+	lines.push('| 警告 | ' + result.warnings.length + ' |')
+	lines.push('| 自动修正 | ' + result.fixes.length + ' |')
+	lines.push('')
+	lines.push('## 各类群数量')
+	lines.push('')
+	lines.push('| 类群 | 实际 | 配额 |')
+	lines.push('| --- | --- | --- |')
+	for (const group of GROUPS) {
+		lines.push('| ' + group.name + '（' + group.key + '） | ' + (result.groupCount[group.key] || 0) + ' | ' + group.quota + ' |')
+	}
+	lines.push('')
+	lines.push('## 无图物种')
+	lines.push('')
+	lines.push(result.noImage.length ? result.noImage.map((name) => '- ' + name).join('\n') : '无')
+	lines.push('')
+	lines.push('## "资料暂缺" 统计（按字段）')
+	lines.push('')
+	const keys = ['length', 'weight', 'lifespan', 'depth', 'distribution', 'habitat', 'diet']
+	lines.push('| 字段 | 缺失条数 |')
+	lines.push('| --- | --- |')
+	for (const key of keys) lines.push('| ' + key + ' | ' + (result.missingStats[key] || 0) + ' |')
+	lines.push('')
+	lines.push('## 自动修正记录')
+	lines.push('')
+	lines.push(result.fixes.length ? result.fixes.map((text) => '- ' + text).join('\n') : '无')
+	lines.push('')
+	lines.push('## 错误')
+	lines.push('')
+	lines.push(result.errors.length ? result.errors.map((text) => '- ' + text).join('\n') : '无')
+	lines.push('')
+	lines.push('## 警告')
+	lines.push('')
+	lines.push(result.warnings.length ? result.warnings.map((text) => '- ' + text).join('\n') : '无')
+	lines.push('')
+
+	const file = path.join(KB_DIR, 'report.md')
+	fs.writeFileSync(file, lines.join('\n'), 'utf8')
+	return file
+}
+
+if (process.argv[1] && process.argv[1].endsWith('validate.mjs')) {
+	try {
+		const result = validate(undefined, { partial: PARTIAL })
+		const file = writeReport(result)
+		console.log('校验完成：错误 ' + result.errors.length + '，警告 ' + result.warnings.length + '，自动修正 ' + result.fixes.length)
+		console.log('报告已写入 ' + file)
+		if (result.errors.length) {
+			for (const text of result.errors.slice(0, 20)) console.log('   ✗ ' + text)
+			process.exitCode = PARTIAL ? 0 : 1
+		}
+	} catch (error) {
+		console.error('校验失败：' + (error && error.message ? error.message : error))
+		process.exitCode = 1
+	}
+}
