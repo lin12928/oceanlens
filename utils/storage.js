@@ -5,6 +5,8 @@
  * - 写入失败（例如超配额）返回 false，由业务自己决定是否降级。
  */
 
+import { logWarn } from '@/utils/logger.js'
+
 /** 游客（未登录）的历史缓存用这个伪 uid */
 export const GUEST_UID = 'guest'
 
@@ -33,7 +35,7 @@ export function read(key, fallback = '') {
 		const value = uni.getStorageSync(key)
 		return value === '' || value === null || value === undefined ? fallback : value
 	} catch (e) {
-		console.warn('[storage] 读取失败:', key, e)
+		logWarn('[storage] 读取失败 ' + key, e)
 		return fallback
 	}
 }
@@ -43,7 +45,7 @@ export function write(key, value) {
 		uni.setStorageSync(key, value)
 		return true
 	} catch (e) {
-		console.warn('[storage] 写入失败:', key, e)
+		logWarn('[storage] 写入失败 ' + key, e)
 		return false
 	}
 }
@@ -52,7 +54,7 @@ export function remove(key) {
 	try {
 		uni.removeStorageSync(key)
 	} catch (e) {
-		console.warn('[storage] 删除失败:', key, e)
+		logWarn('[storage] 删除失败 ' + key, e)
 	}
 }
 

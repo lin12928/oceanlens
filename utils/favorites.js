@@ -2,6 +2,7 @@ import { AUTH_MODE } from '@/config/app.js'
 import { KEYS, readJSON, remove, writeJSON } from '@/utils/storage.js'
 import { fetchFavorites, addFavorite, removeFavorite, clearFavorites as clearRemoteFavorites } from '@/api/user.js'
 import { toast } from '@/utils/toast.js'
+import { logWarn } from '@/utils/logger.js'
 
 /**
  * 收藏按用户隔离，本地存 [{ id, createdAt }]。
@@ -136,7 +137,7 @@ export async function syncFavorites(uid) {
 		try {
 			await addFavorite(id)
 		} catch (e) {
-			console.warn('[favorites] 补传失败:', id, e)
+			logWarn('[favorites] 补传失败 ' + id, e)
 		}
 	}
 	return merged.map((item) => item.id)

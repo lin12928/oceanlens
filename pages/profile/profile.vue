@@ -126,6 +126,7 @@
 	import { resolveAvatar } from '@/utils/avatar.js'
 	import { requireLogin } from '@/utils/auth-guard.js'
 	import { toast } from '@/utils/toast.js'
+	import { logWarn } from '@/utils/logger.js'
 
 	export default {
 		setup() {
@@ -190,7 +191,7 @@
 						this.serverJoinDays = Number(stats.joinDays) || 0
 					} catch (e) {
 						// 后端不可用就保留本地统计，页面不崩
-						console.warn('[profile] 读取服务端统计失败:', e)
+						logWarn('[profile] 读取服务端统计失败', e)
 					}
 				}
 			},
