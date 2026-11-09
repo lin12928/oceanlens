@@ -7,30 +7,41 @@
 				<view class="info-desc">拍摄或上传一张海洋生物照片，AI 帮你识别它的种类</view>
 			</view>
 			<view class="history-btn" @click="goToHistory">
-				<text class="history-icon">🕒</text>
+				<image class="history-icon" src="/static/icons/history.svg" mode="aspectFit"></image>
 				<text>历史</text>
 			</view>
+		</view>
+
+		<!-- 相机 / 相册用途说明：首次点击选图前提示一次（U4 合规项） -->
+		<view class="camera-notice" v-if="showCameraNotice">
+			<image class="notice-icon" src="/static/icons/camera.svg" mode="aspectFit"></image>
+			<view class="notice-body">
+				<view class="notice-title">关于相机与相册</view>
+				<view class="notice-text">用于拍摄或读取海洋生物照片以进行物种识别，不会在未经操作时后台调用相机；图片只在本机转换后提交识别，不做其他用途。</view>
+			</view>
+			<text class="notice-close" @click="showCameraNotice = false">✕</text>
 		</view>
 
 		<!-- 图片预览区 -->
 		<view class="preview-box" @click="chooseImage" v-if="!resultData">
 			<image v-if="imagePath" class="preview-img" :src="imagePath" mode="aspectFit"></image>
 			<view v-else class="preview-placeholder">
-				<text class="icon">📷</text>
+				<image class="placeholder-icon" src="/static/icons/camera.svg" mode="aspectFit"></image>
 				<text class="text">点击拍照或上传图片</text>
 			</view>
 		</view>
 
 		<!-- 操作区域 -->
 		<view class="action-area" v-if="!resultData">
-			<view class="status-tip warning" v-if="!imagePath"><text>⚠️ 请先选择一张海洋生物的照片</text></view>
-			<view class="status-tip success" v-else-if="imagePath && !isRecognizing"><text>✅ 图片已准备就绪</text></view>
-			<view class="status-tip recognizing" v-else-if="isRecognizing"><text>🔄 AI 正在努力识别中...</text></view>
+			<view class="status-tip warning" v-if="!imagePath"><text>请先选择一张海洋生物的照片</text></view>
+			<view class="status-tip success" v-else-if="imagePath && !isRecognizing"><text>图片已准备就绪</text></view>
+			<view class="status-tip recognizing" v-else-if="isRecognizing"><text>AI 正在努力识别中…</text></view>
 
 			<view class="btn-group">
 				<view class="btn primary" v-if="!imagePath" @click="chooseImage">选择图片</view>
 				<view class="btn recognize-btn" v-else-if="!isRecognizing" @click="startRecognize">
-					<text class="sparkle">✨</text> 开始识别
+					<image class="btn-icon" src="/static/icons/sparkle.svg" mode="aspectFit"></image>
+					<text>开始识别</text>
 				</view>
 				<view class="btn secondary" v-if="imagePath && !isRecognizing" @click="resetImage">重新选择</view>
 			</view>
@@ -38,15 +49,20 @@
 
 		<!-- ================= 识别结果区域 ================= -->
 		<view class="result-area" v-if="resultData && !isRecognizing">
-			<!-- 最佳匹配 -->
-			<view class="best-match-card" @click="goToSpeciesDetail(resultData.best.id)">
-				<view class="best-title"><text class="tag-icon">🎯</text> 最佳匹配</view>
+			<!-- 最佳匹配：已收录本库物种 -->
+			<view class="best-match-card" v-if="!resultData.best.unknown">
+				<view class="best-title">
+					<text class="best-title-text">最佳匹配</text>
+					<IucnBadge v-if="resultData.best.iucn" :code="resultData.best.iucn.code" :label="resultData.best.iucn.label"
+						size="sm"></IucnBadge>
+				</view>
 				<view class="best-content">
 					<view class="best-left">
-						<image class="best-img" :src="resultData.best.image" mode="aspectFill"></image>
+						<image class="best-img" :src="resultData.best.image" mode="aspectFill" @error="onBestImgError"></image>
 						<view class="best-info">
 							<view class="best-name">{{ resultData.best.name }}</view>
-							<view class="best-cat">{{ resultData.best.category }}</view>
+							<view class="best-cat" v-if="resultData.best.latinName">{{ resultData.best.latinName }}</view>
+							<view class="best-cat" v-else>{{ resultData.best.category }}</view>
 						</view>
 					</view>
 					<view class="best-score">
@@ -54,13 +70,47 @@
 						<view class="score-label">% 置信度</view>
 					</view>
 				</view>
-				<view class="check-detail">{{ resultData.best.unknown ? '该物种暂未收录，已记录识别名称' : '点击查看物种详情 >' }}</view>
+				<view class="best-actions">
+					<view class="best-btn primary" @click="goToSpeciesDetail(resultData.best.id)">查看图鉴详情</view>
+					<view class="best-btn ai" @click="askAi(resultData.best.name)">
+						<image class="btn-icon" src="/static/icons/sparkle.svg" mode="aspectFit"></image>
+						<text>问问 AI</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 最佳匹配：本库暂未收录 -->
+			<view class="best-match-card unknown" v-else>
+				<view class="best-title">
+					<text class="best-title-text">识别结果</text>
+					<text class="unknown-tag">暂未收录</text>
+				</view>
+				<view class="best-content">
+					<view class="best-left">
+						<image class="best-img" :src="resultData.best.image" mode="aspectFill"></image>
+						<view class="best-info">
+							<view class="best-name">{{ resultData.best.name }}</view>
+							<view class="best-cat">知识库暂未收录该物种详细词条</view>
+						</view>
+					</view>
+					<view class="best-score">
+						<view class="score-num">{{ resultData.best.score }}</view>
+						<view class="score-label">% 置信度</view>
+					</view>
+				</view>
+				<view class="best-actions">
+					<view class="best-btn ai wide" @click="askAi(resultData.best.name)">
+						<image class="btn-icon" src="/static/icons/sparkle.svg" mode="aspectFit"></image>
+						<text>向 AI 了解「{{ resultData.best.name }}」</text>
+					</view>
+				</view>
 			</view>
 
 			<!-- 其他可能 -->
-			<view class="other-title" v-if="resultData.others.length > 0"><text class="list-icon">📊</text> 其他可能</view>
+			<view class="other-title" v-if="resultData.others.length > 0">其他可能</view>
 			<view class="other-list" v-if="resultData.others.length > 0">
-				<view class="other-item" v-for="(item, index) in resultData.others" :key="item.id" @click="goToSpeciesDetail(item.id)">
+				<view class="other-item" v-for="(item, index) in resultData.others" :key="item.id || index"
+					@click="goToSpeciesDetail(item.id)">
 					<text class="item-index">{{ index + 2 }}</text>
 					<image class="item-img" :src="item.image" mode="aspectFill"></image>
 					<text class="item-name">{{ item.name }}</text>
@@ -95,12 +145,12 @@
 </template>
 
 <script>
-	import { speciesList } from '@/mock/data.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
 	import { addRecord } from '@/utils/recognitions.js'
 	import { identify } from '@/api/ai.js'
+	import { findLocalSpeciesByName } from '@/api/species.js'
 
 	export default {
 		setup() {
@@ -113,12 +163,25 @@
 				base64Data: '',
 				isRecognizing: false,
 				errorMessage: '',
-				resultData: null
+				resultData: null,
+				// 进程内只提示一次相机/相册用途，之后不再打扰
+				cameraNoticeShown: false,
+				showCameraNotice: false
 			}
 		},
 		methods: {
 			chooseImage() {
 				if (this.isRecognizing) return;
+				// 首次点选图先说明相机与相册用途，用户看过后不再重复
+				if (!this.cameraNoticeShown) {
+					this.cameraNoticeShown = true
+					this.showCameraNotice = true
+				}
+				this.openPicker();
+			},
+
+			/** 真正拉起相机 / 相册 */
+			openPicker() {
 				uni.chooseImage({
 					count: 1,
 					sizeType: ['compressed'],
@@ -319,19 +382,32 @@
 				}
 			},
 
-			// 将百度识别的名字匹配到本地 mock 数据
+			// 把识别结果对到知识库词条：优先后端返回的 matched，其次本地按名称与别名匹配
 			matchSpecies(resultItem) {
+				const remote = resultItem && resultItem.matched;
+				if (remote && (remote.id !== undefined && remote.id !== null)) {
+					return {
+						id: remote.id,
+						name: remote.name || resultItem.name || '未知物种',
+						latinName: remote.latinName || '',
+						category: remote.groupName || remote.category || '',
+						iucn: remote.iucn || null,
+						image: remote.thumb || remote.image || '/static/species/placeholder-1.png',
+						score: resultItem.score
+					};
+				}
+
 				const name = String((resultItem && resultItem.name) || '');
-				const local = speciesList.find(s =>
-					s.name.includes(name) || name.includes(s.name)
-				);
+				const local = findLocalSpeciesByName(name);
 
 				if (local) {
 					return {
 						id: local.id,
 						name: local.name,
-						category: local.category,
-						image: local.image,
+						latinName: local.latinName,
+						category: local.groupName || local.category || '',
+						iucn: local.iucn || null,
+						image: local.thumb || local.image,
 						score: resultItem.score
 					};
 				}
@@ -340,11 +416,25 @@
 				return {
 					id: null,
 					name: name || '未知物种',
+					latinName: '',
 					category: '暂未收录',
+					iucn: null,
 					image: '/static/species/placeholder-1.png',
 					score: resultItem ? resultItem.score : '',
 					unknown: true
 				};
+			},
+
+			onBestImgError() {
+				if (this.resultData && this.resultData.best) {
+					this.resultData.best.image = '/static/species/placeholder-1.png';
+				}
+			},
+
+			/** 结果页 → AI 对话页，把识别出来的物种名带过去自动提问 */
+			askAi(name) {
+				if (!name) return;
+				go(ROUTES.CHAT + '?ask=' + encodeURIComponent(name));
 			},
 
 			goToSpeciesDetail(id) {
@@ -423,11 +513,18 @@
 	.info-title { font-size: 36rpx; font-weight: bold; color: #fff; margin-bottom: 15rpx; }
 	.info-desc { font-size: 26rpx; color: #A3DFEA; }
 	.history-btn { display: flex; align-items: center; background-color: rgba(255, 255, 255, 0.2); padding: 10rpx 24rpx; border-radius: 40rpx; color: #fff; font-size: 26rpx; }
-	.history-icon { margin-right: 8rpx; font-size: 28rpx; }
+	.history-icon { width: 30rpx; height: 30rpx; margin-right: 8rpx; border-radius: 50%; background-color: rgba(255, 255, 255, 0.92); padding: 3rpx; box-sizing: border-box; }
+	.camera-notice { display: flex; align-items: flex-start; padding: 22rpx 24rpx; margin-bottom: 24rpx; background-color: #FFF8EC; border: 1rpx solid #FAE2B8; border-left: 6rpx solid #F79009; border-radius: 16rpx; }
+	.notice-icon { width: 36rpx; height: 36rpx; margin-right: 14rpx; flex-shrink: 0; }
+	.notice-body { flex: 1; min-width: 0; }
+	.notice-title { font-size: 26rpx; font-weight: 600; color: #8A5A00; margin-bottom: 6rpx; }
+	.notice-text { font-size: 22rpx; line-height: 1.6; color: #8A5A00; }
+	.notice-close { padding: 0 6rpx; font-size: 24rpx; color: #B98A3A; }
+
 	.preview-box { width: 100%; height: 500rpx; background-color: #fff; border: 2rpx dashed #b3d8ff; border-radius: 20rpx; display: flex; justify-content: center; align-items: center; margin-bottom: 30rpx; overflow: hidden; }
 	.preview-img { width: 100%; height: 100%; }
 	.preview-placeholder { display: flex; flex-direction: column; align-items: center; color: #999; }
-	.preview-placeholder .icon { font-size: 80rpx; margin-bottom: 20rpx; }
+	.placeholder-icon { width: 96rpx; height: 96rpx; margin-bottom: 20rpx; opacity: 0.85; }
 	.preview-placeholder .text { font-size: 28rpx; }
 	.action-area { display: flex; flex-direction: column; align-items: center; margin-bottom: 40rpx; }
 	.status-tip { font-size: 26rpx; padding: 15rpx 30rpx; border-radius: 40rpx; margin-bottom: 30rpx; width: 100%; text-align: center; }
@@ -439,11 +536,19 @@
 	.btn.primary { background-color: #1A4B5C; color: #fff; }
 	.btn.secondary { background-color: #E8F0F2; color: #1A4B5C; }
 	.btn.recognize-btn { background-color: #0E8C9E; color: #fff; }
-	.sparkle { margin-right: 10rpx; font-size: 34rpx; }
+	.btn-icon { width: 30rpx; height: 30rpx; margin-right: 10rpx; }
+	.btn.recognize-btn .btn-icon { background-color: rgba(255, 255, 255, 0.92); border-radius: 50%; padding: 3rpx; box-sizing: border-box; }
 	.result-area { margin-top: 20rpx; }
 	.best-match-card { background-color: #fff; border-radius: 20rpx; padding: 30rpx; margin-bottom: 30rpx; box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.05); position: relative; }
-	.best-title { display: inline-flex; align-items: center; background-color: #1A4B5C; color: #fff; font-size: 24rpx; padding: 6rpx 16rpx; border-radius: 20rpx; margin-bottom: 20rpx; }
-	.tag-icon { margin-right: 6rpx; }
+	.best-title { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin-bottom: 20rpx; }
+	.best-title-text { font-size: 28rpx; font-weight: 700; color: #1A4B5C; }
+	.unknown-tag { padding: 4rpx 16rpx; font-size: 20rpx; color: #627D98; background-color: #EDF2F7; border-radius: 999rpx; }
+	.best-actions { display: flex; gap: 16rpx; margin-top: 24rpx; padding-top: 22rpx; border-top: 1rpx solid #EEF2F6; }
+	.best-btn { flex: 1; height: 80rpx; display: flex; align-items: center; justify-content: center; border-radius: 999rpx; font-size: 26rpx; font-weight: 600; }
+	.best-btn.primary { background-color: #0E8C9E; color: #FFFFFF; }
+	.best-btn.ai { background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%); color: #FFFFFF; }
+	.best-btn.ai .btn-icon { background-color: rgba(255, 255, 255, 0.92); border-radius: 50%; padding: 3rpx; box-sizing: border-box; }
+	.best-btn.wide { flex: 1; }
 	.best-content { display: flex; justify-content: space-between; align-items: center; }
 	.best-left { display: flex; align-items: center; }
 	.best-img { width: 100rpx; height: 100rpx; border-radius: 50%; margin-right: 20rpx; }
@@ -452,9 +557,7 @@
 	.best-score { text-align: right; color: #1A4B5C; }
 	.score-num { font-size: 50rpx; font-weight: bold; }
 	.score-label { font-size: 24rpx; color: #888; }
-	.check-detail { text-align: center; font-size: 24rpx; color: #1A4B5C; margin-top: 20rpx; padding-top: 20rpx; border-top: 1rpx solid #eee; }
 	.other-title { font-size: 30rpx; font-weight: bold; color: #333; margin-bottom: 20rpx; display: flex; align-items: center; }
-	.list-icon { margin-right: 10rpx; }
 	.other-list { background-color: #fff; border-radius: 20rpx; padding: 10rpx 20rpx; margin-bottom: 30rpx; box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.03); }
 	.other-item { display: flex; align-items: center; padding: 20rpx 0; border-bottom: 1rpx solid #f0f0f0; }
 	.other-item:last-child { border-bottom: none; }
