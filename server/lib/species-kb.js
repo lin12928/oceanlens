@@ -111,14 +111,12 @@ function refreshIndex() {
 function pickImage(species) {
 	const first = species && Array.isArray(species.images) ? species.images[0] : null
 	if (first && first.thumb && mediaExists(first.thumb)) return '/media/' + first.thumb
-	if (species && species.id <= 25) return '/static/species/' + species.id + '.png'
 	return PLACEHOLDER_IMAGE
 }
 
 function pickHeroImage(species) {
 	const first = species && Array.isArray(species.images) ? species.images[0] : null
 	if (first && first.large && mediaExists(first.large)) return '/media/' + first.large
-	if (species && species.id <= 25) return '/static/species/' + species.id + '-gallery.png'
 	return PLACEHOLDER_IMAGE
 }
 
