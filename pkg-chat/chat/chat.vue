@@ -43,6 +43,8 @@
 						<view class="message-meta">
 							<text v-if="item.stopped && item.content" class="stopped-tag">已停止</text>
 							<text class="message-time">{{ item.createTime }}</text>
+							<TtsButton v-if="item.type === 'ai' && item.content && !item.error && !item.welcome" compact
+								:tts-id="'chat-' + item.id" :text="item.content" label="朗读"></TtsButton>
 						</view>
 						<view v-if="item.error" class="error-actions">
 							<text class="error-link" @click="retry(item)">重试</text>
@@ -213,11 +215,11 @@
 				modelError: '',
 				styles: STYLES,
 				suggestions: [
-					'企鹅算是鸟类吗？',
-					'海龟能活多少年？',
-					'螃蟹为什么横着走？',
-					'鲸鱼一口气能潜多深？',
-					'海星断开还能长回来吗？'
+					'藤壶为什么粘在礁石上不会掉？',
+					'寄居蟹为什么要一直换壳？',
+					'珊瑚到底是动物还是植物？',
+					'黑脸琵鹭为什么被列为濒危？',
+					'中华白海豚为什么是粉红色的？'
 				]
 			}
 		},
@@ -337,7 +339,7 @@
 				this.requesting = false
 				this.currentTask = null
 				const engine = this.config.engine === 'llm' ? '在线模型「' + (this.config.model || '默认') + '」' : '本地复读'
-				this.pushMessage('ai', '你好！我是海洋生物知识助手 🐬 当前是「' + engine + '」，有什么想了解的海洋生物，尽管问我吧～', { welcome: true })
+				this.pushMessage('ai', '你好！我是观海识物 AI 生态助手 🐬 从潮间带的藤壶寄居蟹到深海鲸类都能聊，当前是「' + engine + '」，想了解什么？', { welcome: true })
 			},
 			pushMessage(type, content, extra = {}) {
 				const id = this.nextId++
@@ -813,6 +815,7 @@
 	}
 
 	.message-meta {
+		gap: 12rpx;
 		display: flex;
 		align-items: center;
 		margin-top: 4px;

@@ -1,25 +1,24 @@
 <template>
 	<view class="content">
-		<!-- 轮播图：数据经 api/species.js 异步取，加载中先占位 -->
-		<swiper v-if="bannerList.length" class="banner-swiper" indicator-dots autoplay circular
-			indicator-active-color="#ffffff">
-			<swiper-item v-for="item in bannerList" :key="item.id" @click="handleBanner(item)">
-				<view class="banner-item" :style="{ background: item.bg }">
-					<view class="banner-title">{{ item.title }}</view>
-					<view class="banner-subtitle">{{ item.subtitle }}</view>
-				</view>
-			</swiper-item>
-		</swiper>
-		<view v-else class="banner-swiper banner-placeholder">
-			<text class="placeholder-text">{{ loading ? '轮播加载中…' : '暂无推荐内容' }}</text>
-		</view>
+		<!-- 深海博物长卷头图：弧形渐变 + 悬浮毛玻璃搜索 -->
+		<view class="hero">
+			<view class="hero-sky"></view>
+			<view class="hero-wave wave-1"></view>
+			<view class="hero-wave wave-2"></view>
+			<view class="hero-wave wave-3"></view>
 
-		<!-- 搜索框 -->
-		<view class="search-box">
-			<image class="search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
-			<input class="search-input" type="text" placeholder="搜索物种名称，如：海豚" v-model="searchText"
-				confirm-type="search" @confirm="handleSearch" />
-			<view class="search-btn" @click="handleSearch">搜索</view>
+			<view class="hero-body">
+				<view class="hero-eyebrow">观海识物 · OBSERVE THE SEA</view>
+				<view class="hero-title">观海识物</view>
+				<view class="hero-sub">从海岸潮间带、滨海飞羽到蔚蓝深海 · 收录 {{ totalSpecies || 150 }} 种权威图鉴</view>
+
+				<view class="hero-search">
+					<image class="hero-search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
+					<input class="hero-search-input" type="text" placeholder="搜物种 / 学名，如：藤壶、中华白海豚"
+						placeholder-class="hero-search-ph" v-model="searchText" confirm-type="search" @confirm="handleSearch" />
+					<view class="hero-search-btn" @click="handleSearch">搜索</view>
+				</view>
+			</view>
 		</view>
 
 		<!-- 四个核心功能入口：一次点击可达 -->
@@ -50,19 +49,44 @@
 			</view>
 		</view>
 
-		<!-- 每日一物种 -->
-		<view class="daily-card" v-if="daily" @click="goToDetail(daily)">
-			<view class="daily-head">
-				<image class="daily-icon" src="/static/icons/sparkle.svg" mode="aspectFit"></image>
-				<text class="daily-title">每日一物种</text>
-				<IucnBadge :code="daily.iucn && daily.iucn.code" :label="daily.iucn && daily.iucn.label" size="sm"></IucnBadge>
+		<!-- 四生境探索 -->
+		<view class="section-head">
+			<text class="section-title">四生境探索</text>
+			<text class="section-sub">从潮间带到深海，四种完全不同的生存现场</text>
+		</view>
+		<view class="zone-grid">
+			<view class="zone-card" v-for="(item, index) in zones" :key="item.key" :class="'zone-tone-' + index"
+				@click="goZone(item)">
+				<view class="zone-badge">{{ item.badge }}</view>
+				<view class="zone-name">{{ item.name }}</view>
+				<view class="zone-sub">{{ item.sub }}</view>
+				<view class="zone-arrow">探索 →</view>
 			</view>
-			<view class="daily-body">
+		</view>
+
+		<!-- 今日物种：杂志封面大卡 + 语音播报 -->
+		<view class="daily-card" v-if="daily" @click="goToDetail(daily)">
+			<view class="daily-cover">
 				<image class="daily-img" :src="daily.thumb || daily.image" mode="aspectFill" @error="onDailyImgError"></image>
-				<view class="daily-info">
+				<view class="daily-cover-mask"></view>
+				<view class="daily-cover-text">
+					<view class="daily-label">今日物种 · SPECIES OF THE DAY</view>
 					<view class="daily-name">{{ daily.name }}</view>
 					<view class="daily-latin">{{ daily.latinName }}</view>
-					<view class="daily-fact">{{ dailyFact }}</view>
+				</view>
+				<view class="daily-badge">
+					<IucnBadge :code="daily.iucn && daily.iucn.code" :label="daily.iucn && daily.iucn.label" size="sm"></IucnBadge>
+				</view>
+			</view>
+			<view class="daily-body">
+				<view class="daily-meta">
+					<text class="daily-zone" v-if="daily.habitatZone">{{ daily.habitatZone.name }}</text>
+					<text class="daily-dot">·</text>
+					<text class="daily-fact">{{ dailyFact }}</text>
+				</view>
+				<view class="daily-actions">
+					<TtsButton :tts-id="'daily-' + daily.id" :text="dailyTtsText" label="听今日物种" compact></TtsButton>
+					<text class="daily-more">查看词条 →</text>
 				</view>
 			</view>
 		</view>
@@ -83,9 +107,28 @@
 			</view>
 		</view>
 
-		<view class="card-list-header">
-			<view>热门海洋生物</view>
-			<view class="header-sub">共{{ totalSpecies }}种 · 本地{{ localTotal }}种</view>
+		<!-- 海洋科普微专栏 -->
+		<view class="section-head">
+			<text class="section-title">海洋科普微专栏</text>
+			<text class="section-sub">潮间带、珊瑚礁、候鸟与鲸落</text>
+		</view>
+		<view class="article-list">
+			<view class="article-card" v-for="item in articles" :key="item.id" @click="goArticle(item)">
+				<image class="article-cover" :src="item.cover" mode="aspectFill" @error="onArticleCoverError(item)"></image>
+				<view class="article-body">
+					<view class="article-meta">
+						<text class="article-tag">{{ item.category }}</text>
+						<text class="article-time">{{ item.minutes }} 分钟</text>
+					</view>
+					<view class="article-title">{{ item.title }}</view>
+					<view class="article-summary">{{ item.summary }}</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="section-head">
+			<text class="section-title">热门海洋生物</text>
+			<text class="section-sub">共{{ totalSpecies }}种 · 本地{{ localTotal }}种</text>
 		</view>
 
 		<!-- 首屏加载：骨架屏 -->
@@ -96,22 +139,23 @@
 			<SpeciesCard v-for="item in hotList" :key="item.id" :item="item" @select="goToDetail"></SpeciesCard>
 		</view>
 
-		<!-- 开发人员信息 -->
-		<view class="about">
-			<view class="about-title">开发人员</view>
-			<view class="about-text">姓名：{{ author }}</view>
-			<view class="about-text">学号：{{ studentId }}</view>
+		<!-- 品牌底栏（原开发人员/学号区块已移除） -->
+		<view class="brand-footer">
+			<view class="brand-line"></view>
+			<view class="brand-title">观海识物</view>
+			<view class="brand-sub">潮间带至深海 AI 生态图鉴</view>
+			<view class="brand-tip">数据用于课程演示 · 生物信息以野外观察为准</view>
 		</view>
+
 		<PrivacyPopup />
 	</view>
 </template>
 
 <script>
-	import { APP_INFO } from '@/config/app.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { useSearchStore } from '@/stores/search.js'
-	import { fetchHomeData } from '@/api/species.js'
+	import { fetchHomeData, fetchArticles, HABITAT_ZONES } from '@/api/species.js'
 
 	export default {
 		setup() {
@@ -119,17 +163,16 @@
 		},
 		data() {
 			return {
-				bannerList: [],
+				zones: HABITAT_ZONES,
 				daily: null,
 				hotList: [],
+				articles: [],
 				localPreview: [],
 				totalSpecies: 0,
 				localTotal: 0,
 				loading: true,
 				searchText: '',
-				dailyBroken: false,
-				author: APP_INFO.author,
-				studentId: APP_INFO.studentId
+				dailyBroken: false
 			}
 		},
 		computed: {
@@ -139,18 +182,28 @@
 				if (!daily) return ''
 				if (Array.isArray(daily.funFacts) && daily.funFacts.length) return daily.funFacts[0]
 				return daily.summary || daily.desc || ''
+			},
+			/** 朗读文本：名称 + 简介 + 冷知识，够听又不冗长 */
+			dailyTtsText() {
+				const daily = this.daily
+				if (!daily) return ''
+				const parts = [daily.name]
+				if (daily.groupName) parts.push('，' + daily.groupName + '物种')
+				if (daily.summary) parts.push('。' + daily.summary)
+				if (this.dailyFact && this.dailyFact !== daily.summary) parts.push('。' + this.dailyFact)
+				return parts.join('')
 			}
 		},
 		onLoad() {
 			this.loadHome()
+			this.loadArticles()
 		},
 		methods: {
-			/** 首页数据一把取回：轮播、每日一物种、热门、福建沿海、总数 */
+			/** 首页数据一把取回：每日一物种、热门、福建沿海、总数 */
 			async loadHome() {
 				this.loading = true
 				try {
 					const home = await fetchHomeData()
-					this.bannerList = Array.isArray(home.banners) ? home.banners : []
 					this.daily = home.dailySpecies || null
 					this.hotList = Array.isArray(home.hotSpecies) ? home.hotSpecies : []
 					this.localPreview = Array.isArray(home.localSpecies) ? home.localSpecies.slice(0, 3) : []
@@ -159,11 +212,19 @@
 					this.dailyBroken = false
 				} catch (e) {
 					// 接口层已经做过本地兜底，能走到这里说明两者都失败，仍要留下重试入口
-					this.bannerList = []
 					this.hotList = []
 					uni.showToast({ title: '首页数据加载失败', icon: 'none' })
 				} finally {
 					this.loading = false
+				}
+			},
+			/** 专栏精选：取前 4 篇，入口只在首页露出标题与摘要 */
+			async loadArticles() {
+				try {
+					const list = await fetchArticles()
+					this.articles = Array.isArray(list) ? list.slice(0, 4) : []
+				} catch (e) {
+					this.articles = []
 				}
 			},
 			onDailyImgError() {
@@ -179,6 +240,11 @@
 					}))
 				}
 			},
+			onArticleCoverError(item) {
+				if (item && item.cover !== '/static/species/placeholder-1.png') {
+					item.cover = '/static/species/placeholder-1.png'
+				}
+			},
 			handleSearch() {
 				const keyword = this.searchText.trim()
 				if (!keyword) {
@@ -189,14 +255,20 @@
 				this.searchStore.setPending(keyword)
 				go(ROUTES.LIST)
 			},
-			handleBanner(item) {
-				if (!item || !item.link) return
-				go(item.link)
+			/** 四生境：整组筛选条件交给百科页 */
+			goZone(item) {
+				if (!item || !item.key) return
+				this.searchStore.setPendingFilter({ zone: item.key })
+				go(ROUTES.LIST)
 			},
-			/** 福建沿海专题：整组筛选条件交给百科页 */
+			/** 福建沿海专题 */
 			goLocalTopic() {
 				this.searchStore.setPendingFilter({ local: true })
 				go(ROUTES.LIST)
+			},
+			goArticle(item) {
+				if (!item || !item.id) return
+				go(ROUTES.ARTICLE + '?id=' + encodeURIComponent(item.id))
 			},
 			goToDetail(item) {
 				if (!item || !item.id) return
@@ -240,110 +312,163 @@
 		--cxk-radius-lg: 28rpx;
 		--cxk-shadow-sm: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
 		--cxk-shadow-md: 0 10rpx 28rpx rgba(14, 140, 158, 0.10);
+		/* 深海博物长卷专用色 */
+		--cxk-abyss: #071E2E;
+		--cxk-deep: #0C4A60;
+		--cxk-tide: #0E8C9E;
 	}
 </style>
 
 <style scoped>
 	.content {
-		padding: 20rpx;
-		padding-bottom: 50rpx;
-		background-color: #F4F7F9;
+		padding: 0 0 40rpx;
+		background-color: #EEF4F6;
 		min-height: 100vh;
 	}
 
-	.banner-swiper {
-		width: 100%;
-		height: 240rpx;
-		border-radius: 20rpx;
+	/* ==================== 深海博物长卷头图 ==================== */
+	.hero {
+		position: relative;
 		overflow: hidden;
-		box-shadow: 0 10rpx 28rpx rgba(14, 140, 158, 0.10);
+		border-radius: 0 0 48rpx 48rpx;
+		background: linear-gradient(168deg, #071E2E 0%, #0C4A60 52%, #0E8C9E 100%);
+		padding-bottom: 40rpx;
 	}
 
-	.banner-item {
+	/* 水下光柱：两条极淡的斜向亮带，做出深海纵深感 */
+	.hero-sky {
+		position: absolute;
+		top: -120rpx;
+		left: 40rpx;
+		width: 220rpx;
+		height: 520rpx;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 100%);
+		transform: rotate(18deg);
+		filter: blur(6rpx);
+	}
+
+	/* 三道弧形水波，模拟长卷下缘 */
+	.hero-wave {
+		position: absolute;
+		left: -20%;
+		width: 140%;
+		border-radius: 50%;
+		background: rgba(255, 255, 255, 0.05);
+	}
+
+	.wave-1 {
+		bottom: -150rpx;
+		height: 260rpx;
+	}
+
+	.wave-2 {
+		bottom: -190rpx;
+		height: 300rpx;
+		background: rgba(255, 255, 255, 0.06);
+	}
+
+	.wave-3 {
+		bottom: -230rpx;
+		height: 340rpx;
+		background: rgba(255, 255, 255, 0.04);
+	}
+
+	.hero-body {
+		position: relative;
+		z-index: 2;
+		padding: calc(var(--status-bar-height, 0px) + 40rpx) 36rpx 0;
+	}
+
+	.hero-eyebrow {
+		font-size: 20rpx;
+		letter-spacing: 4rpx;
+		color: rgba(255, 255, 255, 0.62);
+	}
+
+	.hero-title {
+		margin-top: 14rpx;
+		font-size: 72rpx;
+		font-weight: 700;
+		letter-spacing: 8rpx;
+		color: #FFFFFF;
+		text-shadow: 0 6rpx 24rpx rgba(0, 0, 0, 0.28);
+	}
+
+	.hero-sub {
+		margin-top: 14rpx;
+		font-size: 24rpx;
+		line-height: 1.6;
+		color: rgba(255, 255, 255, 0.82);
+	}
+
+	/* 悬浮毛玻璃搜索栏 */
+	.hero-search {
+		margin-top: 34rpx;
 		display: flex;
-		flex-direction: column;
-		justify-content: center;
 		align-items: center;
-		width: 100%;
-		height: 100%;
+		height: 88rpx;
+		padding: 0 12rpx 0 26rpx;
+		border-radius: 999rpx;
+		background-color: rgba(255, 255, 255, 0.18);
+		border: 1rpx solid rgba(255, 255, 255, 0.28);
+		backdrop-filter: blur(18rpx);
+		box-shadow: 0 10rpx 30rpx rgba(0, 0, 0, 0.18);
+	}
+
+	.hero-search-icon {
+		width: 32rpx;
+		height: 32rpx;
+		margin-right: 12rpx;
+		border-radius: 50%;
+		background-color: rgba(255, 255, 255, 0.9);
+		padding: 6rpx;
+		box-sizing: border-box;
+	}
+
+	.hero-search-input {
+		flex: 1;
+		height: 88rpx;
+		font-size: 26rpx;
 		color: #FFFFFF;
 	}
 
-	.banner-title {
-		font-size: 38rpx;
-		font-weight: 700;
-		margin-bottom: 10rpx;
+	.hero-search-ph {
+		color: rgba(255, 255, 255, 0.6);
 	}
 
-	.banner-subtitle {
-		font-size: 26rpx;
-		opacity: 0.92;
-	}
-
-	.banner-placeholder {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background-color: #E6F4F6;
-	}
-
-	.placeholder-text {
-		font-size: 24rpx;
-		color: #829AB1;
-	}
-
-	/* 搜索框 */
-	.search-box {
-		display: flex;
-		align-items: center;
-		margin-top: 20rpx;
-		padding: 0 20rpx;
-		height: 82rpx;
-		background-color: #FFFFFF;
+	.hero-search-btn {
+		height: 64rpx;
+		line-height: 64rpx;
+		padding: 0 30rpx;
 		border-radius: 999rpx;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		background-color: #FFFFFF;
+		color: #0C4A60;
+		font-size: 24rpx;
+		font-weight: 700;
 	}
 
-	.search-icon {
-		width: 34rpx;
-		height: 34rpx;
-		margin-right: 12rpx;
-	}
-
-	.search-input {
-		flex: 1;
-		height: 82rpx;
-		font-size: 28rpx;
-		color: #102A43;
-	}
-
-	.search-btn {
-		font-size: 26rpx;
-		font-weight: 600;
-		color: #0E8C9E;
-		padding-left: 16rpx;
-	}
-
-	/* 功能入口 */
+	/* ==================== 功能入口 ==================== */
 	.menu-grid {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
 		gap: 16rpx;
-		margin-top: 24rpx;
+		margin: -28rpx 24rpx 0;
+		position: relative;
+		z-index: 3;
 	}
 
 	.menu-item {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		padding: 24rpx 8rpx;
+		padding: 24rpx 8rpx 20rpx;
 		background-color: #FFFFFF;
 		border-radius: 20rpx;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		box-shadow: 0 8rpx 22rpx rgba(7, 30, 46, 0.08);
 	}
 
 	.menu-item:active {
-		background-color: #F7FAFC;
+		background-color: #F4F9FB;
 	}
 
 	.menu-icon-wrap {
@@ -367,85 +492,206 @@
 		color: #486581;
 	}
 
-	/* 每日一物种 */
-	.daily-card {
-		margin-top: 24rpx;
-		padding: 24rpx;
-		background-color: #FFFFFF;
-		border-radius: 20rpx;
-		box-shadow: 0 10rpx 28rpx rgba(14, 140, 158, 0.10);
-	}
-
-	.daily-head {
+	/* ==================== 区块标题 ==================== */
+	.section-head {
 		display: flex;
-		align-items: center;
-		gap: 10rpx;
-		margin-bottom: 18rpx;
+		align-items: baseline;
+		justify-content: space-between;
+		padding: 40rpx 30rpx 18rpx;
 	}
 
-	.daily-icon {
-		width: 32rpx;
-		height: 32rpx;
-	}
-
-	.daily-title {
-		flex: 1;
-		font-size: 28rpx;
+	.section-title {
+		font-size: 34rpx;
 		font-weight: 700;
-		color: #1A4B5C;
+		color: #071E2E;
+		letter-spacing: 1rpx;
 	}
 
-	.daily-body {
-		display: flex;
-	}
-
-	.daily-img {
-		width: 190rpx;
-		height: 150rpx;
-		border-radius: 16rpx;
-		background-color: #EEF4F6;
-		flex-shrink: 0;
-	}
-
-	.daily-info {
-		flex: 1;
-		min-width: 0;
-		margin-left: 20rpx;
-	}
-
-	.daily-name {
-		font-size: 32rpx;
-		font-weight: 700;
-		color: #102A43;
-	}
-
-	.daily-latin {
-		margin-top: 4rpx;
-		font-size: 22rpx;
-		font-style: italic;
+	.section-sub {
+		font-size: 21rpx;
 		color: #829AB1;
 	}
 
-	.daily-fact {
-		margin-top: 10rpx;
-		font-size: 24rpx;
-		line-height: 1.5;
-		color: #486581;
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 3;
-		overflow: hidden;
+	/* ==================== 四生境 2×2 ==================== */
+	.zone-grid {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 18rpx;
+		padding: 0 24rpx;
 	}
 
-	/* 福建沿海专题 */
+	.zone-card {
+		position: relative;
+		padding: 26rpx 22rpx 22rpx;
+		border-radius: 22rpx;
+		color: #FFFFFF;
+		overflow: hidden;
+		box-shadow: 0 10rpx 24rpx rgba(7, 30, 46, 0.16);
+	}
+
+	.zone-tone-0 {
+		background: linear-gradient(150deg, #B45309 0%, #F79009 100%);
+	}
+
+	.zone-tone-1 {
+		background: linear-gradient(150deg, #0C4A60 0%, #2E90FA 130%);
+	}
+
+	.zone-tone-2 {
+		background: linear-gradient(150deg, #0E8C9E 0%, #12B76A 130%);
+	}
+
+	.zone-tone-3 {
+		background: linear-gradient(150deg, #071E2E 0%, #0C4A60 100%);
+	}
+
+	.zone-card:active {
+		opacity: 0.9;
+	}
+
+	.zone-badge {
+		display: inline-block;
+		padding: 4rpx 14rpx;
+		font-size: 18rpx;
+		border-radius: 999rpx;
+		background-color: rgba(255, 255, 255, 0.22);
+	}
+
+	.zone-name {
+		margin-top: 16rpx;
+		font-size: 30rpx;
+		font-weight: 700;
+	}
+
+	.zone-sub {
+		margin-top: 8rpx;
+		font-size: 20rpx;
+		line-height: 1.5;
+		color: rgba(255, 255, 255, 0.82);
+	}
+
+	.zone-arrow {
+		margin-top: 16rpx;
+		font-size: 21rpx;
+		color: rgba(255, 255, 255, 0.92);
+	}
+
+	/* ==================== 今日物种 ==================== */
+	.daily-card {
+		margin: 40rpx 24rpx 0;
+		border-radius: 24rpx;
+		overflow: hidden;
+		background-color: #FFFFFF;
+		box-shadow: 0 14rpx 34rpx rgba(7, 30, 46, 0.12);
+	}
+
+	.daily-cover {
+		position: relative;
+		height: 340rpx;
+	}
+
+	.daily-img {
+		width: 100%;
+		height: 340rpx;
+	}
+
+	.daily-cover-mask {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 220rpx;
+		background: linear-gradient(180deg, rgba(7, 30, 46, 0) 0%, rgba(7, 30, 46, 0.86) 100%);
+	}
+
+	.daily-cover-text {
+		position: absolute;
+		left: 26rpx;
+		bottom: 24rpx;
+		right: 26rpx;
+	}
+
+	.daily-label {
+		font-size: 18rpx;
+		letter-spacing: 2rpx;
+		color: rgba(255, 255, 255, 0.72);
+	}
+
+	.daily-name {
+		margin-top: 6rpx;
+		font-size: 46rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+	}
+
+	.daily-latin {
+		margin-top: 2rpx;
+		font-size: 22rpx;
+		font-style: italic;
+		color: rgba(255, 255, 255, 0.78);
+	}
+
+	.daily-badge {
+		position: absolute;
+		right: 24rpx;
+		top: 24rpx;
+	}
+
+	.daily-body {
+		padding: 24rpx 26rpx 26rpx;
+	}
+
+	.daily-meta {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 10rpx;
+	}
+
+	.daily-zone {
+		font-size: 20rpx;
+		padding: 4rpx 14rpx;
+		border-radius: 999rpx;
+		color: #0E8C9E;
+		background-color: #E6F4F6;
+	}
+
+	.daily-dot {
+		color: #C6D2DB;
+	}
+
+	.daily-fact {
+		flex: 1;
+		min-width: 60%;
+		font-size: 24rpx;
+		line-height: 1.6;
+		color: #486581;
+	}
+
+	.daily-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 20rpx;
+		padding-top: 18rpx;
+		border-top: 1rpx solid #EEF2F6;
+	}
+
+	.daily-more {
+		font-size: 22rpx;
+		color: #0E8C9E;
+		font-weight: 600;
+	}
+
+	/* ==================== 福建沿海专题 ==================== */
 	.local-card {
 		display: flex;
 		align-items: center;
-		margin-top: 24rpx;
-		padding: 24rpx;
-		border-radius: 20rpx;
+		margin: 32rpx 24rpx 0;
+		padding: 26rpx;
+		border-radius: 22rpx;
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		box-shadow: 0 10rpx 28rpx rgba(14, 140, 158, 0.22);
+		box-shadow: 0 12rpx 28rpx rgba(14, 140, 158, 0.26);
 	}
 
 	.local-left {
@@ -462,7 +708,6 @@
 		color: #FFFFFF;
 	}
 
-	/* 深色渐变上用浅色圆底承托线性图标，避免同色看不清 */
 	.local-icon {
 		width: 44rpx;
 		height: 44rpx;
@@ -498,40 +743,116 @@
 		margin-left: -26rpx;
 	}
 
-	/* 热门列表 */
-	.card-list-header {
+	/* ==================== 科普专栏 ==================== */
+	.article-list {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		padding: 30rpx 6rpx 16rpx;
-		font-size: 30rpx;
-		font-weight: 700;
-		color: #102A43;
+		flex-direction: column;
+		gap: 18rpx;
+		padding: 0 24rpx;
 	}
 
-	.header-sub {
-		font-size: 22rpx;
-		font-weight: 400;
+	.article-card {
+		display: flex;
+		padding: 18rpx;
+		border-radius: 20rpx;
+		background-color: #FFFFFF;
+		box-shadow: 0 6rpx 18rpx rgba(7, 30, 46, 0.06);
+	}
+
+	.article-card:active {
+		background-color: #F7FAFC;
+	}
+
+	.article-cover {
+		width: 190rpx;
+		height: 150rpx;
+		border-radius: 14rpx;
+		background-color: #EEF4F6;
+		flex-shrink: 0;
+	}
+
+	.article-body {
+		flex: 1;
+		min-width: 0;
+		margin-left: 18rpx;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+	}
+
+	.article-meta {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+	}
+
+	.article-tag {
+		font-size: 19rpx;
+		padding: 3rpx 12rpx;
+		border-radius: 999rpx;
+		color: #0E8C9E;
+		background-color: #E6F4F6;
+	}
+
+	.article-time {
+		font-size: 19rpx;
 		color: #829AB1;
 	}
 
-	.about {
-		margin-top: 30rpx;
-		padding: 24rpx;
-		background-color: #FFFFFF;
-		border-radius: 20rpx;
-	}
-
-	.about-title {
-		font-size: 26rpx;
+	.article-title {
+		margin-top: 10rpx;
+		font-size: 27rpx;
 		font-weight: 700;
+		line-height: 1.4;
 		color: #102A43;
-		margin-bottom: 10rpx;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
 	}
 
-	.about-text {
-		font-size: 24rpx;
-		color: #486581;
-		line-height: 1.8;
+	.article-summary {
+		margin-top: 8rpx;
+		font-size: 21rpx;
+		line-height: 1.5;
+		color: #829AB1;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+	}
+
+	/* ==================== 品牌底栏 ==================== */
+	.brand-footer {
+		margin: 48rpx 24rpx 0;
+		padding: 34rpx 24rpx 10rpx;
+		text-align: center;
+	}
+
+	.brand-line {
+		width: 56rpx;
+		height: 4rpx;
+		border-radius: 2rpx;
+		margin: 0 auto 20rpx;
+		background: linear-gradient(90deg, #0E8C9E 0%, #071E2E 100%);
+	}
+
+	.brand-title {
+		font-size: 30rpx;
+		font-weight: 700;
+		letter-spacing: 6rpx;
+		color: #0C4A60;
+	}
+
+	.brand-sub {
+		margin-top: 8rpx;
+		font-size: 21rpx;
+		color: #829AB1;
+	}
+
+	.brand-tip {
+		margin-top: 16rpx;
+		font-size: 19rpx;
+		color: #B0C0CE;
 	}
 </style>

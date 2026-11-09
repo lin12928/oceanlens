@@ -17,7 +17,11 @@
 
 			<view class="tag-row">
 				<text class="group-pill">{{ groupText }}</text>
+				<text class="zone-pill" v-if="zoneName">{{ zoneName }}</text>
 				<IucnBadge :code="iucnCode" :label="iucnLabel" size="sm"></IucnBadge>
+				<text class="safety-pill" v-if="safetyLevel !== 'safe'" :style="{ color: safetyColor, backgroundColor: safetyBg }">
+					{{ safetyShort }}
+				</text>
 			</view>
 
 			<rich-text v-if="descNodes" class="desc" :nodes="descNodes"></rich-text>
@@ -63,6 +67,29 @@
 			},
 			descText() {
 				return this.item.summary || this.item.desc || ''
+			},
+			zoneName() {
+				const zone = this.item.habitatZone
+				return zone && zone.name ? zone.name : ''
+			},
+			safetyLevel() {
+				const safety = this.item.safety
+				return (safety && safety.level) || 'safe'
+			},
+			safetyColor() {
+				const safety = this.item.safety || {}
+				if (safety.color) return safety.color
+				return this.safetyLevel === 'danger' ? '#D92D20' : '#B54708'
+			},
+			safetyBg() {
+				const safety = this.item.safety || {}
+				if (safety.bg) return safety.bg
+				return this.safetyLevel === 'danger' ? '#FEF3F2' : '#FFFAEB'
+			},
+			safetyShort() {
+				if (this.safetyLevel === 'danger') return '剧毒勿触'
+				if (this.safetyLevel === 'caution') return '留意夹刺'
+				return ''
 			}
 		},
 		methods: {
@@ -157,6 +184,21 @@
 		gap: 12rpx;
 		margin-top: 12rpx;
 		flex-wrap: wrap;
+	}
+
+	.zone-pill {
+		padding: 4rpx 14rpx;
+		font-size: 20rpx;
+		color: #486581;
+		background-color: #F0F4F8;
+		border-radius: 999rpx;
+	}
+
+	.safety-pill {
+		padding: 4rpx 14rpx;
+		font-size: 20rpx;
+		font-weight: 600;
+		border-radius: 999rpx;
 	}
 
 	.group-pill {

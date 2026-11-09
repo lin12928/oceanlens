@@ -54,14 +54,35 @@
 					<text class="en-name" v-if="detail.enName">{{ detail.enName }}</text>
 				</view>
 
-				<view class="local-tag" v-if="detail.local">
-					<image class="local-tag-icon" src="/static/icons/compass.svg" mode="aspectFit"></image>
-					<text>福建沿海特色物种</text>
+				<view class="tag-line">
+					<view class="local-tag" v-if="detail.local">
+						<image class="local-tag-icon" src="/static/icons/compass.svg" mode="aspectFit"></image>
+						<text>福建沿海特色物种</text>
+					</view>
+					<view class="zone-tag" v-if="detail.habitatZone" @click="goZone">
+						<text>{{ detail.habitatZone.name }}</text>
+						<text class="zone-tag-badge">{{ detail.habitatZone.badge }}</text>
+					</view>
 				</view>
 
 				<view class="breadcrumb" v-if="breadcrumb">
 					<text class="crumb">{{ breadcrumb }}</text>
 				</view>
+
+				<view class="tts-row">
+					<TtsButton :tts-id="'detail-' + detail.id" :text="ttsSummaryText" label="语音讲解"></TtsButton>
+					<text class="tts-tip">离开本页会自动停止播报</text>
+				</view>
+			</view>
+
+			<view class="safety-banner" v-if="safety" :style="{ backgroundColor: safety.bg, borderColor: safety.color }">
+				<view class="safety-head">
+					<view class="safety-mark" :style="{ backgroundColor: safety.color }">
+						<text class="safety-mark-text">!</text>
+					</view>
+					<text class="safety-label" :style="{ color: safety.color }">{{ safety.label }}</text>
+				</view>
+				<view class="safety-tip">{{ safety.tip }}</view>
 			</view>
 
 			<!-- 3. 核心操作栏 -->
@@ -199,13 +220,14 @@
 	import { ROUTES } from '@/config/routes.js'
 	import { go, back } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { useSearchStore } from '@/stores/search.js'
 	import { requireLogin } from '@/utils/auth-guard.js'
 	import { isFavorite, toggleFavorite } from '@/utils/favorites.js'
 	import { toast } from '@/utils/toast.js'
 
 	export default {
 		setup() {
-			return { userStore: useUserStore() }
+			return { userStore: useUserStore(), searchStore: useSearchStore() }
 		},
 		data() {
 			return {
@@ -240,6 +262,22 @@
 				return list.map((item, index) => (index === this.brokenIndex ? Object.assign({}, item, {
 					url: '/static/species/placeholder-1.png'
 				}) : item))
+			},
+			safety() {
+				return (this.detail && this.detail.safety) || null
+			},
+			/** 朗读文本：名称 + 分类 + 学名 + 简介 + 形态 + 第一条冷知识 */
+			ttsSummaryText() {
+				const detail = this.detail
+				if (!detail) return ''
+				const parts = [detail.name]
+				if (detail.groupName) parts.push('，属于' + detail.groupName)
+				if (detail.latinName) parts.push('，学名 ' + detail.latinName)
+				if (detail.summary) parts.push('。' + detail.summary)
+				if (detail.morphology) parts.push('。形态特征：' + detail.morphology)
+				const fact = Array.isArray(detail.funFacts) && detail.funFacts.length ? detail.funFacts[0] : ''
+				if (fact) parts.push('。冷知识：' + fact)
+				return parts.join('')
 			},
 			breadcrumb() {
 				const taxonomy = (this.detail && this.detail.taxonomy) || {}
@@ -347,6 +385,12 @@
 				toast(result ? '已加入收藏' : '已取消收藏')
 			},
 			/** 详情页 → AI 对话页，把物种名带过去自动提问 */
+			/** 生境标签：跳到百科页并按该生境筛选 */
+			goZone() {
+				if (!this.detail || !this.detail.habitatZone) return
+				this.searchStore.setPendingFilter({ zone: this.detail.habitatZone.key })
+				go(ROUTES.LIST)
+			},
 			askAi() {
 				if (!this.detail) return
 				go(ROUTES.CHAT + '?ask=' + encodeURIComponent(this.detail.name))
@@ -845,5 +889,82 @@
 		text-align: center;
 		font-size: 20rpx;
 		color: #B0C0CE;
+	}
+	.tag-line {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 12rpx;
+		margin-top: 14rpx;
+	}
+
+	.zone-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 8rpx;
+		padding: 6rpx 16rpx;
+		border-radius: 999rpx;
+		background-color: #E6F4F6;
+		color: #0C4A60;
+		font-size: 22rpx;
+	}
+
+	.zone-tag-badge {
+		font-size: 18rpx;
+		color: #0E8C9E;
+	}
+
+	.tts-row {
+		display: flex;
+		align-items: center;
+		gap: 14rpx;
+		margin-top: 20rpx;
+	}
+
+	.tts-tip {
+		font-size: 19rpx;
+		color: #A0AEC0;
+	}
+
+	.safety-banner {
+		margin: 20rpx 20rpx 0;
+		padding: 22rpx 24rpx;
+		border-radius: 18rpx;
+		border-left-width: 8rpx;
+		border-left-style: solid;
+	}
+
+	.safety-head {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+	}
+
+	.safety-mark {
+		width: 32rpx;
+		height: 32rpx;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.safety-mark-text {
+		color: #FFFFFF;
+		font-size: 22rpx;
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	.safety-label {
+		font-size: 26rpx;
+		font-weight: 700;
+	}
+
+	.safety-tip {
+		margin-top: 10rpx;
+		font-size: 23rpx;
+		line-height: 1.7;
+		color: #486581;
 	}
 </style>
