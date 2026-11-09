@@ -3,11 +3,11 @@
 		<view class="privacy-popup-card">
 			<view class="popup-header">
 				<view class="popup-icon">🛡️</view>
-				<view class="popup-title">欢迎使用海洋生物识别</view>
+				<view class="popup-title">欢迎使用观海识物</view>
 			</view>
 			<view class="popup-content">
 				<text class="content-text">
-					感谢您信任并使用“海洋生物识别”！为向您提供拍照识物、AI问答、物种收藏与历史同步等核心功能，在您主动使用相关功能时，我们会向您申请相机、相册读取及网络访问权限，并严格保护您的账号与隐私数据安全。
+					感谢您信任并使用“观海识物”！为向您提供拍照识物、AI问答、物种收藏与历史同步等核心功能，在您主动使用相关功能时，我们会向您申请相机、相册读取及网络访问权限，并严格保护您的账号与隐私数据安全。
 				</text>
 				<view class="link-paragraph">
 					请您在使用前仔细阅读并充分理解

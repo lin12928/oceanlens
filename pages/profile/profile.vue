@@ -16,7 +16,7 @@
 				<view class="identity-main">
 					<view class="identity-name">{{ isLoggedIn ? displayName : '未登录' }}</view>
 					<view class="identity-sub">
-						{{ isLoggedIn ? '学号 ' + displayStudentId + ' · 第 ' + joinDays + ' 天' : '登录后同步识别记录与收藏' }}
+						{{ identitySub }}
 					</view>
 					<view class="edit-hint" v-if="isLoggedIn">编辑资料 ›</view>
 				</view>
@@ -107,7 +107,7 @@
 
 			<view class="logout-btn" v-if="isLoggedIn" @click="handleLogout">退出登录</view>
 
-			<view class="page-foot">学号 {{ studentId }} · v{{ version }}</view>
+			<view class="page-foot">观海识物 · 潮间带至深海 AI 生态图鉴 · v{{ version }}</view>
 		</view>
 
 		<PrivacyPopup />
@@ -134,7 +134,6 @@
 		data() {
 			return {
 				statusBarHeight: uni.getSystemInfoSync().statusBarHeight || 0,
-				studentId: APP_INFO.studentId,
 				version: APP_INFO.version,
 				authMode: AUTH_MODE,
 				recognizeCount: 0,
@@ -149,12 +148,13 @@
 			displayName() {
 				return this.userStore.displayName
 			},
-			displayStudentId() {
+			identitySub() {
+				if (!this.isLoggedIn) return '登录后可跨端同步物种收藏与识别足迹'
 				const user = this.userStore.userInfo
-				if (user && (user.studentId || user.username)) {
-					return user.studentId || user.username
+				if (user && user.username) {
+					return `@${user.username} · 第 ${this.joinDays} 天`
 				}
-				return APP_INFO.studentId
+				return `第 ${this.joinDays} 天`
 			},
 			joinDays() {
 				if (this.serverJoinDays) return this.serverJoinDays

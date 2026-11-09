@@ -7,7 +7,7 @@
 				<image class="app-logo" src="/static/app-icon.png" mode="aspectFit" />
 				<view class="app-name">{{ appName }}</view>
 				<view class="app-version">版本 v{{ version }}</view>
-				<view class="app-tagline">探索蓝色家园 · 认识海洋生物</view>
+				<view class="app-tagline">从潮间带礁石、滨海飞羽到蔚蓝深海</view>
 			</view>
 
 			<view class="card">
@@ -17,7 +17,7 @@
 				</view>
 				<view class="card-body">
 					<text class="desc-text">
-						“海洋生物识别”是一款面向海洋科普与物种识别的跨端移动应用。应用涵盖 150 种海洋生物权威图鉴，特别收录“福建沿海特色物种”专属专题，深度融合 AI 拍照识别与知识库增强智能问答，致力于用科技助力海洋生态保护与大众自然科普。
+						“观海识物”是一款聚焦海洋生物多样性科普与智能识别的跨端应用。图鉴全面涵盖海鱼鲸豚、潮间带藤壶与寄居蟹、珊瑚海葵、滨海湿地飞鸟及福建沿海特色物种，深度融合多通道 AI 拍照识别、知识库增强问答与自然语音播报，致力于用科技连接人与海洋，助力海洋生态保护与公众自然科普。
 					</text>
 				</view>
 			</view>
@@ -81,8 +81,7 @@
 			</view>
 
 			<view class="page-foot">
-				<view class="foot-text">作者：{{ author }} · 学号 {{ studentId }}</view>
-				<view class="foot-sub">© 2026 海洋生物识别 移动应用开发课程团队</view>
+				<view class="foot-sub">© 2026 观海识物项目组 · 保留所有权利</view>
 			</view>
 		</view>
 	</view>
@@ -99,8 +98,6 @@
 			return {
 				appName: APP_INFO.name,
 				version: APP_INFO.version,
-				author: APP_INFO.author,
-				studentId: APP_INFO.studentId
 			}
 		},
 		methods: {

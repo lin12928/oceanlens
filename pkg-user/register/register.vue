@@ -6,17 +6,17 @@
 
 		<view class="brand">
 			<view class="brand-logo">
-				<text class="brand-mark">海</text>
+				<text class="brand-mark">观</text>
 			</view>
 			<view class="brand-name">创建账号</view>
-			<view class="brand-slogan">加入海洋生物识别，保存你的探索记录</view>
+			<view class="brand-slogan">加入观海识物 · 开启 AI 生态探索</view>
 		</view>
 
 		<view class="form-card">
-			<AuthField label="账号" v-model="formData.username" placeholder="3–20 位数字 / 字母 / 下划线"
+			<AuthField label="账号" v-model="formData.username" placeholder="3–20 位字母、数字或下划线"
 				:error="errors.username" :maxlength="20" confirm-type="next" />
 
-			<AuthField label="昵称（可选）" v-model="formData.nickname" placeholder="默认：海洋探索者"
+			<AuthField label="昵称（可选）" v-model="formData.nickname" placeholder="例如：观海探索者"
 				:error="errors.nickname" :maxlength="12" confirm-type="next" />
 
 			<AuthField label="密码" v-model="formData.password" placeholder="6–20 位，需含字母和数字" password
@@ -57,7 +57,7 @@
 			</view>
 		</view>
 
-		<view class="page-foot">学号 {{ studentId }} · v{{ version }}</view>
+		<view class="page-foot">观海识物 · v{{ version }}</view>
 	</view>
 </template>
 
@@ -75,7 +75,6 @@
 		},
 		data() {
 			return {
-				studentId: APP_INFO.studentId,
 				version: APP_INFO.version,
 				formData: {
 					username: '',
@@ -169,7 +168,7 @@
 						username: username,
 						password: this.formData.password,
 						nickname: this.formData.nickname.trim(),
-						studentId: username
+						studentId: ''
 					})
 					toast('注册成功，请登录', 'success')
 					// 成功后保持 disabled，直到页面跳走

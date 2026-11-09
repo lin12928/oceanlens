@@ -3,10 +3,11 @@
  * 页面、组件、接口层统一从这里取值，避免学号、版本、接口前缀散落各处。
  */
 export const APP_INFO = {
-	name: '海洋生物识别',
+	name: '观海识物',
+	slogan: '潮间带至深海 · AI 生态图鉴',
 	version: '1.0.0',
-	author: '陈宏毅',
-	studentId: '2502580009'
+	author: '观海识物项目组',
+	studentId: ''
 }
 
 /**
@@ -24,6 +25,7 @@ export const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000
 
 /** 演示账号：首次启动自动写入本地用户表，方便课堂演示与截图 */
 export const DEMO_ACCOUNT = {
-	username: '2502580009',
-	password: 'cxk123456'
+	username: 'demo',
+	password: 'cxk123456',
+	nickname: '观海探索者'
 }

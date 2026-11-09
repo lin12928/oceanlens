@@ -35,14 +35,14 @@ function seedUsers() {
 	const salt = randomSalt()
 	const now = Date.now()
 	const seed = [{
-		id: 'u_seed_2502580009',
+		id: 'u_seed_demo',
 		username: DEMO_ACCOUNT.username,
 		salt: salt,
 		passwordHash: hashPassword(DEMO_ACCOUNT.password, salt),
-		nickname: '陈宏毅',
-		studentId: '2502580009',
+		nickname: '观海探索者',
+		studentId: '',
 		avatar: '',
-		bio: '热爱海洋的探索者',
+		bio: '探索从潮间带到蔚蓝深海的生命奥秘',
 		createdAt: now,
 		lastLoginAt: now
 	}]
@@ -102,8 +102,8 @@ export async function register(payload = {}) {
 		username: username,
 		salt: salt,
 		passwordHash: hashPassword(password, salt),
-		nickname: String(payload.nickname || '').trim() || '海洋探索者',
-		studentId: String(payload.studentId || username).trim(),
+		nickname: String(payload.nickname || '').trim() || '观海探索者',
+		studentId: String(payload.studentId || '').trim(),
 		avatar: '',
 		bio: '',
 		createdAt: Date.now(),
@@ -199,14 +199,14 @@ export async function localDeleteAccount(token, { password } = {}) {
 			const salt = randomSalt()
 			const now = Date.now()
 			users[index] = {
-				id: 'u_seed_2502580009',
+				id: 'u_seed_demo',
 				username: DEMO_ACCOUNT.username,
 				salt: salt,
 				passwordHash: hashPassword(DEMO_ACCOUNT.password, salt),
-				nickname: '陈宏毅',
-				studentId: '2502580009',
+				nickname: '观海探索者',
+				studentId: '',
 				avatar: '',
-				bio: '热爱海洋的探索者',
+				bio: '探索从潮间带到蔚蓝深海的生命奥秘',
 				createdAt: now,
 				lastLoginAt: 0
 			}

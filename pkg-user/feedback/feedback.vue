@@ -57,7 +57,7 @@
 			<view class="note-card">
 				<text class="note-icon">💡</text>
 				<text class="note-text">
-					感谢您对海洋生物识别应用的支持！我们将认真查阅每一条建议，持续完善物种数据库与算法模型。
+					感谢您对观海识物应用的支持！我们将认真查阅每一条建议，持续完善物种数据库与算法模型。
 				</text>
 			</view>
 		</view>

@@ -1,7 +1,7 @@
 {
-    "name" : "海洋生物识别",
+    "name" : "观海识物",
     "appid" : "__UNI__3EED047",
-    "description" : "海洋生物识别与 AI 问答",
+    "description" : "观海识物 —— 从海岸潮间带、滨海飞鸟到蔚蓝深海的 AI 生物识别与科普图鉴",
     "versionName" : "1.0.0",
     "versionCode" : "100",
     "transformPx" : false,
@@ -21,7 +21,7 @@
             "prompt" : "template",
             "template" : {
                 "title" : "服务协议和隐私政策",
-                "message" : "欢迎使用海洋生物识别！为向您提供拍照识别、AI问答、物种收藏与历史同步等核心服务，我们需要在您主动操作时申请相机和存储等权限，并严格保护您的账号与隐私数据安全。<br/>请您仔细阅读<a href=\"/pkg-user/legal/terms\">《用户服务协议》</a>与<a href=\"/pkg-user/legal/privacy\">《隐私政策》</a>，点击“同意”即表示您已阅读并同意全部条款。",
+                "message" : "欢迎使用观海识物！为向您提供拍照识别、AI问答、物种收藏与历史同步等核心服务，我们需要在您主动操作时申请相机和存储等权限，并严格保护您的账号与隐私数据安全。<br/>请您仔细阅读<a href=\"/pkg-user/legal/terms\">《用户服务协议》</a>与<a href=\"/pkg-user/legal/privacy\">《隐私政策》</a>，点击“同意”即表示您已阅读并同意全部条款。",
                 "buttonAccept" : "同意并继续",
                 "buttonRefuse" : "暂不同意",
                 "second" : {
