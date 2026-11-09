@@ -10,6 +10,8 @@ const userRoutes = require('./routes/user')
 const favoriteRoutes = require('./routes/favorites')
 const recognitionRoutes = require('./routes/recognitions')
 const aiRoutes = require('./routes/ai')
+const speciesRoutes = require('./routes/species')
+const feedbackRoutes = require('./routes/feedback')
 
 function health(req, res) {
 	sendOk(res, {
@@ -32,6 +34,7 @@ function registerRoutes() {
 	router.add('PATCH', '/api/user/profile', userRoutes.profile)
 	router.add('GET', '/api/user/stats', userRoutes.stats)
 	router.add('POST', '/api/user/password', userRoutes.password)
+	router.add('DELETE', '/api/user/account', userRoutes.deleteAccount)
 
 	router.add('GET', '/api/user/favorites', favoriteRoutes.list)
 	router.add('DELETE', '/api/user/favorites', favoriteRoutes.clear)
@@ -46,6 +49,14 @@ function registerRoutes() {
 	router.add('GET', '/api/ai/models', aiRoutes.models)
 	router.add('POST', '/api/ai/chat', aiRoutes.chat)
 	router.add('POST', '/api/ai/identify', aiRoutes.identify)
+
+	// groups / home 必须排在 :id 之前，否则会被当成物种 id
+	router.add('GET', '/api/species/groups', speciesRoutes.groups)
+	router.add('GET', '/api/species/home', speciesRoutes.home)
+	router.add('GET', '/api/species', speciesRoutes.list)
+	router.add('GET', '/api/species/:id', speciesRoutes.detail)
+
+	router.add('POST', '/api/feedback', feedbackRoutes.create)
 }
 
 /** 本机所有非回环的 IPv4 地址，供 HOST=0.0.0.0 时真机联调使用。 */

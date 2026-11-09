@@ -83,4 +83,34 @@ async function password(req, res) {
 	sendOk(res, { changed: true })
 }
 
-module.exports = { profile, stats, password }
+/**
+ * 注销账号：验密后删除用户、收藏与识别历史。
+ * 演示账号删掉后立即重建，避免答辩前误删无法登录；旧 token 仍然失效。
+ */
+async function deleteAccount(req, res) {
+	const row = requireUser(req)
+	const key = 'del-account:' + row.id
+	if (rate.tooMany(key, 5, 60 * 1000)) {
+		throw new HttpError(CODES.RATE_LIMIT, '操作太频繁，请稍后再试', 429)
+	}
+
+	const body = await readBody(req)
+	const password = asString(body.password)
+	if (!password) {
+		throw new HttpError(CODES.PARAM, '请输入密码')
+	}
+	if (!verifyPassword(password, row.password_salt, row.password_hash)) {
+		rate.record(key)
+		throw new HttpError(CODES.BAD_CREDENTIALS, '密码不正确', 400)
+	}
+
+	rate.reset(key)
+	if (row.username === db.DEMO_USERNAME) {
+		db.resetDemoAccount(row)
+	} else {
+		db.deleteAccount(row.id)
+	}
+	sendOk(res, { deleted: true })
+}
+
+module.exports = { profile, stats, password, deleteAccount }

@@ -4,6 +4,7 @@ const { CODES, HttpError } = require('./errors')
 const { describeNetworkError } = require('./http')
 
 const USER_AGENT = 'cxk-ocean-chat/1.0'
+const KNOWLEDGE_RULE = '以下为本应用海洋生物知识库的权威词条，请优先依据这些资料准确回答，不要编造与资料矛盾的数字。'
 
 function catalog() {
 	return { default: config.LLM_MODEL, models: config.LLM_MODELS.slice() }
@@ -35,19 +36,23 @@ function abortError() {
 
 /**
  * 调 OpenAI 兼容的 /chat/completions，服务端在最前面拼 system prompt。
- * signal 用于"停止生成"：客户端断开时由路由 abort 上游请求。
+ * signal 用于"停止生成"：客户端断开时由路由 abort 上游请求；
+ * knowledge 是知识库命中的物种资料，拼在 system prompt 末尾。
  * 返回 { reply, model }。
  */
-async function chat({ sessionSeed, messages, model, signal }) {
+async function chat({ sessionSeed, messages, model, signal, knowledge }) {
 	if (!config.LLM_API_KEY) {
 		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
 	}
 
 	const timeoutSignal = AbortSignal.timeout(config.LLM_TIMEOUT)
 	const merged = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+	const systemPrompt = knowledge
+		? config.LLM_SYSTEM_PROMPT + '\n\n' + KNOWLEDGE_RULE + '\n\n' + knowledge
+		: config.LLM_SYSTEM_PROMPT
 	const payload = {
 		model,
-		messages: [{ role: 'system', content: config.LLM_SYSTEM_PROMPT }].concat(messages),
+		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
 		max_tokens: config.LLM_MAX_TOKENS,
 		stream: false
 	}

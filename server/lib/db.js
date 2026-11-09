@@ -1,9 +1,14 @@
+const fs = require('node:fs')
+const path = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
 const crypto = require('node:crypto')
-const { DB_PATH } = require('../config')
+const { DB_PATH, SEED_DIR } = require('../config')
 const { hashPassword } = require('./password')
 
 let db = null
+
+const DEMO_USERNAME = '2502580009'
+const DEMO_USER_ID = 'u_seed_2502580009'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -43,7 +48,59 @@ CREATE TABLE IF NOT EXISTS recognitions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_recognitions_user ON recognitions(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS species_groups (
+	key TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	sort_order INTEGER NOT NULL,
+	icon TEXT NOT NULL,
+	emoji TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS species (
+	id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL,
+	aliases_json TEXT NOT NULL,
+	latin_name TEXT NOT NULL,
+	en_name TEXT NOT NULL,
+	group_key TEXT NOT NULL,
+	group_name TEXT NOT NULL,
+	is_local INTEGER NOT NULL DEFAULT 0,
+	iucn_code TEXT NOT NULL,
+	iucn_label TEXT NOT NULL,
+	summary TEXT NOT NULL,
+	detail_json TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_species_group ON species(group_key);
+CREATE INDEX IF NOT EXISTS idx_species_local ON species(is_local);
+CREATE INDEX IF NOT EXISTS idx_species_iucn ON species(iucn_code);
+
+CREATE TABLE IF NOT EXISTS feedbacks (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id TEXT,
+	type TEXT NOT NULL DEFAULT 'other',
+	content TEXT NOT NULL,
+	contact TEXT NOT NULL DEFAULT '',
+	client_ip TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
 `
+
+function transaction(fn) {
+	db.exec('BEGIN')
+	try {
+		const result = fn()
+		db.exec('COMMIT')
+		return result
+	} catch (error) {
+		try {
+			db.exec('ROLLBACK')
+		} catch (rollbackError) {}
+		throw error
+	}
+}
 
 function init() {
 	if (db) return db
@@ -52,7 +109,8 @@ function init() {
 	db.exec('PRAGMA foreign_keys = ON')
 	db.exec(SCHEMA)
 	migrate()
-	seed()
+	seedDemoIfEmpty()
+	importSeedSpecies()
 	return db
 }
 
@@ -72,30 +130,116 @@ function migrate() {
 	db.exec('PRAGMA user_version = 2')
 }
 
-function seed() {
-	const row = db.prepare('SELECT COUNT(*) AS n FROM users').get()
-	if (row && Number(row.n) > 0) return
-
+function seedDemoUser(options = {}) {
 	const now = Date.now()
 	const { salt, hash } = hashPassword('cxk123456')
+	const tokenVersion = Number(options.tokenVersion) || 0
 	db.prepare(`
-		INSERT INTO users
+		INSERT OR REPLACE INTO users
 			(id, username, nickname, student_id, avatar, bio, password_hash, password_salt, token_version, created_at, last_login_at)
 		VALUES
-			(?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+			(?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)
 	`).run(
-		'u_seed_2502580009',
-		'2502580009',
+		DEMO_USER_ID,
+		DEMO_USERNAME,
 		'陈宏毅',
-		'2502580009',
-		'',
+		DEMO_USERNAME,
 		'热爱海洋的探索者',
 		hash,
 		salt,
+		tokenVersion,
 		now,
 		now
 	)
-	console.log('[db] seeded demo user: 2502580009')
+	console.log('[db] seeded demo user: ' + DEMO_USERNAME)
+}
+
+function seedDemoIfEmpty() {
+	const row = db.prepare('SELECT COUNT(*) AS n FROM users').get()
+	if (row && Number(row.n) > 0) return
+	seedDemoUser()
+}
+
+/** 读取 JSON 种子；文件损坏只打日志，不阻塞启动。 */
+function readJsonFile(file) {
+	try {
+		return JSON.parse(fs.readFileSync(file, 'utf8'))
+	} catch (error) {
+		console.error('[db] 读取种子失败：' + file + ' ' + ((error && error.message) || error))
+		return null
+	}
+}
+
+/**
+ * 启动时导入知识库种子：表为空或种子有更新才导入，整个导入在一个事务里完成。
+ * 种子目录不存在时静默跳过，接口返回空列表。
+ */
+function importSeedSpecies() {
+	const speciesFile = path.join(SEED_DIR, 'species.json')
+	const groupsFile = path.join(SEED_DIR, 'groups.json')
+	if (!fs.existsSync(speciesFile) || !fs.existsSync(groupsFile)) return
+
+	const speciesList = readJsonFile(speciesFile)
+	const groupList = readJsonFile(groupsFile)
+	if (!Array.isArray(speciesList) || !Array.isArray(groupList)) return
+
+	const existing = db.prepare('SELECT id, updated_at FROM species').all()
+	let changed = existing.length !== speciesList.length
+	if (!changed) {
+		const updatedMap = new Map(existing.map((row) => [Number(row.id), String(row.updated_at)]))
+		for (const item of speciesList) {
+			if (updatedMap.get(Number(item.id)) !== String(item.updatedAt || '')) {
+				changed = true
+				break
+			}
+		}
+	}
+	if (!changed) return
+
+	const insertGroup = db.prepare(`
+		INSERT OR REPLACE INTO species_groups (key, name, sort_order, icon, emoji)
+		VALUES (?, ?, ?, ?, ?)
+	`)
+	const insertSpecies = db.prepare(`
+		INSERT OR REPLACE INTO species
+			(id, name, aliases_json, latin_name, en_name, group_key, group_name, is_local, iucn_code, iucn_label, summary, detail_json, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`)
+
+	transaction(() => {
+		// 先清空再重建，保证线上线下种子完全一致；仍用 INSERT OR REPLACE 写入。
+		db.prepare('DELETE FROM species').run()
+		db.prepare('DELETE FROM species_groups').run()
+		for (const group of groupList) {
+			insertGroup.run(
+				String(group.key || ''),
+				String(group.name || ''),
+				Number(group.order) || 0,
+				String(group.icon || ''),
+				String(group.emoji || '')
+			)
+		}
+		for (const item of speciesList) {
+			const iucn = item.iucn || {}
+			insertSpecies.run(
+				Number(item.id),
+				String(item.name || ''),
+				JSON.stringify(Array.isArray(item.aliases) ? item.aliases : []),
+				String(item.latinName || ''),
+				String(item.enName || ''),
+				String(item.group || ''),
+				String(item.groupName || ''),
+				item.local ? 1 : 0,
+				String(iucn.code || 'NE'),
+				String(iucn.label || '未评估'),
+				String(item.summary || ''),
+				JSON.stringify(item),
+				String(item.updatedAt || '')
+			)
+		}
+	})
+
+	console.log('[db] loaded ' + speciesList.length + ' species from seed')
 }
 
 function toPublicUser(row) {
@@ -170,6 +314,32 @@ function updatePassword(id, salt, hash) {
 
 function bumpTokenVersion(id) {
 	db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').run(id)
+}
+
+/** 注销时清空该用户的三张表记录（调用方负责事务）。 */
+function deleteUserRows(userId) {
+	db.prepare('DELETE FROM favorites WHERE user_id = ?').run(userId)
+	db.prepare('DELETE FROM recognitions WHERE user_id = ?').run(userId)
+	db.prepare('DELETE FROM users WHERE id = ?').run(userId)
+}
+
+/** 普通账号：连带收藏、历史一并删除。 */
+function deleteAccount(userId) {
+	transaction(() => deleteUserRows(String(userId)))
+	return true
+}
+
+/**
+ * 演示账号保护：删掉后立刻按同一 id 重建默认演示账号，
+ * token_version 用旧值 +1，保证注销前的旧 token 仍然失效。
+ */
+function resetDemoAccount(user) {
+	const nextVersion = Number((user && user.token_version) || 0) + 1
+	transaction(() => {
+		deleteUserRows(String(user.id))
+		seedDemoUser({ tokenVersion: nextVersion })
+	})
+	return true
 }
 
 function listFavorites(userId) {
@@ -308,6 +478,89 @@ function clearRecognitions(userId) {
 	db.prepare('DELETE FROM recognitions WHERE user_id = ?').run(userId)
 }
 
+/* ==================== 物种知识库 ==================== */
+
+function countSpecies() {
+	const row = db.prepare('SELECT COUNT(*) AS n FROM species').get()
+	return row ? Number(row.n) : 0
+}
+
+function countLocalSpecies() {
+	const row = db.prepare('SELECT COUNT(*) AS n FROM species WHERE is_local = 1').get()
+	return row ? Number(row.n) : 0
+}
+
+function listGroupRows() {
+	return db.prepare('SELECT * FROM species_groups ORDER BY sort_order ASC').all()
+}
+
+function listAllSpeciesRows() {
+	return db.prepare('SELECT * FROM species ORDER BY id ASC').all()
+}
+
+function getSpeciesRow(id) {
+	const numeric = Number(id)
+	if (!Number.isInteger(numeric) || numeric <= 0) return null
+	return db.prepare('SELECT * FROM species WHERE id = ?').get(numeric) || null
+}
+
+function getSpeciesRowsByIds(ids) {
+	const unique = Array.from(new Set((ids || []).map((item) => Number(item)).filter((item) => Number.isInteger(item) && item > 0)))
+	if (!unique.length) return []
+	const placeholders = unique.map(() => '?').join(',')
+	return db.prepare('SELECT * FROM species WHERE id IN (' + placeholders + ')').all(...unique)
+}
+
+function listSpeciesRows(options = {}) {
+	const where = []
+	const params = []
+	const keyword = String(options.keyword || '').trim()
+	const group = String(options.group || '').trim()
+	const iucn = String(options.iucn || '').trim()
+	const size = Math.min(50, Math.max(1, Number(options.limit) || 10))
+	const offset = Math.max(0, Number(options.offset) || 0)
+
+	if (keyword) {
+		const like = '%' + keyword + '%'
+		where.push('(name LIKE ? OR latin_name LIKE ? OR en_name LIKE ? OR aliases_json LIKE ? OR summary LIKE ? OR group_name LIKE ?)')
+		params.push(like, like, like, like, like, like)
+	}
+	if (group) {
+		where.push('group_key = ?')
+		params.push(group)
+	}
+	if (options.local) where.push('is_local = 1')
+	if (iucn) {
+		where.push('iucn_code = ?')
+		params.push(iucn)
+	}
+
+	const whereSql = where.length ? ' WHERE ' + where.join(' AND ') : ''
+	const totalRow = db.prepare('SELECT COUNT(*) AS n FROM species' + whereSql).get(...params)
+	const total = totalRow ? Number(totalRow.n) : 0
+	const rows = db.prepare('SELECT * FROM species' + whereSql + ' ORDER BY id ASC LIMIT ? OFFSET ?')
+		.all(...params, size, offset)
+	return { rows, total, pageSize: size, offset }
+}
+
+/* ==================== 意见反馈 ==================== */
+
+function insertFeedback({ userId, type, content, contact, clientIp }) {
+	const createdAt = Date.now()
+	const info = db.prepare(`
+		INSERT INTO feedbacks (user_id, type, content, contact, client_ip, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`).run(
+		userId ? String(userId) : null,
+		String(type || 'other'),
+		String(content),
+		String(contact || ''),
+		String(clientIp || ''),
+		createdAt
+	)
+	return { id: Number(info.lastInsertRowid), createdAt }
+}
+
 function healthCheck() {
 	const row = db.prepare('SELECT 1 AS ok').get()
 	return !!(row && Number(row.ok) === 1)
@@ -322,6 +575,8 @@ function close() {
 
 module.exports = {
 	init,
+	DEMO_USERNAME,
+	DEMO_USER_ID,
 	toPublicUser,
 	findById,
 	findByUsername,
@@ -330,6 +585,8 @@ module.exports = {
 	updateProfile,
 	updatePassword,
 	bumpTokenVersion,
+	deleteAccount,
+	resetDemoAccount,
 	listFavorites,
 	listFavoriteItems,
 	addFavorite,
@@ -344,6 +601,14 @@ module.exports = {
 	trimRecognitions,
 	deleteRecognition,
 	clearRecognitions,
+	countSpecies,
+	countLocalSpecies,
+	listGroupRows,
+	listAllSpeciesRows,
+	getSpeciesRow,
+	getSpeciesRowsByIds,
+	listSpeciesRows,
+	insertFeedback,
 	healthCheck,
 	close
 }

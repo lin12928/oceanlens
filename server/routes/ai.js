@@ -2,6 +2,7 @@ const config = require('../config')
 const rate = require('../lib/rate-limit')
 const llm = require('../lib/llm')
 const baidu = require('../lib/baidu')
+const speciesKb = require('../lib/species-kb')
 const { clientIp, readBody, sendOk } = require('../lib/http')
 const { optionalUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
@@ -116,6 +117,14 @@ async function chat(req, res) {
 
 	const actor = guard(req, 'chat')
 
+	// 知识库增强：从最近两条用户提问里找出提到的物种，注入 system prompt 并返回 refs
+	const userTexts = messages
+		.filter((message) => message.role === 'user')
+		.slice(-2)
+		.map((message) => message.content)
+	const mentioned = speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3)
+	const knowledge = speciesKb.buildKnowledgePrompt(mentioned)
+
 	// 停止生成：客户端断开时中断上游请求，避免白烧 token。
 	const controller = new AbortController()
 	let clientClosed = false
@@ -131,9 +140,14 @@ async function chat(req, res) {
 			sessionSeed: actor.sessionSeed,
 			messages,
 			model,
-			signal: controller.signal
+			signal: controller.signal,
+			knowledge
 		})
-		sendOk(res, { reply: result.reply, model: result.model })
+		sendOk(res, {
+			reply: result.reply,
+			model: result.model,
+			refs: mentioned.map(speciesKb.toMatched)
+		})
 	} catch (error) {
 		if (clientClosed || (error && error.code === 'CLIENT_ABORT')) return
 		throw error
@@ -154,7 +168,10 @@ async function identify(req, res) {
 	guard(req, 'identify')
 
 	const results = await baidu.identify(image)
-	sendOk(res, { results })
+	const matchedResults = results.map((item) => Object.assign({}, item, {
+		matched: speciesKb.matchSpeciesByName(item.name)
+	}))
+	sendOk(res, { results: matchedResults })
 }
 
 module.exports = { models, chat, identify }

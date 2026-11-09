@@ -69,6 +69,8 @@ module.exports = {
 	CORS_ORIGINS: originList,
 	// 设了就托管该目录下的 H5 构建产物；相对路径按 server/ 目录解析。
 	PUBLIC_DIR: process.env.PUBLIC_DIR ? path.resolve(ROOT, process.env.PUBLIC_DIR) : '',
+	// 知识库种子目录：species.json / groups.json / media 从这里读取
+	SEED_DIR: process.env.SEED_DIR ? path.resolve(ROOT, process.env.SEED_DIR) : path.join(ROOT, 'seed'),
 	BAIDU_API_KEY: String(process.env.BAIDU_API_KEY || '').trim(),
 	BAIDU_SECRET_KEY: String(process.env.BAIDU_SECRET_KEY || '').trim(),
 	LLM_BASE_URL: String(process.env.LLM_BASE_URL || 'https://opencode.ai/inference/go/v1')
