@@ -23,6 +23,23 @@
 					<view class="message-content">
 						<text v-if="item.content" class="message-text" :class="{ 'is-error': item.error, 'is-typing': item.typing }" selectable user-select>{{ item.content }}</text>
 						<text v-else-if="item.stopped" class="message-text stopped-text">已停止</text>
+						<!-- 知识库引用：AI 回答里提到的词条，点卡片直接进详情 -->
+						<view v-if="item.refs && item.refs.length" class="refs-block">
+							<view class="refs-title">参考图鉴词条</view>
+							<view class="refs-list">
+								<view class="ref-card" v-for="refItem in item.refs" :key="refItem.id" @click="goSpecies(refItem)">
+									<image class="ref-img" :src="refItem.thumb" mode="aspectFill" @error="onRefImgError(refItem)"></image>
+									<view class="ref-info">
+										<view class="ref-name">{{ refItem.name }}</view>
+										<IucnBadge v-if="refItem.iucn" :code="refItem.iucn.code" :label="refItem.iucn.label" size="sm"></IucnBadge>
+									</view>
+								</view>
+							</view>
+						</view>
+
+						<text v-if="item.type === 'ai' && item.content && !item.error && !item.welcome"
+							class="ai-disclaimer">AI 生成内容，仅供参考</text>
+
 						<view class="message-meta">
 							<text v-if="item.stopped && item.content" class="stopped-tag">已停止</text>
 							<text class="message-time">{{ item.createTime }}</text>
@@ -48,6 +65,11 @@
 			<view v-if="showSuggest" class="suggest-bar">
 				<text class="suggest-label">试试问我：</text>
 				<view class="suggest-chip" v-for="(q, index) in suggestions" :key="index" @click="useSuggestion(q)">{{ q }}</view>
+			</view>
+
+			<!-- AI 内容免责提示：常驻输入框上方，任何引擎与后端状态下都可见 -->
+			<view class="compliance-bar">
+				<text class="compliance-text">AI 生成内容，仅供参考</text>
 			</view>
 
 			<!-- 底部输入栏：flex-shrink:0 钉底；adjust-position 让键盘弹出时上推 -->
@@ -129,7 +151,9 @@
 
 <script>
 	import { chat as requestChat, fetchModels } from '@/api/ai.js'
-	import { back } from '@/utils/router.js'
+	import { back, go } from '@/utils/router.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { resolveMediaUrl } from '@/api/species.js'
 	import { KEYS, read, write } from '@/utils/storage.js'
 
 	// 复读风格（本地复读模式下生效）
@@ -221,10 +245,18 @@
 				return this.echo(String(this.inputText).trim() || '我是一条消息')
 			}
 		},
-		onLoad() {
+		onLoad(options) {
 			this.loadConfig()
 			this.loadModels()
 			this.resetSession()
+
+			// 详情页 / 识别页点「问问 AI」带过来的物种名：直接替用户发问
+			const ask = options && options.ask ? this.safeDecode(options.ask) : ''
+			if (ask) {
+				this.$nextTick(() => {
+					this.sendQuestion('请介绍一下「' + ask + '」的形态特征、生活习性和保护现状。')
+				})
+			}
 		},
 		onUnload() {
 			this.stopGeneration()
@@ -383,6 +415,35 @@
 				// #endif
 				return this.inputText
 			},
+			/** 链接参数可能被编码一到两次，循环解到不能再解为止 */
+			safeDecode(value) {
+				let text = String(value || '')
+				for (let i = 0; i < 3 && text.indexOf('%') >= 0; i++) {
+					try {
+						const next = decodeURIComponent(text)
+						if (next === text) break
+						text = next
+					} catch (e) {
+						break
+					}
+				}
+				return text
+			},
+			/** 不经过输入框直接发问（?ask= 链路用） */
+			sendQuestion(text) {
+				const value = String(text || '').trim()
+				if (!value) return
+				this.inputText = ''
+				this.pushMessage('user', value)
+				this.startReply(value)
+			},
+			goSpecies(refItem) {
+				if (!refItem || !refItem.id) return
+				go(ROUTES.DETAIL + '?id=' + refItem.id)
+			},
+			onRefImgError(refItem) {
+				if (refItem) refItem.thumb = '/static/species/placeholder-1.png'
+			},
 			handleSendOrStop(event) {
 				if (this.isGenerating) {
 					this.stopGeneration()
@@ -417,7 +478,7 @@
 				this.echoTimer = setTimeout(() => {
 					this.echoTimer = null
 					this.typing = false
-					this.typeReply(this.echo(text))
+					this.typeReply(this.echo(text), [])
 				}, this.effectiveDelay())
 			},
 			async replyOnline(text) {
@@ -432,7 +493,7 @@
 					this.requesting = false
 					this.typing = false
 					this.currentTask = null
-					this.typeReply(String((data && data.reply) || ''))
+					this.typeReply(String((data && data.reply) || ''), this.normalizeRefs(data && data.refs))
 				} catch (error) {
 					this.requesting = false
 					this.typing = false
@@ -453,10 +514,24 @@
 					fallback: code === 1010 || code === 1011 || code === 1012
 				})
 			},
+			/** 后端 refs → 卡片数据：补缩略图地址与 IUCN，缺字段的条目直接丢掉 */
+			normalizeRefs(refs) {
+				if (!Array.isArray(refs)) return []
+				return refs
+					.filter((item) => item && item.id !== undefined && item.id !== null)
+					.map((item) => ({
+						id: item.id,
+						name: item.name || '未命名词条',
+						latinName: item.latinName || '',
+						thumb: resolveMediaUrl(item.thumb || item.image, item.id),
+						iucn: item.iucn || (item.iucnCode ? { code: item.iucnCode, label: item.iucnLabel || '' } : null)
+					}))
+					.slice(0, 4)
+			},
 			/** 打字机：新开一个空 AI 气泡，定时把 fullText 逐段上屏 */
-			typeReply(fullText) {
+			typeReply(fullText, refs) {
 				const text = String(fullText || '')
-				const id = this.pushMessage('ai', '', { typing: true })
+				const id = this.pushMessage('ai', '', { typing: true, refs: Array.isArray(refs) ? refs : [] })
 				this.typingId = id
 				this.scrollToBottom('msg-' + id)
 				if (!text) {
@@ -1066,5 +1141,85 @@
 	.foot-btn.primary {
 		color: #ffffff;
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+	}
+	/* ================= 知识库引用卡片与 AI 免责提示 ================= */
+	.refs-block {
+		margin-top: 14rpx;
+		padding: 16rpx;
+		background-color: #F4F9FB;
+		border: 1rpx solid #DCEDF1;
+		border-radius: 14rpx;
+	}
+
+	.refs-title {
+		font-size: 22rpx;
+		font-weight: 600;
+		color: #1A4B5C;
+		margin-bottom: 12rpx;
+	}
+
+	.refs-list {
+		display: flex;
+		flex-direction: column;
+		gap: 10rpx;
+	}
+
+	.ref-card {
+		display: flex;
+		align-items: center;
+		padding: 10rpx;
+		background-color: #FFFFFF;
+		border-radius: 12rpx;
+	}
+
+	.ref-card:active {
+		background-color: #F0F7F9;
+	}
+
+	.ref-img {
+		width: 64rpx;
+		height: 64rpx;
+		border-radius: 10rpx;
+		background-color: #EEF4F6;
+		flex-shrink: 0;
+	}
+
+	.ref-info {
+		flex: 1;
+		min-width: 0;
+		margin-left: 12rpx;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10rpx;
+	}
+
+	.ref-name {
+		font-size: 24rpx;
+		font-weight: 600;
+		color: #102A43;
+	}
+
+	.ai-disclaimer {
+		display: block;
+		margin-top: 10rpx;
+		font-size: 20rpx;
+		color: #A0AEC0;
+	}
+
+	.compliance-bar {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		box-sizing: border-box;
+		padding: 8rpx 24rpx 4rpx;
+		background-color: #FFFFFF;
+		border-top: 1rpx solid #EEF2F6;
+	}
+
+	.compliance-text {
+		font-size: 20rpx;
+		color: #A0AEC0;
 	}
 </style>

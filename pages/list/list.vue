@@ -2,69 +2,64 @@
 	<view class="content">
 		<view class="top-bar">
 			<view class="search-box">
-				<input class="search-input" type="text" placeholder="搜索物种名称，如：海豚" v-model="searchText"
+				<image class="search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
+				<input class="search-input" type="text" placeholder="搜索物种名称 / 学名，如：海豚" v-model="searchText"
 					confirm-type="search" @input="onSearchInput" @confirm="handleSearch" />
-				<view class="search-clear" v-if="searchText" @click="clearSearch">✕</view>
-				<view class="search-btn" @click="handleSearch">搜索</view>
+				<text class="search-clear" v-if="searchText" @click="clearSearch">✕</text>
 			</view>
 			<view class="chat-entry" @click="goToChat">
-				<text class="chat-entry-icon">💬</text>
+				<image class="chat-entry-icon" src="/static/icons/chat.svg" mode="aspectFit"></image>
 				<text class="chat-entry-text">AI问答</text>
 			</view>
-			<view class="toggle-btn" @click="toggleView">
-				<text v-if="!isListView">📄</text>
-				<text v-else>🔲</text>
+		</view>
+
+		<!-- 第一行：全部 + 福建沿海 + 12 个类群 -->
+		<scroll-view class="filter-bar" scroll-x enable-flex :show-scrollbar="false">
+			<view class="filter-chip" :class="{ active: isAllGroups }" @click="selectGroup('')">全部</view>
+			<view class="filter-chip local" :class="{ active: activeLocal }" @click="toggleLocal">
+				<text class="chip-emoji">🔥</text>
+				<text>福建沿海</text>
 			</view>
-		</view>
-
-		<view class="card-list-header">
-			<view>物种列表</view>
-			<view>共{{ total }}种</view>
-		</view>
-
-		<view class="card-list" :class="isListView ? 'list-view' : 'grid-view'">
-			<view class="card" :class="!isListView ? 'card-style-' + (index % 3) : ''" v-for="(item, index) in list"
-				:key="item.id" @click="goToDetail(item)">
-
-				<!-- 网格模式 -->
-				<template v-if="!isListView">
-					<view class="hot-tag" v-if="item.isHot">热点</view>
-					<text class="fav-mark" v-if="favoriteMap[item.id]">♥</text>
-					<image class="grid-img" :src="item.image" mode="aspectFill" lazy-load></image>
-					<rich-text class="card-name" :nodes="item.nameHtml"></rich-text>
-					<view class="card-desc">{{ item.category }}</view>
-				</template>
-
-				<!-- 列表模式 -->
-				<template v-else>
-					<view class="list-left">
-						<image class="list-img" :src="item.image" mode="aspectFill" lazy-load></image>
-					</view>
-					<view class="list-right">
-						<view class="list-title-row">
-							<rich-text class="card-name" :nodes="item.nameHtml"></rich-text>
-							<text class="hot-tag" v-if="item.isHot">热点</text>
-							<text class="category-tag">{{ item.category }}</text>
-							<text class="fav-mark inline" v-if="favoriteMap[item.id]">♥</text>
-						</view>
-						<rich-text class="card-desc" :nodes="item.descHtml"></rich-text>
-					</view>
-				</template>
+			<view class="filter-chip" v-for="item in groups" :key="item.key"
+				:class="{ active: activeGroup === item.key }" @click="selectGroup(item.key)">
+				{{ item.name }}
 			</view>
+		</scroll-view>
+
+		<!-- 第二行：保护等级 -->
+		<scroll-view class="filter-bar sub" scroll-x enable-flex :show-scrollbar="false">
+			<view class="level-chip" :class="{ active: !activeIucn }" @click="selectIucn('')">全部等级</view>
+			<view class="level-chip" v-for="item in iucnOptions" :key="item.code" :class="{ active: activeIucn === item.code }"
+				:style="activeIucn === item.code ? { backgroundColor: item.color, borderColor: item.color, color: '#FFFFFF' } : {}"
+				@click="selectIucn(item.code)">
+				{{ item.code }} {{ item.label }}
+			</view>
+		</scroll-view>
+
+		<!-- 结果统计条 -->
+		<view class="result-bar">
+			<text class="result-text">{{ resultSummary }}</text>
+			<text class="reset-btn" v-if="hasFilter" @click="resetFilter">重置筛选</text>
 		</view>
 
-		<view class="load-more" v-if="isLoading">加载中...</view>
-		<view class="empty-state" v-else-if="!list.length">
-			<text class="empty-icon">🔍</text>
-			<text class="empty-text">没有找到{{ keyword ? '「' + keyword + '」' : '' }}相关物种</text>
-			<view class="empty-btn" @click="clearSearch">清空搜索</view>
+		<!-- 首屏骨架屏 -->
+		<SkeletonList v-if="isLoading && !list.length" :count="4" variant="card"></SkeletonList>
+
+		<view v-else-if="list.length">
+			<SpeciesCard v-for="item in list" :key="item.id" :item="item" :favorited="!!favoriteMap[item.id]"
+				:name-nodes="item.nameHtml" :desc-nodes="item.descHtml" @select="goToDetail"></SpeciesCard>
+
+			<view class="load-more" v-if="isLoading">加载中…</view>
+			<view class="load-more" v-else-if="!hasMore">没有更多了~</view>
 		</view>
-		<view class="load-more" v-else-if="!hasMore">没有更多了~</view>
+
+		<EmptyState v-else title="没有找到相关物种" :description="emptyDesc" action-text="清空搜索与筛选"
+			@action="resetFilter"></EmptyState>
 	</view>
 </template>
 
 <script>
-	import { fetchSpeciesList } from '@/api/species.js'
+	import { fetchSpeciesList, fetchSpeciesGroups } from '@/api/species.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { debounce } from '@/utils/debounce.js'
@@ -72,6 +67,30 @@
 	import { listFavorites } from '@/utils/favorites.js'
 	import { useSearchStore } from '@/stores/search.js'
 	import { useUserStore } from '@/stores/user.js'
+
+	/** 类群筛选项拿不到后端数据时用的兜底，与 api/species.js 的 GROUP_DEFS 一致 */
+	const FALLBACK_GROUPS = [
+		{ key: 'cetacean', name: '鲸豚' },
+		{ key: 'pinniped', name: '鳍足与海兽' },
+		{ key: 'shark_ray', name: '鲨鳐' },
+		{ key: 'fish', name: '硬骨鱼' },
+		{ key: 'reptile', name: '海龟与海蛇' },
+		{ key: 'seabird', name: '海鸟' },
+		{ key: 'cephalopod', name: '头足类' },
+		{ key: 'mollusc', name: '贝螺' },
+		{ key: 'crustacean', name: '甲壳类' },
+		{ key: 'cnidarian', name: '水母珊瑚' },
+		{ key: 'echinoderm', name: '棘皮动物' },
+		{ key: 'other', name: '其他' }
+	]
+
+	const IUCN_OPTIONS = [
+		{ code: 'CR', label: '极危', color: '#D92D20' },
+		{ code: 'EN', label: '濒危', color: '#F04438' },
+		{ code: 'VU', label: '易危', color: '#F79009' },
+		{ code: 'NT', label: '近危', color: '#669F2A' },
+		{ code: 'LC', label: '无危', color: '#12B76A' }
+	]
 
 	export default {
 		setup() {
@@ -81,19 +100,46 @@
 			return {
 				list: [],
 				total: 0,
+				groups: FALLBACK_GROUPS,
+				iucnOptions: IUCN_OPTIONS,
 				searchText: '',
 				keyword: '',
+				activeGroup: '',
+				activeLocal: false,
+				activeIucn: '',
 				page: 1,
 				pageSize: 10,
 				isLoading: false,
 				hasMore: true,
-				isListView: false,
 				// 首次进入才自动加载，从别的 tab 切回来不重复请求
 				loaded: false,
 				// 已收藏的物种 id 集合，用来在卡片上打 ♥
 				favoriteMap: {},
 				// 输入防抖句柄，onHide / onUnload 里 cancel
 				searchTask: null
+			}
+		},
+		computed: {
+			isAllGroups() {
+				return !this.activeGroup && !this.activeLocal
+			},
+			hasFilter() {
+				return !!(this.keyword || this.activeGroup || this.activeLocal || this.activeIucn)
+			},
+			resultSummary() {
+				const parts = []
+				if (this.keyword) parts.push('关键词「' + this.keyword + '」')
+				if (this.activeLocal) parts.push('福建沿海')
+				if (this.activeGroup) {
+					const group = this.groups.find((item) => item.key === this.activeGroup)
+					parts.push(group ? group.name : this.activeGroup)
+				}
+				if (this.activeIucn) parts.push(this.activeIucn + ' 等级')
+				const condition = parts.length ? parts.join(' · ') : '全部物种'
+				return condition + '，共 ' + this.total + ' 种'
+			},
+			emptyDesc() {
+				return this.keyword ? '试试其他名称，或换个类群看看' : '换个筛选条件看看'
 			}
 		},
 		onLoad(options) {
@@ -111,10 +157,18 @@
 				this.applyKeyword(this.searchText.trim())
 			}, 300)
 			this.refreshFavorites()
+			this.loadGroups()
 		},
 		onShow() {
 			// 从详情页返回时收藏状态可能已变，回来就刷新标记
 			this.refreshFavorites()
+
+			// 首页"福建沿海专题"或类群入口：整组筛选条件
+			const filter = this.searchStore.consumeFilter()
+			if (filter) {
+				this.applyFilter(filter)
+				return
+			}
 
 			// 首页搜索走的是 switchTab，带不了 query，关键词从 search store 取
 			const pending = this.searchStore.consume()
@@ -126,7 +180,7 @@
 			}
 			if (!this.loaded) {
 				this.loaded = true
-				this.loadMoreData()
+				this.reload()
 			}
 		},
 		onHide() {
@@ -151,11 +205,18 @@
 			goToChat() {
 				go(ROUTES.CHAT)
 			},
-			toggleView() {
-				this.isListView = !this.isListView
-			},
 			goToDetail(item) {
+				if (!item || !item.id) return
 				go(ROUTES.DETAIL + '?id=' + item.id)
+			},
+			/** 类群筛选项：后端给了就用后端的名称与数量 */
+			async loadGroups() {
+				try {
+					const groups = await fetchSpeciesGroups()
+					if (Array.isArray(groups) && groups.length) this.groups = groups
+				} catch (e) {
+					this.groups = FALLBACK_GROUPS
+				}
 			},
 			/** 输入即搜：防抖 300ms */
 			onSearchInput(event) {
@@ -179,6 +240,40 @@
 				this.keyword = next
 				this.reload()
 			},
+			/** 把一组筛选条件一次性写进页面状态并重载 */
+			applyFilter(filter) {
+				const next = filter || {}
+				this.keyword = String(next.keyword || '')
+				this.searchText = this.keyword
+				this.activeGroup = String(next.group || '')
+				this.activeLocal = next.local === true
+				this.activeIucn = String(next.iucn || '').toUpperCase()
+				this.loaded = true
+				this.reload()
+			},
+			selectGroup(key) {
+				this.activeGroup = key
+				if (key) this.activeLocal = false
+				this.reload()
+			},
+			toggleLocal() {
+				this.activeLocal = !this.activeLocal
+				if (this.activeLocal) this.activeGroup = ''
+				this.reload()
+			},
+			selectIucn(code) {
+				this.activeIucn = this.activeIucn === code ? '' : code
+				this.reload()
+			},
+			resetFilter() {
+				if (this.searchTask) this.searchTask.cancel()
+				this.searchText = ''
+				this.keyword = ''
+				this.activeGroup = ''
+				this.activeLocal = false
+				this.activeIucn = ''
+				this.reload()
+			},
 			/** 收藏标记：只拼一次 map，模板里 O(1) 判断 */
 			refreshFavorites() {
 				const user = this.userStore.userInfo
@@ -199,21 +294,27 @@
 			decorate(items) {
 				const keyword = this.keyword
 				return (items || []).map((item) => Object.assign({}, item, {
-					nameHtml: highlight(item.name, keyword),
-					descHtml: highlight(item.desc, keyword)
+					nameHtml: keyword ? highlight(item.name, keyword) : '',
+					descHtml: keyword && item.desc ? highlight(item.desc, keyword) : ''
 				}))
 			},
 			async loadMoreData() {
 				if (this.isLoading) return
 				this.isLoading = true
 				try {
-					const res = await fetchSpeciesList(this.page, this.pageSize, this.keyword)
+					const res = await fetchSpeciesList({
+						page: this.page,
+						pageSize: this.pageSize,
+						keyword: this.keyword,
+						group: this.activeGroup,
+						local: this.activeLocal,
+						iucn: this.activeIucn
+					})
 					this.list = this.list.concat(this.decorate(res.data))
 					this.total = res.total
 					this.hasMore = res.hasMore
 					if (this.hasMore) this.page++
 				} catch (error) {
-					console.error('请求失败', error)
 					uni.showToast({ title: '加载失败，请下拉重试', icon: 'none' })
 				} finally {
 					this.isLoading = false
@@ -227,13 +328,14 @@
 	.content {
 		padding: 20rpx;
 		padding-bottom: 50rpx;
+		background-color: #F4F7F9;
+		min-height: 100vh;
 	}
 
 	.top-bar {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 15rpx;
+		gap: 16rpx;
 		margin-bottom: 20rpx;
 	}
 
@@ -241,240 +343,139 @@
 		flex: 1;
 		display: flex;
 		align-items: center;
-		background-color: #f5f5f5;
-		border-radius: 40rpx;
-		padding: 10rpx 20rpx;
+		height: 76rpx;
+		padding: 0 20rpx;
+		background-color: #FFFFFF;
+		border-radius: 999rpx;
+		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+	}
+
+	.search-icon {
+		width: 30rpx;
+		height: 30rpx;
+		margin-right: 10rpx;
 	}
 
 	.search-input {
 		flex: 1;
-		height: 60rpx;
-		font-size: 28rpx;
+		height: 76rpx;
+		font-size: 26rpx;
+		color: #102A43;
 	}
 
 	.search-clear {
-		padding: 0 12rpx;
-		font-size: 24rpx;
-		color: #9AABB3;
-	}
-
-	.search-btn {
-		color: #007aff;
-		font-size: 28rpx;
 		padding: 0 10rpx;
+		font-size: 24rpx;
+		color: #829AB1;
 	}
 
-	/* AI 问答入口按钮 */
 	.chat-entry {
 		display: flex;
 		align-items: center;
-		height: 70rpx;
-		padding: 0 20rpx;
+		height: 76rpx;
+		padding: 0 22rpx;
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		border-radius: 35rpx;
-		box-shadow: 0 4rpx 12rpx rgba(14, 140, 158, 0.25);
+		border-radius: 999rpx;
+		box-shadow: 0 8rpx 20rpx rgba(14, 140, 158, 0.24);
 	}
 
 	.chat-entry-icon {
-		font-size: 26rpx;
-		margin-right: 6rpx;
+		width: 30rpx;
+		height: 30rpx;
+		margin-right: 8rpx;
+		/* 线性图标是深青色，放在深色按钮上需要提亮 */
+		border-radius: 50%;
+		background-color: rgba(255, 255, 255, 0.94);
+		padding: 3rpx;
+		box-sizing: border-box;
 	}
 
 	.chat-entry-text {
 		font-size: 24rpx;
-		font-weight: bold;
-		color: #ffffff;
+		font-weight: 600;
+		color: #FFFFFF;
 	}
 
-	.toggle-btn {
-		width: 70rpx;
-		height: 70rpx;
-		background-color: #eef2f7;
-		border-radius: 50%;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		font-size: 34rpx;
-	}
-
-	.card-list-header {
-		display: flex;
-		justify-content: space-between;
-		padding: 20rpx 10rpx;
-		font-size: 32rpx;
-	}
-
-	/* ==================== 网格布局 ==================== */
-	.grid-view {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 20rpx;
-	}
-
-	.grid-view .card {
-		box-sizing: border-box;
-		border-radius: 10rpx;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		padding: 25rpx 5rpx;
-		min-height: 240rpx;
-		position: relative;
-	}
-
-	.grid-view .emoji {
-		font-size: 60rpx;
-		margin: 10rpx 0;
-	}
-
-	.grid-view .card-name {
-		font-size: 26rpx;
-		font-weight: bold;
-		text-align: center;
-	}
-
-	/* ==================== 列表布局 ==================== */
-	.list-view {
-		display: flex;
-		flex-direction: column;
-		gap: 20rpx;
-	}
-
-	.list-view .card {
+	/* 筛选栏 */
+	.filter-bar {
 		display: flex;
 		flex-direction: row;
-		align-items: center;
-		padding: 25rpx;
-		border-radius: 16rpx;
-		position: relative;
-		background-color: #ffffff;
-		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05); /* 让列表有卡片感 */
+		white-space: nowrap;
+		margin-bottom: 14rpx;
 	}
 
-	.list-view .list-left {
-		margin-right: 25rpx;
-	}
-
-	.list-view .emoji {
-		font-size: 80rpx;
-	}
-
-	.list-view .list-right {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-	}
-
-	.list-title-row {
-		display: flex;
-		align-items: center;
+	.filter-bar.sub {
 		margin-bottom: 10rpx;
 	}
 
-	.list-view .card-name {
-		font-size: 32rpx;
-		font-weight: bold;
-		margin-right: 15rpx;
-	}
-
-	.category-tag {
-		font-size: 20rpx;
-		color: #3b82f6;
-		background-color: #dbeafe;
-		padding: 2rpx 12rpx;
-		border-radius: 10rpx;
-	}
-
-	.list-view .card-desc {
+	.filter-chip {
+		display: inline-flex;
+		align-items: center;
+		height: 58rpx;
+		padding: 0 24rpx;
+		margin-right: 14rpx;
 		font-size: 24rpx;
-		color: #666;
-		line-height: 1.4;
+		color: #486581;
+		background-color: #FFFFFF;
+		border-radius: 999rpx;
+		box-shadow: 0 2rpx 8rpx rgba(16, 42, 67, 0.04);
 	}
 
-	/* ==================== 通用样式 ==================== */
-	.hot-tag {
-		position: absolute;
-		top: 6rpx;
-		left: 6rpx;
-		font-size: 20rpx;
-		color: red;
+	.filter-chip.active {
+		color: #FFFFFF;
+		font-weight: 600;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
 	}
 
-	.list-view .hot-tag {
-		position: static;
-		margin-right: 15rpx;
-		font-size: 20rpx;
-		background-color: #ffeded;
-		padding: 2rpx 10rpx;
-		border-radius: 6rpx;
+	.filter-chip.local .chip-emoji {
+		margin-right: 6rpx;
+		font-size: 22rpx;
 	}
 
-	/* 已收藏标记：卡片右上角一颗红心 */
-	.fav-mark {
-		position: absolute;
-		top: 4rpx;
-		right: 8rpx;
+	.filter-chip.local.active {
+		background: linear-gradient(135deg, #F2695A 0%, #D92D20 100%);
+	}
+
+	.level-chip {
+		display: inline-flex;
+		align-items: center;
+		height: 48rpx;
+		padding: 0 20rpx;
+		margin-right: 12rpx;
+		font-size: 22rpx;
+		color: #486581;
+		background-color: #FFFFFF;
+		border: 1rpx solid #E4E7EB;
+		border-radius: 999rpx;
+	}
+
+	.level-chip.active {
+		font-weight: 600;
+	}
+
+	/* 统计条 */
+	.result-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12rpx 6rpx 18rpx;
+	}
+
+	.result-text {
 		font-size: 24rpx;
-		color: #E86A5E;
+		color: #486581;
 	}
 
-	.fav-mark.inline {
-		position: static;
-		margin-left: 12rpx;
+	.reset-btn {
 		font-size: 24rpx;
+		font-weight: 600;
+		color: #0E8C9E;
 	}
-
-	.card-style-0 { background-color: #f0f8ff; border: 1rpx solid #b3d8ff; }
-	.card-style-1 { background-color: #fff0f6; border: 1rpx solid #ffb3c6; }
-	.card-style-2 { background-color: #f6ffed; border: 1rpx solid #b7eb8f; }
 
 	.load-more {
+		padding: 28rpx 0;
 		text-align: center;
 		font-size: 24rpx;
-		color: #999;
-		padding: 20rpx 0;
-	}
-
-	/* 无结果空态：图标 + 文案 + 清空搜索 */
-	.empty-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		padding: 120rpx 40rpx;
-	}
-
-	.empty-icon {
-		font-size: 80rpx;
-		margin-bottom: 20rpx;
-	}
-
-	.empty-text {
-		font-size: 28rpx;
-		color: #8EA3AC;
-		text-align: center;
-	}
-
-	.empty-btn {
-		margin-top: 32rpx;
-		padding: 16rpx 44rpx;
-		font-size: 26rpx;
-		color: #FFFFFF;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		border-radius: 40rpx;
-	}
-
-	.grid-img {
-		width: 100rpx;
-		height: 100rpx;
-		border-radius: 50%; /* 圆形图片，美观 */
-		margin: 10rpx 0;
-	}
-
-	.list-img {
-		width: 120rpx;
-		height: 120rpx;
-		border-radius: 16rpx;
+		color: #829AB1;
 	}
 </style>

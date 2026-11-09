@@ -1,0 +1,180 @@
+<template>
+	<view class="species-card" @click="handleSelect">
+		<view class="thumb-wrap">
+			<image class="thumb" :src="imageSrc" mode="aspectFill" lazy-load @error="onImageError"></image>
+			<view class="local-flag" v-if="isLocal">闽海特色</view>
+		</view>
+
+		<view class="body">
+			<view class="title-row">
+				<!-- 有高亮节点时走 rich-text，否则纯文本，避免多包一层影响排版 -->
+				<rich-text v-if="nameNodes" class="name" :nodes="nameNodes"></rich-text>
+				<text v-else class="name">{{ item.name }}</text>
+				<text class="fav-mark" v-if="favorited">♥</text>
+			</view>
+
+			<view class="latin" v-if="item.latinName">{{ item.latinName }}</view>
+
+			<view class="tag-row">
+				<text class="group-pill">{{ groupText }}</text>
+				<IucnBadge :code="iucnCode" :label="iucnLabel" size="sm"></IucnBadge>
+			</view>
+
+			<rich-text v-if="descNodes" class="desc" :nodes="descNodes"></rich-text>
+			<text v-else-if="descText" class="desc">{{ descText }}</text>
+		</view>
+	</view>
+</template>
+
+<script>
+	/**
+	 * 物种卡片：首页热门、百科列表、相似物种都用它，保证一屏内的信息密度一致。
+	 * 图片加载失败统一回退本地占位图，断网时不会出现破图。
+	 */
+	export default {
+		name: 'SpeciesCard',
+		props: {
+			item: { type: Object, default: () => ({}) },
+			favorited: { type: Boolean, default: false },
+			nameNodes: { type: [String, Array], default: null },
+			descNodes: { type: [String, Array], default: null }
+		},
+		data() {
+			return { broken: false }
+		},
+		computed: {
+			imageSrc() {
+				if (this.broken) return '/static/species/placeholder-1.png'
+				return this.item.thumb || this.item.image || '/static/species/placeholder-1.png'
+			},
+			isLocal() {
+				return this.item.local === true
+			},
+			groupText() {
+				return this.item.groupName || this.item.category || '未分类'
+			},
+			iucnCode() {
+				const iucn = this.item.iucn
+				return (iucn && iucn.code) || this.item.iucnCode || ''
+			},
+			iucnLabel() {
+				const iucn = this.item.iucn
+				return (iucn && iucn.label) || this.item.iucnLabel || ''
+			},
+			descText() {
+				return this.item.summary || this.item.desc || ''
+			}
+		},
+		methods: {
+			onImageError() {
+				if (!this.broken) this.broken = true
+			},
+			handleSelect() {
+				this.$emit('select', this.item)
+			}
+		}
+	}
+</script>
+
+<style scoped>
+	.species-card {
+		display: flex;
+		align-items: stretch;
+		padding: 20rpx;
+		background-color: #FFFFFF;
+		border-radius: 20rpx;
+		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		margin-bottom: 20rpx;
+	}
+
+	.species-card:active {
+		background-color: #F7FAFC;
+	}
+
+	.thumb-wrap {
+		position: relative;
+		width: 180rpx;
+		height: 180rpx;
+		border-radius: 16rpx;
+		overflow: hidden;
+		flex-shrink: 0;
+		background-color: #EEF4F6;
+	}
+
+	.thumb {
+		width: 100%;
+		height: 100%;
+	}
+
+	.local-flag {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		padding: 4rpx 12rpx;
+		font-size: 18rpx;
+		color: #FFFFFF;
+		background-color: rgba(242, 105, 90, 0.92);
+		border-radius: 0 12rpx 0 12rpx;
+	}
+
+	.body {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		margin-left: 20rpx;
+	}
+
+	.title-row {
+		display: flex;
+		align-items: center;
+	}
+
+	.name {
+		font-size: 32rpx;
+		font-weight: 700;
+		color: #102A43;
+		line-height: 1.3;
+	}
+
+	.fav-mark {
+		margin-left: 10rpx;
+		font-size: 24rpx;
+		color: #F2695A;
+	}
+
+	.latin {
+		margin-top: 6rpx;
+		font-size: 22rpx;
+		font-style: italic;
+		color: #829AB1;
+	}
+
+	.tag-row {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+		margin-top: 12rpx;
+		flex-wrap: wrap;
+	}
+
+	.group-pill {
+		padding: 4rpx 14rpx;
+		font-size: 20rpx;
+		color: #0E8C9E;
+		background-color: #E6F4F6;
+		border-radius: 999rpx;
+	}
+
+	.desc {
+		margin-top: 12rpx;
+		font-size: 24rpx;
+		line-height: 1.5;
+		color: #486581;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+	}
+</style>

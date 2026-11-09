@@ -74,3 +74,50 @@ $uni-color-subtitle: #555555; // 二级标题颜色
 $uni-font-size-subtitle:26px;
 $uni-color-paragraph: #3F536E; // 文章段落颜色
 $uni-font-size-paragraph:15px;
+
+/* ==========================================================================
+ * CXK+ 设计令牌（WP7a）
+ *
+ * uni.scss 会被注入到每个 <style lang="scss"> 里，因此这里只放 SCSS 变量：
+ * 编译期替换成字面量，页面与组件在 H5 / App 上都不会出现变量丢失。
+ * 运行时 CSS 变量（--cxk-*）统一定义在 pages/index/index.vue 的非 scoped 样式块，
+ * 全站共用一份，避免在每个页面的 scoped 样式里重复声明。
+ *
+ * 上一节的 $uni-* 全量保留，老页面不改也能继续跑。
+ * ========================================================================== */
+
+/* 主色与海洋色板 */
+$cxk-primary: #0E8C9E;
+$cxk-primary-dark: #1A4B5C;
+$cxk-primary-light: #E6F4F6;
+$cxk-accent: #F2695A;
+
+/* 语义色 */
+$cxk-success: #12B76A;
+$cxk-warning: #F79009;
+$cxk-danger: #D92D20;
+$cxk-info: #2E90FA;
+
+/* 中性色 */
+$cxk-text: #102A43;
+$cxk-text-sub: #486581;
+$cxk-text-weak: #829AB1;
+$cxk-bg: #F4F7F9;
+$cxk-card: #FFFFFF;
+$cxk-border: #E4E7EB;
+
+/* 圆角 */
+$cxk-radius-sm: 12rpx;
+$cxk-radius-md: 20rpx;
+$cxk-radius-lg: 28rpx;
+
+/* 阴影 */
+$cxk-shadow-sm: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+$cxk-shadow-md: 0 10rpx 28rpx rgba(14, 140, 158, 0.10);
+
+/* 与 CSS 变量一一对应的对照（运行时版本在 pages/index/index.vue）
+   --cxk-primary / --cxk-primary-dark / --cxk-primary-light / --cxk-accent
+   --cxk-success / --cxk-warning / --cxk-danger / --cxk-info
+   --cxk-text / --cxk-text-sub / --cxk-text-weak / --cxk-bg / --cxk-card / --cxk-border
+   --cxk-radius-sm / --cxk-radius-md / --cxk-radius-lg
+   --cxk-shadow-sm / --cxk-shadow-md */
