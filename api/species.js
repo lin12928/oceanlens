@@ -1048,7 +1048,7 @@ const LOCAL_ARTICLES = [
 		summary: '退潮后的两小时，是一片垂直分布的迷你森林。学会看懂潮位线，赶海就不只是捡贝壳。',
 		category: '潮间带观察',
 		minutes: 6,
-		cover: '/static/species/118-1.jpg',
+		cover: '/media/118-1.jpg',
 		author: '观海识物编辑部',
 		lead: '潮间带是陆地与海洋之间那条会呼吸的缝。它每天两次被海水淹没、两次暴露在空气里，住在这里的生物都得同时扛住干燥、暴晒、浪击和捕食者。看懂它们怎么"排班"，是赶海最有意思的部分。',
 		sections: [
@@ -1094,7 +1094,7 @@ const LOCAL_ARTICLES = [
 		summary: '珊瑚虫体内住着上百万个单细胞藻类，它们交换的是一顿饭，也是一整片礁盘。',
 		category: '珊瑚礁生态',
 		minutes: 7,
-		cover: '/static/species/127-1.jpg',
+		cover: '/media/127-1.jpg',
 		author: '观海识物编辑部',
 		lead: '很多人第一次浮潜看到珊瑚，会以为那是彩色的岩石。其实每一丛珊瑚都是由成千上万个只有几毫米的珊瑚虫建成的，而它们真正的"房东"是住在体内的虫黄藻。',
 		sections: [
@@ -1137,7 +1137,7 @@ const LOCAL_ARTICLES = [
 		summary: '潮沟、鱼塘与滩涂构成一张"候鸟补给网"。黑脸琵鹭每年往返数千公里，只为赶上退潮。',
 		category: '滨海湿地',
 		minutes: 6,
-		cover: '/static/species/79-1.jpg',
+		cover: '/media/79-1.jpg',
 		author: '观海识物编辑部',
 		lead: '把望远镜对准退潮后的滩涂，你会看到一场按潮汐排班的觅食接力：先是鸻鹬类在浅水区快速点啄，接着鹭类缓步压上，最后是琵鹭用勺子一样的嘴在水里左右扫动。',
 		sections: [
@@ -1178,7 +1178,7 @@ const LOCAL_ARTICLES = [
 		summary: '中华白海豚并不真的"白"。粉色来自皮下血管，而它与妈祖信仰、闽南渔村的联结比体色更动人。',
 		category: '闽海故事',
 		minutes: 5,
-		cover: '/static/species/3-1.jpg',
+		cover: '/media/3-1.jpg',
 		author: '观海识物编辑部',
 		lead: '闽南渔民把中华白海豚称作"妈祖鱼"：它常在渔船附近游弋，被认为是妈祖派来护航的使者。至今不少渔村仍保留"不捕、不伤"的老规矩。',
 		sections: [
@@ -1220,7 +1220,7 @@ const LOCAL_ARTICLES = [
 		summary: '一具鲸尸沉到海底，会按"软组织—骨脂—硫化物"三个阶段养活一整套生态系，持续几十年到上百年。',
 		category: '深海生态',
 		minutes: 6,
-		cover: '/static/species/2-1.jpg',
+		cover: '/media/2-1.jpg',
 		author: '观海识物编辑部',
 		lead: '在食物极度匮乏的深海，一具鲸的尸体就像突然降落的补给站。科学家把它分解的过程命名为"鲸落"（whale fall）。',
 		sections: [
@@ -1256,7 +1256,7 @@ const LOCAL_ARTICLES = [
 		summary: '赶海与潜水最常见的受伤，大多来自"想摸一下"。认清这些生物，能把风险降到最低。',
 		category: '安全科普',
 		minutes: 5,
-		cover: '/static/species/123-1.jpg',
+		cover: '/media/123-1.jpg',
 		author: '观海识物编辑部',
 		lead: '海边绝大多数伤害不是生物主动攻击，而是人靠得太近、伸手去摸。了解几种高风险的沿海生物，比"勇敢"更有用。',
 		sections: [
@@ -1300,7 +1300,7 @@ const LOCAL_ARTICLES = [
  * 没上线前不发起请求：既避免每次进首页都留一条 404，也保证专栏内容随时可读。
  * WP8a 合并后改 true，就会优先用后端文章。
  */
-const ARTICLES_API_READY = false
+const ARTICLES_API_READY = true
 
 /** 专栏列表：优先后端，失败回退内置 6 篇 */
 export async function fetchArticles() {
@@ -1310,10 +1310,10 @@ export async function fetchArticles() {
 		return list.map((item) => ({
 			id: item.id || item.slug || '',
 			title: item.title || '',
-			summary: item.summary || item.excerpt || '',
+			summary: item.summary || item.subtitle || item.excerpt || '',
 			category: item.category || '海洋科普',
-			minutes: Number(item.minutes) || 5,
-			cover: item.cover ? resolveMediaUrl(item.cover) : '/static/species/placeholder-1.png'
+			minutes: Number(item.minutes || item.readMinutes) || 5,
+			cover: (item.cover || item.coverImage) ? resolveMediaUrl(item.cover || item.coverImage) : '/static/species/placeholder-1.png'
 		}))
 	}
 	return LOCAL_ARTICLES.map((item) => ({
@@ -1322,7 +1322,7 @@ export async function fetchArticles() {
 		summary: item.summary,
 		category: item.category,
 		minutes: item.minutes,
-		cover: item.cover
+		cover: resolveMediaUrl(item.cover)
 	}))
 }
 
@@ -1330,21 +1330,40 @@ export async function fetchArticles() {
 export async function fetchArticleDetail(id) {
 	const key = String(id || '')
 	if (!key) return null
-	const remote = ARTICLES_API_READY ? await getRemote('/species/articles/' + encodeURIComponent(key)) : null
+	const slugIdx = LOCAL_ARTICLES.findIndex((item) => String(item.id) === key)
+	const apiId = /^\d+$/.test(key) ? key : (slugIdx >= 0 ? String(slugIdx + 1) : key)
+	const remote = ARTICLES_API_READY ? await getRemote('/species/articles/' + encodeURIComponent(apiId)) : null
 	if (remote && remote.title) {
+		const sections = toArray(remote.sections).map((s) => ({
+			title: s.title || s.heading || '',
+			paragraphs: Array.isArray(s.paragraphs) ? s.paragraphs : String(s.body || '').split(/\n+/).filter(Boolean)
+		}))
+		const related = toArray(remote.related || remote.relatedSpecies).map((r) => ({
+			id: r.id,
+			name: r.name,
+			latinName: r.latinName || '',
+			groupName: r.groupName || '',
+			iucn: r.iucn || null,
+			thumb: resolveMediaUrl(r.thumb || r.image, r.id)
+		}))
 		return {
 			id: remote.id || key,
 			title: remote.title,
 			summary: remote.summary || '',
 			category: remote.category || '海洋科普',
-			minutes: Number(remote.minutes) || 5,
-			cover: remote.cover ? resolveMediaUrl(remote.cover) : '/static/species/placeholder-1.png',
+			minutes: Number(remote.minutes || remote.readMinutes) || 5,
+			cover: (remote.cover || remote.coverImage) ? resolveMediaUrl(remote.cover || remote.coverImage) : '/static/species/placeholder-1.png',
 			author: remote.author || '观海识物编辑部',
-			lead: remote.lead || remote.summary || '',
-			sections: toArray(remote.sections),
-			related: toArray(remote.related)
+			lead: remote.lead || remote.subtitle || remote.summary || '',
+			ttsText: remote.ttsText || '',
+			sections: sections,
+			related: related
 		}
 	}
-	const local = LOCAL_ARTICLES.find((item) => item.id === key) || LOCAL_ARTICLES[0]
-	return Object.assign({}, local, { related: toArray(local.related) })
+	const numIdx = /^\d+$/.test(key) ? Number(key) - 1 : -1
+	const local = (slugIdx >= 0 ? LOCAL_ARTICLES[slugIdx] : null) || (numIdx >= 0 && LOCAL_ARTICLES[numIdx] ? LOCAL_ARTICLES[numIdx] : LOCAL_ARTICLES[0])
+	return Object.assign({}, local, {
+		cover: resolveMediaUrl(local.cover),
+		related: toArray(local.related)
+	})
 }

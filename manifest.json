@@ -103,6 +103,18 @@
                 "/api/ai/" : {
                     "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
+                },
+                "/api/species" : {
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
+                },
+                "/api/feedback" : {
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
+                },
+                "/media/" : {
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
                 }
             }
         }

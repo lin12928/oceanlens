@@ -17,7 +17,7 @@ import { buildTtsUrl } from '@/api/ai.js'
  * 先把 TTS_REMOTE_READY 置为 false，H5 直接走原生合成（既不产生 404 控制台噪声，
  * 也保证验收截图里"点了就出声"）。WP8a 合并后把这里改成 true，H5 就会优先走后端音频。
  */
-const TTS_REMOTE_READY = false
+const TTS_REMOTE_READY = true
 
 /** 单次朗读的最大字数，避免把整篇长文塞进 speechSynthesis 卡住 */
 const SPEAK_LIMIT = 1200
