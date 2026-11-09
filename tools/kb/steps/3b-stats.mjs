@@ -47,19 +47,7 @@ export async function runStep3b(speciesList, { force = false } = {}) {
 		if (!llm || !source) continue
 		llm.stats = llm.stats || {}
 
-		// 编号 1–25 mock 兜底
-		if (species.id <= 25 && mockProfiles[species.id]) {
-			const p = mockProfiles[species.id]
-			const s = p.stats || {}
-			if (isMissing(llm.stats.length) && s['体长']) { llm.stats.length = s['体长']; preFillCount++ }
-			if (isMissing(llm.stats.weight) && s['体重']) { llm.stats.weight = s['体重']; preFillCount++ }
-			if (isMissing(llm.stats.lifespan) && s['寿命']) { llm.stats.lifespan = s['寿命']; preFillCount++ }
-			if (isMissing(llm.stats.distribution) && s['分布']) { llm.stats.distribution = s['分布']; preFillCount++ }
-			if (isMissing(llm.stats.diet) && Array.isArray(p.habits)) {
-				const dietPair = p.habits.find((h) => h[0] === '食性')
-				if (dietPair && dietPair[1]) { llm.stats.diet = dietPair[1]; preFillCount++ }
-			}
-		}
+		// 注意：禁止按 id 回填旧 mockProfiles（species-list.csv 已按类群重排 id 1–25）
 
 		// wikidataNumeric 兜底
 		if (source.wikidataNumeric) {
