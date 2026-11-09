@@ -60,14 +60,13 @@ node server/index.js
 1. 创建 `server/data/`；
 2. 生成 `server/data/secret.key`（token 签名密钥）；
 3. 创建 `server/data/app.db` 与 users / favorites / recognitions / species / species_groups / feedbacks 表；
-4. 写入两个演示账号：主推 `demo / cxk123456`（昵称「观海探索者」），以及仅作旧脚本兼容的 `2502580009 / cxk123456`（昵称同样为「观海探索者」、`studentId` 为空）；
+4. 写入唯一演示账号 `demo / cxk123456`（昵称「观海探索者」、`studentId` 为空）；启动时会自动清理旧库遗留的兼容种子账号；
 5. 若 `server/seed/species.json` 与 `groups.json` 存在，自动导入全部物种与类群（表为空或种子有更新时），日志输出 `[db] loaded 150 species from seed`；种子目录不存在时跳过，不影响启动。
 
 看到这些日志即成功：
 
 ```
 [db] seeded demo user: demo
-[db] seeded demo user: 2502580009
 [db] loaded 150 species from seed
 [server] listening on http://127.0.0.1:3000
 ```
@@ -168,7 +167,7 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 
 - 数据库：`server/data/app.db`
 - 密钥：`server/data/secret.key`
-- 演示账号：`demo / cxk123456`（主推）与 `2502580009 / cxk123456`（旧脚本兼容），昵称均为「观海探索者」、不存学号；注销任意一个都会自动重建为默认状态
+- 演示账号：`demo / cxk123456`（昵称「观海探索者」、不存学号）；注销后自动重建为默认状态；启动时自动清理旧库遗留的兼容种子账号
 - 知识库种子：`server/seed/species.json`、`server/seed/groups.json`、`server/seed/media/`（由知识库任务包提交，服务启动时自动导入）
 - 这些都被 `.gitignore` 忽略或按任务包约定提交，不随源码包随意发布；
 - 重置数据：停服务，删除 `server/data/app.db*`，重启自动重建、写演示账号并重新导入种子；

@@ -14,14 +14,6 @@ const DEMO_ACCOUNT = {
 	studentId: '',
 	bio: '探索从潮间带到蔚蓝深海的生命奥秘'
 }
-const LEGACY_ACCOUNT = {
-	id: 'u_seed_2502580009',
-	username: '2502580009',
-	nickname: '观海探索者',
-	studentId: '',
-	bio: '热爱海洋的探索者'
-}
-const DEMO_USERNAMES = [DEMO_ACCOUNT.username, LEGACY_ACCOUNT.username]
 const DEMO_USERNAME = DEMO_ACCOUNT.username
 const DEMO_USER_ID = DEMO_ACCOUNT.id
 
@@ -170,29 +162,32 @@ function seedAccount(account, options = {}) {
 }
 
 /**
- * 保证两个演示账号存在且不含个人信息：
- * - demo 是主推账号（演示用）；
- * - 2502580009 仅作旧脚本兼容，昵称同样改成「观海探索者」、student_id 置空。
+ * 清理旧库遗留的兼容种子账号（u_seed_* 中除 demo 之外的记录），
+ * 连同其收藏、识别历史一并删除，保证只保留一个演示账号。
+ */
+function cleanupLegacySeedAccounts() {
+	const rows = db.prepare("SELECT id FROM users WHERE id LIKE 'u_seed_%' AND username <> ?")
+		.all(DEMO_ACCOUNT.username)
+	for (const row of rows) {
+		deleteUserRows(String(row.id))
+	}
+}
+
+/**
+ * 保证唯一的 demo 演示账号存在且资料干净（昵称、学号在启动时统一校正）。
  */
 function ensureDemoAccounts() {
-	const row = db.prepare('SELECT COUNT(*) AS n FROM users').get()
-	if (!row || Number(row.n) === 0) {
-		seedAccount(DEMO_ACCOUNT)
-		seedAccount(LEGACY_ACCOUNT)
-		return
-	}
+	cleanupLegacySeedAccounts()
 
 	const demo = db.prepare('SELECT id FROM users WHERE username = ?').get(DEMO_ACCOUNT.username)
 	if (!demo) seedAccount(DEMO_ACCOUNT)
 
 	db.prepare('UPDATE users SET nickname = ?, student_id = ?, bio = ? WHERE username = ?')
 		.run(DEMO_ACCOUNT.nickname, DEMO_ACCOUNT.studentId, DEMO_ACCOUNT.bio, DEMO_ACCOUNT.username)
-	db.prepare('UPDATE users SET nickname = ?, student_id = ? WHERE username = ?')
-		.run(LEGACY_ACCOUNT.nickname, LEGACY_ACCOUNT.studentId, LEGACY_ACCOUNT.username)
 }
 
 function isDemoUsername(username) {
-	return DEMO_USERNAMES.indexOf(String(username || '')) >= 0
+	return String(username || '') === DEMO_ACCOUNT.username
 }
 
 /** 读取 JSON 种子；文件损坏只打日志，不阻塞启动。 */
@@ -365,16 +360,14 @@ function deleteAccount(userId) {
 }
 
 /**
- * 演示账号保护：删掉后立刻按同 id 重建（demo 或旧兼容账号），
+ * 演示账号保护：删掉后立刻按同 id 重建，
  * token_version 用旧值 +1，保证注销前的旧 token 仍然失效。
  */
 function resetDemoAccount(user) {
-	const isLegacy = String((user && user.username) || '') === LEGACY_ACCOUNT.username
-	const account = isLegacy ? LEGACY_ACCOUNT : DEMO_ACCOUNT
 	const nextVersion = Number((user && user.token_version) || 0) + 1
 	transaction(() => {
 		deleteUserRows(String(user.id))
-		seedAccount(account, { tokenVersion: nextVersion })
+		seedAccount(DEMO_ACCOUNT, { tokenVersion: nextVersion })
 	})
 	return true
 }
@@ -614,7 +607,6 @@ module.exports = {
 	init,
 	DEMO_USERNAME,
 	DEMO_USER_ID,
-	DEMO_USERNAMES,
 	isDemoUsername,
 	toPublicUser,
 	findById,

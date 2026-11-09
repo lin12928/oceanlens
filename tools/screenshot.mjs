@@ -161,7 +161,7 @@ async function main() {
 
 		// 3. 个人中心（已登录）：真实填写演示账号并点击登录
 		await navigate(cdp, '/pages/login/login')
-		await fillByIndex(cdp, 0, '2502580009')
+		await fillByIndex(cdp, 0, 'demo')
 		await fillByIndex(cdp, 1, 'cxk123456')
 		await evaluate(cdp, `(() => {
 			const button = document.querySelector('.submit-btn')
