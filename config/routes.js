@@ -13,7 +13,11 @@ export const ROUTES = {
 	REGISTER: '/pkg-user/register/register',
 	EDIT: '/pkg-user/edit/edit',
 	SECURITY: '/pkg-user/security/security',
-	HISTORY: '/pkg-user/history/history'
+	HISTORY: '/pkg-user/history/history',
+	PRIVACY: '/pkg-user/legal/privacy',
+	TERMS: '/pkg-user/legal/terms',
+	FEEDBACK: '/pkg-user/feedback/feedback',
+	ABOUT: '/pkg-user/about/about'
 }
 
 /** tabBar 三项，顺序与 pages.json 的 tabBar.list 一致 */

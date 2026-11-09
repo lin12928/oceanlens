@@ -36,6 +36,17 @@
 				<text class="forgot-link" @click="handleForgot">忘记密码？</text>
 			</view>
 
+			<view class="agree-row" @click="agree = !agree">
+				<view class="checkbox" :class="{ 'is-checked': agree }">
+					<text v-if="agree" class="check-mark">✓</text>
+				</view>
+				<text class="agree-text">我已阅读并同意</text>
+				<text class="agree-link" @click.stop="goTerms">《用户服务协议》</text>
+				<text class="agree-text">与</text>
+				<text class="agree-link" @click.stop="goPrivacy">《隐私政策》</text>
+			</view>
+			<view class="agree-error" v-if="errors.agree">{{ errors.agree }}</view>
+
 			<view class="submit-btn" :class="{ 'is-loading': submitting }" @click="handleLogin">
 				<text class="submit-text">{{ submitting ? '登录中…' : '登 录' }}</text>
 			</view>
@@ -50,6 +61,8 @@
 			<view class="guest-entry" @click="goHome">游客先逛逛 →</view>
 			<view class="copyright">学号 {{ studentId }} · v{{ version }}</view>
 		</view>
+
+		<PrivacyPopup />
 	</view>
 </template>
 
@@ -80,6 +93,7 @@
 				rememberMe: false,
 				// 只控制密码框的明文/圆点，不碰 formData.password
 				showPassword: false,
+				agree: false,
 				submitting: false,
 				errors: {},
 				redirect: '',
@@ -93,6 +107,13 @@
 				deep: true,
 				handler() {
 					if (Object.keys(this.errors).length) this.errors = {}
+				}
+			},
+			agree(val) {
+				if (val && this.errors.agree) {
+					const next = Object.assign({}, this.errors)
+					delete next.agree
+					this.errors = next
 				}
 			}
 		},
@@ -150,6 +171,9 @@
 				} else if (!isPassword(this.formData.password)) {
 					errors.password = '密码为 6–20 位且不含空格'
 				}
+				if (!this.agree) {
+					errors.agree = '请先阅读并同意用户服务协议与隐私政策'
+				}
 				this.errors = errors
 				return Object.keys(errors).length === 0
 			},
@@ -204,6 +228,12 @@
 			},
 			goHome() {
 				redirect(ROUTES.HOME)
+			},
+			goTerms() {
+				go(ROUTES.TERMS)
+			},
+			goPrivacy() {
+				go(ROUTES.PRIVACY)
 			}
 		}
 	}
@@ -357,6 +387,30 @@
 	.forgot-link {
 		font-size: 24rpx;
 		color: #0E8C9E;
+	}
+
+	.agree-row {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		margin: 20rpx 0 12rpx;
+	}
+
+	.agree-text {
+		font-size: 22rpx;
+		color: #5B7280;
+	}
+
+	.agree-link {
+		font-size: 22rpx;
+		color: #0E8C9E;
+		font-weight: 500;
+	}
+
+	.agree-error {
+		margin: 0 0 12rpx;
+		font-size: 22rpx;
+		color: #D9534F;
 	}
 
 	.submit-btn {

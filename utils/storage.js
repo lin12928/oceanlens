@@ -18,6 +18,10 @@ export const KEYS = {
 	DEVICE_KEY: 'device_key',
 	/** 旧版全局历史键，只用于一次性迁移到游客键 */
 	HISTORY_LEGACY: 'recognize_history',
+	/** 首次启动隐私协议授权标记 ('1' 表示已同意) */
+	PRIVACY_AGREED: 'privacy_agreed_v1',
+	/** 离线/降级反馈本地缓存队列 */
+	FEEDBACKS_LOCAL: 'cxk_feedbacks',
 	/** 识别历史按用户隔离：登录用户一条，游客一条 */
 	history: (uid) => 'recognize_history:' + (uid || GUEST_UID),
 	favorites: (uid) => 'favorites:' + uid,

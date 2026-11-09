@@ -103,6 +103,34 @@
 						"navigationBarBackgroundColor": "#1A4B5C",
 						"navigationBarTextStyle": "white"
 					}
+				},
+				{
+					"path": "legal/privacy",
+					"style": {
+						"navigationStyle": "custom",
+						"backgroundColor": "#F4F7F9"
+					}
+				},
+				{
+					"path": "legal/terms",
+					"style": {
+						"navigationStyle": "custom",
+						"backgroundColor": "#F4F7F9"
+					}
+				},
+				{
+					"path": "feedback/feedback",
+					"style": {
+						"navigationStyle": "custom",
+						"backgroundColor": "#F4F7F9"
+					}
+				},
+				{
+					"path": "about/about",
+					"style": {
+						"navigationStyle": "custom",
+						"backgroundColor": "#F4F7F9"
+					}
 				}
 			]
 		}

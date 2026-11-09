@@ -16,10 +16,43 @@
             "autoclose" : true,
             "delay" : 0
         },
+        /* 隐私政策提示弹窗 */
+        "privacy" : {
+            "prompt" : "template",
+            "template" : {
+                "title" : "服务协议和隐私政策",
+                "message" : "欢迎使用海洋生物识别！为向您提供拍照识别、AI问答、物种收藏与历史同步等核心服务，我们需要在您主动操作时申请相机和存储等权限，并严格保护您的账号与隐私数据安全。<br/>请您仔细阅读<a href=\"/pkg-user/legal/terms\">《用户服务协议》</a>与<a href=\"/pkg-user/legal/privacy\">《隐私政策》</a>，点击“同意”即表示您已阅读并同意全部条款。",
+                "buttonAccept" : "同意并继续",
+                "buttonRefuse" : "暂不同意",
+                "second" : {
+                    "title" : "温馨提示",
+                    "message" : "进入应用前需同意隐私政策与用户服务协议，以便为您提供拍照物种识别等基础服务。请确认是否同意并继续？",
+                    "buttonAccept" : "同意并继续",
+                    "buttonRefuse" : "退出应用"
+                }
+            }
+        },
         /* 模块配置 */
         "modules" : {},
         /* 应用发布信息 */
         "distribute" : {
+            /* 图标与启动图 */
+            "icons" : {
+                "android" : {
+                    "hdpi" : "static/app-icon.png",
+                    "xhdpi" : "static/app-icon.png",
+                    "xxhdpi" : "static/app-icon.png",
+                    "xxxhdpi" : "static/app-icon.png"
+                }
+            },
+            "splashscreen" : {
+                "androidStyle" : "common",
+                "android" : {
+                    "hdpi" : "static/splash.png",
+                    "xhdpi" : "static/splash.png",
+                    "xxhdpi" : "static/splash.png"
+                }
+            },
             /* android打包配置：
                只保留实际用到的权限——相机（拍照识别）、网络与 Wi-Fi 状态（断网提示）、
                振动（点击反馈）、相册读取（chooser 选图）。

@@ -176,3 +176,44 @@ export async function changePassword(oldPassword, newPassword) {
 	}
 	return { changed: true }
 }
+
+export async function localDeleteAccount(token, { password } = {}) {
+	await latency()
+	let uid = ''
+	const parsed = parseToken(token || readSessionToken())
+	if (parsed && parsed.expiresAt && parsed.expiresAt >= Date.now()) {
+		uid = parsed.uid
+	} else {
+		const cachedUser = readJSON(KEYS.USER, null)
+		if (cachedUser && cachedUser.id) uid = cachedUser.id
+	}
+
+	const users = seedUsers()
+	const index = users.findIndex((item) => item.id === uid)
+	if (index >= 0) {
+		const user = users[index]
+		if (user.passwordHash && !verifyPassword(password, user.salt, user.passwordHash)) {
+			throw new ApiError(1003, '当前密码不正确', 400)
+		}
+		if (user.username === DEMO_ACCOUNT.username) {
+			const salt = randomSalt()
+			const now = Date.now()
+			users[index] = {
+				id: 'u_seed_2502580009',
+				username: DEMO_ACCOUNT.username,
+				salt: salt,
+				passwordHash: hashPassword(DEMO_ACCOUNT.password, salt),
+				nickname: '陈宏毅',
+				studentId: '2502580009',
+				avatar: '',
+				bio: '热爱海洋的探索者',
+				createdAt: now,
+				lastLoginAt: 0
+			}
+		} else {
+			users.splice(index, 1)
+		}
+		saveUsers(users)
+	}
+	return { deleted: true }
+}
