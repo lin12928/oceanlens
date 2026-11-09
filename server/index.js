@@ -49,10 +49,14 @@ function registerRoutes() {
 	router.add('GET', '/api/ai/models', aiRoutes.models)
 	router.add('POST', '/api/ai/chat', aiRoutes.chat)
 	router.add('POST', '/api/ai/identify', aiRoutes.identify)
+	router.add('GET', '/api/ai/tts', aiRoutes.tts)
+	router.add('POST', '/api/ai/tts', aiRoutes.tts)
 
-	// groups / home 必须排在 :id 之前，否则会被当成物种 id
+	// groups / home / articles 必须排在 :id 之前，否则会被当成物种 id
 	router.add('GET', '/api/species/groups', speciesRoutes.groups)
 	router.add('GET', '/api/species/home', speciesRoutes.home)
+	router.add('GET', '/api/species/articles', speciesRoutes.articles)
+	router.add('GET', '/api/species/articles/:id', speciesRoutes.articleDetail)
 	router.add('GET', '/api/species', speciesRoutes.list)
 	router.add('GET', '/api/species/:id', speciesRoutes.detail)
 

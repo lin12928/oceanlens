@@ -7,8 +7,23 @@ const { hashPassword } = require('./password')
 
 let db = null
 
-const DEMO_USERNAME = '2502580009'
-const DEMO_USER_ID = 'u_seed_2502580009'
+const DEMO_ACCOUNT = {
+	id: 'u_seed_demo',
+	username: 'demo',
+	nickname: '观海探索者',
+	studentId: '',
+	bio: '探索从潮间带到蔚蓝深海的生命奥秘'
+}
+const LEGACY_ACCOUNT = {
+	id: 'u_seed_2502580009',
+	username: '2502580009',
+	nickname: '观海探索者',
+	studentId: '',
+	bio: '热爱海洋的探索者'
+}
+const DEMO_USERNAMES = [DEMO_ACCOUNT.username, LEGACY_ACCOUNT.username]
+const DEMO_USERNAME = DEMO_ACCOUNT.username
+const DEMO_USER_ID = DEMO_ACCOUNT.id
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -109,7 +124,7 @@ function init() {
 	db.exec('PRAGMA foreign_keys = ON')
 	db.exec(SCHEMA)
 	migrate()
-	seedDemoIfEmpty()
+	ensureDemoAccounts()
 	importSeedSpecies()
 	return db
 }
@@ -130,7 +145,7 @@ function migrate() {
 	db.exec('PRAGMA user_version = 2')
 }
 
-function seedDemoUser(options = {}) {
+function seedAccount(account, options = {}) {
 	const now = Date.now()
 	const { salt, hash } = hashPassword('cxk123456')
 	const tokenVersion = Number(options.tokenVersion) || 0
@@ -140,24 +155,44 @@ function seedDemoUser(options = {}) {
 		VALUES
 			(?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)
 	`).run(
-		DEMO_USER_ID,
-		DEMO_USERNAME,
-		'陈宏毅',
-		DEMO_USERNAME,
-		'热爱海洋的探索者',
+		account.id,
+		account.username,
+		account.nickname,
+		account.studentId,
+		account.bio,
 		hash,
 		salt,
 		tokenVersion,
 		now,
 		now
 	)
-	console.log('[db] seeded demo user: ' + DEMO_USERNAME)
+	console.log('[db] seeded demo user: ' + account.username)
 }
 
-function seedDemoIfEmpty() {
+/**
+ * 保证两个演示账号存在且不含个人信息：
+ * - demo 是主推账号（演示用）；
+ * - 2502580009 仅作旧脚本兼容，昵称同样改成「观海探索者」、student_id 置空。
+ */
+function ensureDemoAccounts() {
 	const row = db.prepare('SELECT COUNT(*) AS n FROM users').get()
-	if (row && Number(row.n) > 0) return
-	seedDemoUser()
+	if (!row || Number(row.n) === 0) {
+		seedAccount(DEMO_ACCOUNT)
+		seedAccount(LEGACY_ACCOUNT)
+		return
+	}
+
+	const demo = db.prepare('SELECT id FROM users WHERE username = ?').get(DEMO_ACCOUNT.username)
+	if (!demo) seedAccount(DEMO_ACCOUNT)
+
+	db.prepare('UPDATE users SET nickname = ?, student_id = ?, bio = ? WHERE username = ?')
+		.run(DEMO_ACCOUNT.nickname, DEMO_ACCOUNT.studentId, DEMO_ACCOUNT.bio, DEMO_ACCOUNT.username)
+	db.prepare('UPDATE users SET nickname = ?, student_id = ? WHERE username = ?')
+		.run(LEGACY_ACCOUNT.nickname, LEGACY_ACCOUNT.studentId, LEGACY_ACCOUNT.username)
+}
+
+function isDemoUsername(username) {
+	return DEMO_USERNAMES.indexOf(String(username || '')) >= 0
 }
 
 /** 读取 JSON 种子；文件损坏只打日志，不阻塞启动。 */
@@ -330,14 +365,16 @@ function deleteAccount(userId) {
 }
 
 /**
- * 演示账号保护：删掉后立刻按同一 id 重建默认演示账号，
+ * 演示账号保护：删掉后立刻按同 id 重建（demo 或旧兼容账号），
  * token_version 用旧值 +1，保证注销前的旧 token 仍然失效。
  */
 function resetDemoAccount(user) {
+	const isLegacy = String((user && user.username) || '') === LEGACY_ACCOUNT.username
+	const account = isLegacy ? LEGACY_ACCOUNT : DEMO_ACCOUNT
 	const nextVersion = Number((user && user.token_version) || 0) + 1
 	transaction(() => {
 		deleteUserRows(String(user.id))
-		seedDemoUser({ tokenVersion: nextVersion })
+		seedAccount(account, { tokenVersion: nextVersion })
 	})
 	return true
 }
@@ -577,6 +614,8 @@ module.exports = {
 	init,
 	DEMO_USERNAME,
 	DEMO_USER_ID,
+	DEMO_USERNAMES,
+	isDemoUsername,
 	toPublicUser,
 	findById,
 	findByUsername,

@@ -5,6 +5,15 @@ const { describeNetworkError } = require('./http')
 
 const USER_AGENT = 'cxk-ocean-chat/1.0'
 const KNOWLEDGE_RULE = '以下为本应用海洋生物知识库的权威词条，请优先依据这些资料准确回答，不要编造与资料矛盾的数字。'
+const LEGACY_SYSTEM_PROMPT = '你是「海洋生物知识助手」，用简洁友好的中文回答海洋生物相关问题。'
+const DEFAULT_SYSTEM_PROMPT = '你是「观海识物」的海洋与滨海生态知识助手，精通从海岸潮间带（藤壶、寄居蟹、贝类、红树林）、滨海湿地飞鸟（海鸥、白鹭、黑脸琵鹭）、珊瑚礁群落到远洋深海的各类生物科普，用准确、生动、友好的中文回答问题。'
+
+/** 优先用 .env 里自定义的提示词；旧版默认提示词视为未配置，升级为「观海识物」人格。 */
+function resolveSystemPrompt() {
+	const custom = String(process.env.LLM_SYSTEM_PROMPT || '').trim()
+	if (!custom || custom === LEGACY_SYSTEM_PROMPT) return DEFAULT_SYSTEM_PROMPT
+	return custom
+}
 
 function catalog() {
 	return { default: config.LLM_MODEL, models: config.LLM_MODELS.slice() }
@@ -47,9 +56,10 @@ async function chat({ sessionSeed, messages, model, signal, knowledge }) {
 
 	const timeoutSignal = AbortSignal.timeout(config.LLM_TIMEOUT)
 	const merged = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+	const basePrompt = resolveSystemPrompt()
 	const systemPrompt = knowledge
-		? config.LLM_SYSTEM_PROMPT + '\n\n' + KNOWLEDGE_RULE + '\n\n' + knowledge
-		: config.LLM_SYSTEM_PROMPT
+		? basePrompt + '\n\n' + KNOWLEDGE_RULE + '\n\n' + knowledge
+		: basePrompt
 	const payload = {
 		model,
 		messages: [{ role: 'system', content: systemPrompt }].concat(messages),

@@ -60,12 +60,13 @@ node server/index.js
 1. 创建 `server/data/`；
 2. 生成 `server/data/secret.key`（token 签名密钥）；
 3. 创建 `server/data/app.db` 与 users / favorites / recognitions / species / species_groups / feedbacks 表；
-4. 写入演示账号 `2502580009 / cxk123456`；
+4. 写入两个演示账号：主推 `demo / cxk123456`（昵称「观海探索者」），以及仅作旧脚本兼容的 `2502580009 / cxk123456`（昵称同样为「观海探索者」、`studentId` 为空）；
 5. 若 `server/seed/species.json` 与 `groups.json` 存在，自动导入全部物种与类群（表为空或种子有更新时），日志输出 `[db] loaded 150 species from seed`；种子目录不存在时跳过，不影响启动。
 
 看到这些日志即成功：
 
 ```
+[db] seeded demo user: demo
 [db] seeded demo user: 2502580009
 [db] loaded 150 species from seed
 [server] listening on http://127.0.0.1:3000
@@ -113,11 +114,14 @@ export const AUTH_MODE = 'http'
 | DELETE | `/api/user/recognitions/:id` | Bearer | 删除一条历史 |
 | DELETE | `/api/user/recognitions` | Bearer | 清空历史 |
 | GET | `/api/ai/models` | 否 | 可用模型与默认模型 |
-| POST | `/api/ai/chat` | 可选 | 大模型问答（游客可调；注入知识库物种资料，返回 `refs`） |
-| POST | `/api/ai/identify` | 可选 | 百度动物识别（游客可调；结果带 `matched` 物种卡片） |
-| GET | `/api/species/groups` | 否 | 类群统计 / 福建沿海数量 / IUCN 统计 |
-| GET | `/api/species/home` | 否 | 首页聚合（轮播 / 每日一物种 / 热门 / 福建沿海） |
-| GET | `/api/species` | 否 | 物种列表（page / keyword / group / local / iucn / ids） |
+| POST | `/api/ai/chat` | 可选 | 大模型问答（观海识物人格；注入知识库物种资料，返回 `refs`） |
+| POST | `/api/ai/identify` | 可选 | 多通道识别（动物/植物/通用物体；结果带 `matched` 与未收录简卡） |
+| GET / POST | `/api/ai/tts` | 可选 | 中文语音播报，返回 MP3（百度语音优先，失败自动回退免 Key TTS） |
+| GET | `/api/species/groups` | 否 | 类群统计 / 福建沿海数量 / IUCN 统计 / 四生境统计 |
+| GET | `/api/species/home` | 否 | 首页聚合（轮播 / 每日一物种 / 热门 / 福建沿海 / 科普专栏） |
+| GET | `/api/species/articles` | 否 | 科普专栏列表（6 篇） |
+| GET | `/api/species/articles/:id` | 否 | 科普专栏详情（正文 + ttsText + 相关物种） |
+| GET | `/api/species` | 否 | 物种列表（page / keyword / group / local / iucn / zone / ids） |
 | GET | `/api/species/:id` | 否 | 物种详情（含相似物种、图集、来源） |
 | GET / HEAD | `/media/:filename` | 否 | 知识库配图静态托管 |
 | POST | `/api/feedback` | 可选 | 意见反馈（游客可提，按用户 / IP 限流） |
@@ -164,6 +168,7 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 
 - 数据库：`server/data/app.db`
 - 密钥：`server/data/secret.key`
+- 演示账号：`demo / cxk123456`（主推）与 `2502580009 / cxk123456`（旧脚本兼容），昵称均为「观海探索者」、不存学号；注销任意一个都会自动重建为默认状态
 - 知识库种子：`server/seed/species.json`、`server/seed/groups.json`、`server/seed/media/`（由知识库任务包提交，服务启动时自动导入）
 - 这些都被 `.gitignore` 忽略或按任务包约定提交，不随源码包随意发布；
 - 重置数据：停服务，删除 `server/data/app.db*`，重启自动重建、写演示账号并重新导入种子；
@@ -180,8 +185,9 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 - 注册 10 次 / 分钟（IP），账号 3–20 位数字 / 字母 / 下划线；
 - 识别历史只存 240px 缩略图（≤48KB），原图不上传；每人最多 50 条；
 - 百度 / 大模型 Key 只从 `server/.env` 读，接口响应和日志里都不出现，前端不再持有任何 Key；
-- AI 限流：登录用户聊天 20 次 / 分钟、识别 10 次 / 分钟；游客按 IP 聊天 10 次 / 分钟、识别 5 次 / 分钟，并受全站每日额度限制；
-- 识别图只转发给百度、不落盘；客户端断开时立即中断上游聊天请求；
+- AI 限流：登录用户聊天 20 次 / 分钟、识别 10 次 / 分钟；游客按 IP 聊天 10 次 / 分钟、识别 5 次 / 分钟，并受全站每日额度限制；TTS 按用户 / IP 每分钟 30 次；
+- 识别图只转发给百度、不落盘；多通道识别时辅通道失败静默忽略；客户端断开时立即中断上游聊天请求；
+- 语音播报优先百度语音合成，未开通或失败时回退免 Key 在线 TTS；音频只在内存 LRU 缓存 60 条，不落盘；
 - 注销账号需再次校验密码，级联删除收藏与历史；演示账号删除后同一事务重建，旧 token 仍失效；
 - 意见反馈按用户 / IP 限流（10 分钟 5 次），只存文本，不存附件；
 - 配图只从 `SEED_DIR/media` 读取，文件名白名单 + 路径解析校验，穿越请求一律 404；
