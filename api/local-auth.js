@@ -1,5 +1,5 @@
 import { DEMO_ACCOUNT, TOKEN_TTL } from '@/config/app.js'
-import { KEYS, read, readJSON, writeJSON, remove } from '@/utils/storage.js'
+import { KEYS, read, readJSON, writeJSON } from '@/utils/storage.js'
 import { hashPassword, randomSalt, verifyPassword } from '@/utils/hash.js'
 import { isPassword, hasLetterAndDigit } from '@/utils/validate.js'
 import { ApiError } from '@/utils/api-error.js'
@@ -188,11 +188,6 @@ export async function localDeleteAccount(token, { password } = {}) {
 		if (cachedUser && cachedUser.id) uid = cachedUser.id
 	}
 
-	const tempPwd = read('temp_reg_pwd', '')
-	if (tempPwd && password !== tempPwd) {
-		throw new ApiError(1003, '当前密码不正确', 400)
-	}
-
 	const users = seedUsers()
 	const index = users.findIndex((item) => item.id === uid)
 	if (index >= 0) {
@@ -220,6 +215,5 @@ export async function localDeleteAccount(token, { password } = {}) {
 		}
 		saveUsers(users)
 	}
-	remove('temp_reg_pwd')
 	return { deleted: true }
 }

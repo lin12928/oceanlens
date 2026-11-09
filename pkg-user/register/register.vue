@@ -68,7 +68,6 @@
 	import { go, redirect, back } from '@/utils/router.js'
 	import { isUsername, isPassword, hasLetterAndDigit, isNickname, passwordStrength } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
-	import { write } from '@/utils/storage.js'
 
 	export default {
 		setup() {
@@ -172,7 +171,6 @@
 						nickname: this.formData.nickname.trim(),
 						studentId: username
 					})
-					write('temp_reg_pwd', this.formData.password)
 					toast('注册成功，请登录', 'success')
 					// 成功后保持 disabled，直到页面跳走
 					this.redirectTimer = setTimeout(() => {
