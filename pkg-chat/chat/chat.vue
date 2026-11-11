@@ -84,59 +84,208 @@
 				</view>
 			</view>
 
-			<!-- ================= 设置抽屉：只保留回复引擎 / 模型 / 复读风格 ================= -->
+			<!-- ================= 设置抽屉：完整 AI 模型控制台 ================= -->
 			<view class="config-mask" v-if="configVisible" @click="closeConfig"></view>
 			<view class="config-panel" :class="{ 'is-open': configVisible }">
 				<view class="panel-head">
 					<view>
-						<view class="panel-title">对话设置</view>
-						<view class="panel-tip">配置只保存在本机，不含任何密钥</view>
+						<view class="panel-title">AI 对话设置</view>
+						<view class="panel-tip">支持云端免密托管与 BYOK 自定义模型供应商</view>
 					</view>
 					<text class="panel-close" @click="closeConfig">✕</text>
 				</view>
 
 				<scroll-view class="panel-body" scroll-y>
 					<view class="panel-inner">
-						<!-- 回复引擎 -->
+						<!-- 第一区：回复引擎模式（3 选 1 卡片） -->
 						<view class="field">
-							<view class="field-label">回复引擎</view>
-							<view class="engine-row">
-								<view class="engine-card" :class="{ 'is-active': config.engine === 'llm' }" @click="switchEngine('llm')">
-									<text class="engine-name">🛰️ 在线模型</text>
-									<text class="engine-desc">由后端代调大模型，支持打字机与停止生成</text>
+							<view class="field-label">回复引擎模式</view>
+							<view class="engine-row mode-row">
+								<view class="engine-card" :class="{ 'is-active': config.engine === 'llm' && config.providerMode === 'hosted' }" @click="switchMode('hosted')">
+									<text class="engine-name">🌐 云端托管</text>
+									<text class="engine-desc">官方精调 · 免填 Key</text>
 								</view>
-								<view class="engine-card" :class="{ 'is-active': config.engine === 'echo' }" @click="switchEngine('echo')">
-									<text class="engine-name">🦜 本地复读</text>
-									<text class="engine-desc">不联网，外部接口不可用时兜底</text>
+								<view class="engine-card" :class="{ 'is-active': config.engine === 'llm' && config.providerMode === 'custom' }" @click="switchMode('custom')">
+									<text class="engine-name">🔑 自定义供应商</text>
+									<text class="engine-desc">BYOK · 多协议兼容</text>
+								</view>
+								<view class="engine-card" :class="{ 'is-active': config.engine === 'echo' }" @click="switchMode('echo')">
+									<text class="engine-name">🔊 本地复读</text>
+									<text class="engine-desc">断网离线 · 极速兜底</text>
 								</view>
 							</view>
 						</view>
 
-						<!-- 在线模型 -->
-						<view class="field" v-if="config.engine === 'llm'">
-							<view class="field-label">模型 <text class="field-value">{{ config.model || '默认' }}</text></view>
-							<view class="style-row" v-if="models.length">
-								<view class="style-chip" v-for="m in models" :key="m" :class="{ 'is-active': config.model === m }" @click="selectModel(m)">{{ m }}</view>
+						<!-- 第二区：自定义模型供应商配置（当 engine === 'llm' && providerMode === 'custom' 时展开） -->
+						<view class="custom-provider-section" v-if="config.engine === 'llm' && config.providerMode === 'custom'">
+							<!-- 供应商预设胶囊 -->
+							<view class="field">
+								<view class="field-label">预设供应商</view>
+								<view class="preset-row">
+									<view class="preset-chip" v-for="p in presets" :key="p.id"
+										:class="{ 'is-active': config.providerPreset === p.id }"
+										@click="applyPreset(p)">
+										{{ p.name }}
+									</view>
+								</view>
 							</view>
-							<view class="field-tip" v-if="loadingModels">正在读取可用模型…</view>
-							<view class="field-tip" v-else-if="modelError">{{ modelError }}，将使用服务器默认模型</view>
-							<view class="field-tip" v-else>模型列表由服务器下发，前端不再保存接口地址与 Key</view>
+
+							<!-- 协议切换 -->
+							<view class="field">
+								<view class="field-label">接口协议</view>
+								<view class="protocol-row">
+									<view class="protocol-btn" :class="{ 'is-active': config.customProvider.protocol === 'openai' }"
+										@click="config.customProvider.protocol = 'openai'">
+										OpenAI 兼容 (/chat/completions)
+									</view>
+									<view class="protocol-btn" :class="{ 'is-active': config.customProvider.protocol === 'anthropic' }"
+										@click="config.customProvider.protocol = 'anthropic'">
+										Anthropic 兼容 (/v1/messages)
+									</view>
+								</view>
+							</view>
+
+							<!-- Base URL -->
+							<view class="field">
+								<view class="field-label">接口地址 (Base URL)</view>
+								<view class="input-wrap">
+									<input class="cfg-input" type="text" v-model="config.customProvider.baseUrl" placeholder="https://api.example.com/v1" />
+								</view>
+								<view class="field-tip">建议配置兼容 OpenAI 的接口根路径</view>
+							</view>
+
+							<!-- API Key 安全输入框（明文/掩码显隐） -->
+							<view class="field">
+								<view class="field-label">API Key</view>
+								<view class="input-wrap key-wrap">
+									<input class="cfg-input" :password="!showApiKey" type="text" v-model="rawApiKey" placeholder="sk-..." />
+									<text class="eye-btn" @click="showApiKey = !showApiKey">{{ showApiKey ? '🙈' : '👁' }}</text>
+								</view>
+								<view class="field-tip">严守 N6 标准：Key 经设备专属密钥异或混淆后存储，绝不存明文</view>
+							</view>
+
+							<!-- 操作按钮：拉取模型列表 & 测试连通性 -->
+							<view class="action-btn-row">
+								<view class="action-btn" :class="{ 'is-loading': fetchingProviderModels }" @click="handleFetchProviderModels">
+									{{ fetchingProviderModels ? '正在拉取…' : '🔄 拉取模型列表' }}
+								</view>
+								<view class="action-btn" :class="{ 'is-loading': testingConnection }" @click="handleTestConnection">
+									{{ testingConnection ? '测试中…' : '⚡ 测试连通性' }}
+								</view>
+							</view>
+
+							<!-- 连通性测试结果状态条 -->
+							<view v-if="testResult" class="test-status-bar" :class="testResult.ok ? 'is-success' : 'is-fail'">
+								<text class="test-icon">{{ testResult.ok ? '✅' : '❌' }}</text>
+								<text class="test-text">{{ testResult.text }}</text>
+							</view>
 						</view>
 
-						<!-- 本地复读设置 -->
-						<view class="field" v-if="config.engine === 'echo'">
-							<view class="field-label">复读风格</view>
-							<view class="style-row">
-								<view class="style-chip" v-for="s in styles" :key="s.id" :class="{ 'is-active': config.echo.style === s.id }" @click="selectStyle(s.id)">{{ s.name }}</view>
+						<!-- 云端托管模式下的连通性测试 -->
+						<view class="field" v-if="config.engine === 'llm' && config.providerMode === 'hosted'">
+							<view class="action-btn-row">
+								<view class="action-btn primary-action" :class="{ 'is-loading': testingConnection }" @click="handleTestConnection">
+									{{ testingConnection ? '测试中…' : '⚡ 测试云端网关连通性' }}
+								</view>
 							</view>
-							<view class="field-preview">效果预览：{{ echoPreview }}</view>
+							<view v-if="testResult" class="test-status-bar" :class="testResult.ok ? 'is-success' : 'is-fail'">
+								<text class="test-icon">{{ testResult.ok ? '✅' : '❌' }}</text>
+								<text class="test-text">{{ testResult.text }}</text>
+							</view>
 						</view>
 
-						<view class="field" v-if="config.engine === 'echo'">
-							<view class="field-label">回复延迟 <text class="field-value">{{ config.echo.delay }} ms</text></view>
-							<slider class="delay-slider" :value="config.echo.delay" :min="0" :max="2500" :step="50" block-size="20"
-								activeColor="#0E8C9E" backgroundColor="#dbe7ec" @changing="onDelayChanging" @change="onDelayChange" />
-							<view class="field-tip">调大延迟能看到「正在复读」的气泡，0ms 则瞬间回复</view>
+						<!-- 第三区：模型选择与生成参数（当 engine === 'llm' 时显示） -->
+						<view class="llm-params-section" v-if="config.engine === 'llm'">
+							<!-- 模型选择 -->
+							<view class="field">
+								<view class="field-label">
+									当前模型 <text class="field-value">{{ config.model || config.customModelInput || '默认' }}</text>
+								</view>
+								<view class="style-row" v-if="currentModelList.length">
+									<view class="style-chip" v-for="m in currentModelList" :key="m"
+										:class="{ 'is-active': config.model === m }"
+										@click="selectModel(m)">
+										{{ m }}
+									</view>
+								</view>
+								<!-- 手写输入自定义模型名 -->
+								<view class="custom-model-input-wrap">
+									<input class="cfg-input custom-model-input" type="text"
+										v-model="config.customModelInput"
+										placeholder="手写输入自定义模型名（如 deepseek-chat）"
+										@input="onCustomModelInput" />
+								</view>
+							</view>
+
+							<!-- 知识库增强开关 -->
+							<view class="field switch-field">
+								<view class="switch-left">
+									<view class="field-label no-margin">📚 150 种海洋生物知识库 RAG 增强</view>
+									<view class="field-tip">自动从本地物种百科检索形态要点并注入上下文</view>
+								</view>
+								<switch :checked="config.enableRag" color="#0E8C9E" @change="config.enableRag = $event.detail.value" />
+							</view>
+
+							<!-- 采样温度 (Temperature) -->
+							<view class="field">
+								<view class="field-label">
+									采样温度 (Temperature)
+									<text class="field-value">{{ (config.temperature).toFixed(1) }}</text>
+								</view>
+								<slider class="delay-slider" :value="config.temperature * 10" :min="0" :max="15" :step="1"
+									block-size="20" activeColor="#0E8C9E" backgroundColor="#dbe7ec"
+									@changing="onTempChanging" @change="onTempChange" />
+								<view class="slider-labels">
+									<text>0.0 严谨科普</text>
+									<text>0.7 默认均衡</text>
+									<text>1.5 发散创意</text>
+								</view>
+							</view>
+
+							<!-- 单次最大回复 (Max Tokens) -->
+							<view class="field">
+								<view class="field-label">
+									单次最大回复 (Max Tokens)
+									<text class="field-value">{{ config.maxTokens }} 字/词</text>
+								</view>
+								<view class="style-row token-row">
+									<view class="style-chip" v-for="tk in [400, 800, 1600, 2400]" :key="tk"
+										:class="{ 'is-active': config.maxTokens === tk }"
+										@click="config.maxTokens = tk">
+										{{ tk }}
+									</view>
+								</view>
+							</view>
+
+							<!-- 自定义系统提示词 (System Prompt) -->
+							<view class="field">
+								<view class="prompt-header">
+									<view class="field-label no-margin">自定义系统提示词 (System Prompt)</view>
+									<view class="reset-prompt-btn" @click="resetPrompt">重置默认人设</view>
+								</view>
+								<view class="textarea-wrap">
+									<textarea class="prompt-textarea" v-model="config.systemPrompt" maxlength="500" auto-height placeholder="请输入自定义 System Prompt..." />
+								</view>
+								<view class="field-tip">{{ config.systemPrompt.length }}/500 字 · 塑造助手专属人设与回答口吻</view>
+							</view>
+						</view>
+
+						<!-- 本地复读设置（当 engine === 'echo'） -->
+						<view class="echo-params-section" v-if="config.engine === 'echo'">
+							<view class="field">
+								<view class="field-label">复读风格</view>
+								<view class="style-row">
+									<view class="style-chip" v-for="s in styles" :key="s.id" :class="{ 'is-active': config.echo.style === s.id }" @click="selectStyle(s.id)">{{ s.name }}</view>
+								</view>
+								<view class="field-preview">效果预览：{{ echoPreview }}</view>
+							</view>
+
+							<view class="field">
+								<view class="field-label">回复延迟 <text class="field-value">{{ config.echo.delay }} ms</text></view>
+								<slider class="delay-slider" :value="config.echo.delay" :min="0" :max="2500" :step="50" block-size="20"
+									activeColor="#0E8C9E" backgroundColor="#dbe7ec" @changing="onDelayChanging" @change="onDelayChange" />
+								<view class="field-tip">调大延迟能看到「正在复读」的气泡，0ms 则瞬间回复</view>
+							</view>
 						</view>
 					</view>
 				</scroll-view>
@@ -152,11 +301,13 @@
 </template>
 
 <script>
-	import { chat as requestChat, fetchModels } from '@/api/ai.js'
+	import { chat as requestChat, fetchModels, fetchProviderModels, testProviderConnection } from '@/api/ai.js'
 	import { back, go } from '@/utils/router.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { resolveMediaUrl } from '@/api/species.js'
 	import { KEYS, read, write } from '@/utils/storage.js'
+	import { encodeSecret, decodeSecret } from '@/utils/secure-store.js'
+	import { stop as stopTts } from '@/utils/tts.js'
 
 	// 复读风格（本地复读模式下生效）
 	const STYLES = [
@@ -165,6 +316,68 @@
 		{ id: 'double', name: '复读两遍' },
 		{ id: 'question', name: '反问式' }
 	]
+
+	// 8 大自定义模型供应商预设
+	const PRESET_PROVIDERS = [
+		{
+			id: 'deepseek',
+			name: 'DeepSeek',
+			baseUrl: 'https://api.deepseek.com/v1',
+			protocol: 'openai',
+			models: ['deepseek-chat', 'deepseek-reasoner']
+		},
+		{
+			id: 'bailian',
+			name: '阿里云百炼',
+			baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+			protocol: 'openai',
+			models: ['qwen-plus', 'qwen-turbo', 'qwen-max']
+		},
+		{
+			id: 'siliconflow',
+			name: '硅基流动',
+			baseUrl: 'https://api.siliconflow.cn/v1',
+			protocol: 'openai',
+			models: ['Qwen/Qwen2.5-7B-Instruct', 'deepseek-ai/DeepSeek-V3']
+		},
+		{
+			id: 'zhipu',
+			name: '智谱清言',
+			baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+			protocol: 'openai',
+			models: ['glm-4-flash', 'glm-4-plus']
+		},
+		{
+			id: 'kimi',
+			name: '月之暗面 Kimi',
+			baseUrl: 'https://api.moonshot.cn/v1',
+			protocol: 'openai',
+			models: ['moonshot-v1-8k']
+		},
+		{
+			id: 'openai',
+			name: 'OpenAI',
+			baseUrl: 'https://api.openai.com/v1',
+			protocol: 'openai',
+			models: ['gpt-4o-mini', 'gpt-4o']
+		},
+		{
+			id: 'opencode',
+			name: 'Opencode Go',
+			baseUrl: 'https://opencode.ai/inference/go/v1',
+			protocol: 'openai',
+			models: ['deepseek-v4.1-flash', 'glm-5.3']
+		},
+		{
+			id: 'custom',
+			name: '自定义网关',
+			baseUrl: '',
+			protocol: 'openai',
+			models: []
+		}
+	]
+
+	const DEFAULT_SYSTEM_PROMPT = '你是「观海识物」的海洋与滨海生态知识助手，精通从海岸潮间带、滨海湿地飞鸟、珊瑚礁群落到远洋深海的各类生物科普，用准确、生动、友好的中文回答问题。'
 
 	// 打字机节奏：每 28ms 上屏 2 个字符，长回复也能在几秒内读完
 	const TYPE_INTERVAL = 28
@@ -175,17 +388,41 @@
 	const HISTORY_CHARS = 6000
 
 	const DEFAULT_CONFIG = {
-		engine: 'llm',
+		engine: 'llm', // 'llm' | 'echo'
+		providerMode: 'hosted', // 'hosted' | 'custom'
+		providerPreset: 'deepseek',
+		customProvider: {
+			protocol: 'openai', // 'openai' | 'anthropic'
+			baseUrl: 'https://api.deepseek.com/v1'
+		},
 		model: '',
+		customModelInput: '',
+		enableRag: true,
+		temperature: 0.7,
+		maxTokens: 800,
+		systemPrompt: DEFAULT_SYSTEM_PROMPT,
 		echo: { style: 'plain', delay: 600 }
 	}
 
-	// 只保留当前版本认识的字段；旧配置里的 Key / 接口地址等会被丢弃
 	function normalizeConfig(saved) {
 		const base = JSON.parse(JSON.stringify(DEFAULT_CONFIG))
 		if (!saved || typeof saved !== 'object') return base
 		if (saved.engine === 'llm' || saved.engine === 'echo') base.engine = saved.engine
-		if (saved.model) base.model = String(saved.model)
+		if (saved.providerMode === 'hosted' || saved.providerMode === 'custom') base.providerMode = saved.providerMode
+		if (saved.providerPreset) base.providerPreset = String(saved.providerPreset)
+
+		if (saved.customProvider && typeof saved.customProvider === 'object') {
+			if (saved.customProvider.protocol) base.customProvider.protocol = saved.customProvider.protocol
+			if (saved.customProvider.baseUrl !== undefined) base.customProvider.baseUrl = String(saved.customProvider.baseUrl)
+		}
+
+		if (saved.model !== undefined) base.model = String(saved.model)
+		if (saved.customModelInput !== undefined) base.customModelInput = String(saved.customModelInput)
+		if (typeof saved.enableRag === 'boolean') base.enableRag = saved.enableRag
+		if (typeof saved.temperature === 'number') base.temperature = Math.max(0, Math.min(1.5, saved.temperature))
+		if (typeof saved.maxTokens === 'number') base.maxTokens = saved.maxTokens
+		if (saved.systemPrompt !== undefined) base.systemPrompt = String(saved.systemPrompt)
+
 		if (saved.echo && typeof saved.echo === 'object') {
 			if (saved.echo.style) base.echo.style = saved.echo.style
 			if (saved.echo.delay !== undefined) base.echo.delay = saved.echo.delay
@@ -210,8 +447,15 @@
 				inputFocus: false,
 				configVisible: false,
 				config: normalizeConfig(null),
+				presets: PRESET_PROVIDERS,
+				rawApiKey: '',
+				showApiKey: false,
 				models: [],
+				providerModels: [],
 				loadingModels: false,
+				fetchingProviderModels: false,
+				testingConnection: false,
+				testResult: null,
 				modelError: '',
 				styles: STYLES,
 				suggestions: [
@@ -225,11 +469,25 @@
 		},
 		computed: {
 			engineLabel() {
-				if (this.config.engine === 'llm') {
-					return '在线模型 · ' + (this.config.model || '默认')
+				if (this.config.engine === 'echo') {
+					const style = STYLES.find((s) => s.id === this.config.echo.style)
+					return '本地复读 · ' + (style ? style.name : '原样复读')
 				}
-				const style = STYLES.find((s) => s.id === this.config.echo.style)
-				return '本地复读 · ' + (style ? style.name : '原样复读')
+				const curModel = this.config.model || this.config.customModelInput || '默认'
+				if (this.config.providerMode === 'custom') {
+					const p = PRESET_PROVIDERS.find(item => item.id === this.config.providerPreset)
+					const name = p ? p.name : '自定义'
+					return '自定义 · ' + name + ' (' + curModel + ')'
+				}
+				return '云端托管 · ' + curModel
+			},
+			currentModelList() {
+				if (this.config.providerMode === 'custom') {
+					if (this.providerModels && this.providerModels.length) return this.providerModels
+					const p = PRESET_PROVIDERS.find(item => item.id === this.config.providerPreset)
+					return (p && p.models) || []
+				}
+				return this.models
 			},
 			typingText() {
 				return this.config.engine === 'llm' ? '正在思考' : '正在复读'
@@ -252,7 +510,6 @@
 			this.loadModels()
 			this.resetSession()
 
-			// 详情页 / 识别页点「问问 AI」带过来的物种名：直接替用户发问
 			const ask = options && options.ask ? this.safeDecode(options.ask) : ''
 			if (ask) {
 				this.$nextTick(() => {
@@ -260,7 +517,11 @@
 				})
 			}
 		},
+		onHide() {
+			stopTts()
+		},
 		onUnload() {
+			stopTts()
 			this.stopGeneration()
 			if (this.typingTimer) clearInterval(this.typingTimer)
 			if (this.echoTimer) clearTimeout(this.echoTimer)
@@ -271,10 +532,33 @@
 		methods: {
 			/* ================= 配置 ================= */
 			loadConfig() {
-				this.config = normalizeConfig(read(KEYS.CHAT_CONFIG, null))
+				const saved = read(KEYS.CHAT_CONFIG, null)
+				this.config = normalizeConfig(saved)
+				if (saved && saved.customProvider && saved.customProvider.keySecret) {
+					this.rawApiKey = decodeSecret(saved.customProvider.keySecret)
+				} else if (saved && saved.keySecret) {
+					this.rawApiKey = decodeSecret(saved.keySecret)
+				} else {
+					this.rawApiKey = ''
+				}
+				const p = PRESET_PROVIDERS.find(item => item.id === this.config.providerPreset)
+				if (p && p.models) {
+					this.providerModels = [...p.models]
+				}
 			},
 			saveConfig() {
-				write(KEYS.CHAT_CONFIG, this.config)
+				const toSave = JSON.parse(JSON.stringify(this.config))
+				if (!toSave.customProvider) toSave.customProvider = {}
+				if (this.rawApiKey) {
+					toSave.customProvider.keySecret = encodeSecret(this.rawApiKey)
+				} else {
+					toSave.customProvider.keySecret = ''
+				}
+				// 严守 N6 红线：绝不在 Storage 写入任何明文 Key
+				delete toSave.customProvider.apiKey
+				delete toSave.apiKey
+				delete toSave.rawApiKey
+				write(KEYS.CHAT_CONFIG, toSave)
 			},
 			openConfig() {
 				this.configVisible = true
@@ -283,14 +567,127 @@
 				this.configVisible = false
 				this.saveConfig()
 			},
-			switchEngine(engine) {
-				this.config.engine = engine
+			switchMode(mode) {
+				if (mode === 'echo') {
+					this.config.engine = 'echo'
+				} else if (mode === 'hosted') {
+					this.config.engine = 'llm'
+					this.config.providerMode = 'hosted'
+					if (this.models && this.models.length && !this.models.includes(this.config.model)) {
+						this.config.model = this.models[0]
+						this.config.customModelInput = ''
+					}
+				} else if (mode === 'custom') {
+					this.config.engine = 'llm'
+					this.config.providerMode = 'custom'
+					if (this.providerModels && this.providerModels.length && !this.providerModels.includes(this.config.model)) {
+						this.config.model = this.providerModels[0]
+						this.config.customModelInput = ''
+					}
+				}
+				this.testResult = null
 				this.saveConfig()
-				uni.showToast({ title: engine === 'llm' ? '已切到在线模型' : '已切到本地复读', icon: 'none' })
+			},
+			applyPreset(p) {
+				this.config.providerPreset = p.id
+				if (p.baseUrl) {
+					this.config.customProvider.baseUrl = p.baseUrl
+				}
+				if (p.protocol) {
+					this.config.customProvider.protocol = p.protocol
+				}
+				this.providerModels = [...p.models]
+				if (p.models && p.models.length > 0) {
+					this.config.model = p.models[0]
+					this.config.customModelInput = ''
+				}
+				this.testResult = null
+				this.saveConfig()
+			},
+			async handleFetchProviderModels() {
+				if (this.fetchingProviderModels) return
+				const baseUrl = this.config.customProvider.baseUrl
+				if (!baseUrl) {
+					uni.showToast({ title: '请先填写 Base URL', icon: 'none' })
+					return
+				}
+				this.fetchingProviderModels = true
+				try {
+					const res = await fetchProviderModels({
+						baseUrl: baseUrl,
+						apiKey: this.rawApiKey,
+						protocol: this.config.customProvider.protocol
+					})
+					const list = (res && res.models) || []
+					if (list.length > 0) {
+						this.providerModels = list
+						if (!this.config.model) {
+							this.config.model = list[0]
+						}
+						uni.showToast({ title: '已拉取 ' + list.length + ' 个可用模型', icon: 'success' })
+						this.saveConfig()
+					} else {
+						uni.showToast({ title: '未获取到模型列表', icon: 'none' })
+					}
+				} catch (e) {
+					uni.showToast({ title: (e && e.message) || '拉取模型失败', icon: 'none' })
+				} finally {
+					this.fetchingProviderModels = false
+				}
+			},
+			async handleTestConnection() {
+				if (this.testingConnection) return
+				this.testingConnection = true
+				this.testResult = null
+				try {
+					const isCustom = this.config.providerMode === 'custom'
+					const res = await testProviderConnection({
+						baseUrl: isCustom ? this.config.customProvider.baseUrl : '',
+						apiKey: isCustom ? this.rawApiKey : '',
+						protocol: isCustom ? this.config.customProvider.protocol : 'openai',
+						model: this.config.model || this.config.customModelInput
+					})
+					if (res && res.ok) {
+						this.testResult = {
+							ok: true,
+							text: '连接正常 · 延迟 ' + (res.latencyMs || 0) + ' ms (' + (res.model || 'ok') + ')'
+						}
+					} else {
+						this.testResult = {
+							ok: false,
+							text: '连接异常: ' + ((res && res.message) || '请求失败')
+						}
+					}
+				} catch (e) {
+					this.testResult = {
+						ok: false,
+						text: '连接失败: ' + ((e && e.message) || '网络异常')
+					}
+				} finally {
+					this.testingConnection = false
+				}
 			},
 			selectModel(model) {
 				this.config.model = model
+				this.config.customModelInput = ''
 				this.saveConfig()
+			},
+			onCustomModelInput(e) {
+				const val = (e && e.detail && e.detail.value) !== undefined ? e.detail.value : this.config.customModelInput
+				this.config.model = val
+				this.saveConfig()
+			},
+			onTempChanging(e) {
+				this.config.temperature = e.detail.value / 10
+			},
+			onTempChange(e) {
+				this.config.temperature = e.detail.value / 10
+				this.saveConfig()
+			},
+			resetPrompt() {
+				this.config.systemPrompt = DEFAULT_SYSTEM_PROMPT
+				this.saveConfig()
+				uni.showToast({ title: '已恢复默认人设', icon: 'none' })
 			},
 			selectStyle(id) {
 				this.config.echo.style = id
@@ -305,6 +702,13 @@
 			},
 			restoreDefaults() {
 				this.config = normalizeConfig(null)
+				this.rawApiKey = ''
+				this.testResult = null
+				this.providerModels = []
+				const p = PRESET_PROVIDERS.find(item => item.id === this.config.providerPreset)
+				if (p && p.models) {
+					this.providerModels = [...p.models]
+				}
 				this.saveConfig()
 				uni.showToast({ title: '已恢复默认配置', icon: 'success' })
 			},
@@ -315,11 +719,10 @@
 				try {
 					const data = await fetchModels()
 					this.models = (data && data.models) || []
-					if (!this.config.model) {
-						this.config.model = (data && data.default) || ''
+					if (!this.config.model && this.config.providerMode === 'hosted') {
+						this.config.model = (data && data.default) || (this.models[0] || '')
 						this.saveConfig()
 					}
-					// 欢迎语在模型列表回来前就渲染了，这里补一次（仅当还停在欢迎语）
 					if (this.messageList.length === 1 && this.messageList[0].welcome) this.resetSession()
 				} catch (e) {
 					this.models = []
@@ -338,7 +741,7 @@
 				this.typingId = 0
 				this.requesting = false
 				this.currentTask = null
-				const engine = this.config.engine === 'llm' ? '在线模型「' + (this.config.model || '默认') + '」' : '本地复读'
+				const engine = this.engineLabel
 				this.pushMessage('ai', '你好！我是观海识物 AI 生态助手 🐬 从潮间带的藤壶寄居蟹到深海鲸类都能聊，当前是「' + engine + '」，想了解什么？', { welcome: true })
 			},
 			pushMessage(type, content, extra = {}) {
@@ -417,7 +820,6 @@
 				// #endif
 				return this.inputText
 			},
-			/** 链接参数可能被编码一到两次，循环解到不能再解为止 */
 			safeDecode(value) {
 				let text = String(value || '')
 				for (let i = 0; i < 3 && text.indexOf('%') >= 0; i++) {
@@ -431,7 +833,6 @@
 				}
 				return text
 			},
-			/** 不经过输入框直接发问（?ask= 链路用） */
 			sendQuestion(text) {
 				const value = String(text || '').trim()
 				if (!value) return
@@ -458,7 +859,6 @@
 				}
 				this.inputText = ''
 				// #ifdef H5
-				// 原生 input 的值由 v-model 异步回写，这里立刻清一次，避免连发时旧文字残留
 				const nativeInput = this.$refs.chatInput
 				const nativeEl = nativeInput && (nativeInput.$el || nativeInput)
 				const nativeField = nativeEl && nativeEl.querySelector ? nativeEl.querySelector('input') : null
@@ -486,8 +886,21 @@
 			async replyOnline(text) {
 				this.requesting = true
 				try {
+					const customProvider = (this.config.engine === 'llm' && this.config.providerMode === 'custom') ? {
+						protocol: this.config.customProvider.protocol || 'openai',
+						baseUrl: this.config.customProvider.baseUrl || '',
+						apiKey: this.rawApiKey || ''
+					} : null
+
 					const data = await requestChat(this.buildHistory(), {
-						model: this.config.model,
+						model: this.config.model || this.config.customModelInput || '',
+						enableRag: this.config.enableRag,
+						options: {
+							temperature: this.config.temperature,
+							maxTokens: this.config.maxTokens,
+							systemPrompt: this.config.systemPrompt
+						},
+						customProvider: customProvider,
 						onTask: (task) => {
 							this.currentTask = task
 						}
@@ -516,7 +929,6 @@
 					fallback: code === 1010 || code === 1011 || code === 1012
 				})
 			},
-			/** 后端 refs → 卡片数据：补缩略图地址与 IUCN，缺字段的条目直接丢掉 */
 			normalizeRefs(refs) {
 				if (!Array.isArray(refs)) return []
 				return refs
@@ -530,7 +942,6 @@
 					}))
 					.slice(0, 4)
 			},
-			/** 打字机：新开一个空 AI 气泡，定时把 fullText 逐段上屏 */
 			typeReply(fullText, refs) {
 				const text = String(fullText || '')
 				const id = this.pushMessage('ai', '', { typing: true, refs: Array.isArray(refs) ? refs : [] })
@@ -564,7 +975,6 @@
 				this.typingId = 0
 			},
 			stopGeneration() {
-				// 打字机进行中：停在已显示内容，气泡标「已停止」
 				if (this.typingId) {
 					if (this.typingTimer) {
 						clearInterval(this.typingTimer)
@@ -577,7 +987,6 @@
 					}
 					this.typingId = 0
 				}
-				// 复读延迟中：取消计时，补一条「已停止」
 				if (this.echoTimer) {
 					clearTimeout(this.echoTimer)
 					this.echoTimer = null
@@ -585,7 +994,6 @@
 					this.pushMessage('ai', '', { stopped: true })
 					return
 				}
-				// 请求中：abort 掉 RequestTask，由 replyOnline 的 aborted 分支补「已停止」
 				if (this.requesting && this.currentTask) {
 					try {
 						this.currentTask.abort()
@@ -962,8 +1370,8 @@
 		z-index: 21;
 		display: flex;
 		flex-direction: column;
-		height: 72%;
-		max-height: 72%;
+		height: 82%;
+		max-height: 82%;
 		overflow: hidden;
 		background-color: #f7fbfc;
 		border-radius: 18px 18px 0 0;
@@ -1225,4 +1633,234 @@
 		font-size: 20rpx;
 		color: #A0AEC0;
 	}
+
+	.mode-row {
+		display: flex;
+		gap: 8px;
+	}
+
+	.mode-row .engine-card {
+		flex: 1;
+		margin-right: 0;
+		padding: 10px 8px;
+		text-align: center;
+		align-items: center;
+	}
+
+	.mode-row .engine-name {
+		font-size: 13px;
+	}
+
+	.mode-row .engine-desc {
+		font-size: 10.5px;
+	}
+
+	.preset-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.preset-chip {
+		padding: 6px 12px;
+		font-size: 12px;
+		color: #1A4B5C;
+		background-color: #ffffff;
+		border: 1px solid rgba(26, 75, 92, 0.14);
+		border-radius: 999px;
+	}
+
+	.preset-chip.is-active {
+		color: #ffffff;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		border-color: transparent;
+		box-shadow: 0 2px 8px rgba(14, 140, 158, 0.2);
+	}
+
+	.protocol-row {
+		display: flex;
+		gap: 8px;
+	}
+
+	.protocol-btn {
+		flex: 1;
+		padding: 8px 10px;
+		font-size: 11.5px;
+		text-align: center;
+		color: #37506A;
+		background-color: #ffffff;
+		border: 1px solid rgba(26, 75, 92, 0.12);
+		border-radius: 8px;
+	}
+
+	.protocol-btn.is-active {
+		color: #0E8C9E;
+		font-weight: 600;
+		border-color: #0E8C9E;
+		background-color: #f0fafb;
+	}
+
+	.input-wrap {
+		position: relative;
+		display: flex;
+		align-items: center;
+		background-color: #ffffff;
+		border: 1px solid rgba(26, 75, 92, 0.14);
+		border-radius: 10px;
+		padding: 0 10px;
+		margin-top: 4px;
+	}
+
+	.cfg-input {
+		flex: 1;
+		height: 38px;
+		font-size: 12.5px;
+		color: #14304A;
+	}
+
+	.key-wrap {
+		padding-right: 4px;
+	}
+
+	.eye-btn {
+		padding: 6px 8px;
+		font-size: 14px;
+		color: #78909c;
+	}
+
+	.action-btn-row {
+		display: flex;
+		gap: 10px;
+		margin-top: 10px;
+	}
+
+	.action-btn {
+		flex: 1;
+		height: 36px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 12px;
+		font-weight: 600;
+		color: #0E8C9E;
+		background-color: #ffffff;
+		border: 1px solid rgba(14, 140, 158, 0.35);
+		border-radius: 10px;
+	}
+
+	.action-btn.is-loading {
+		opacity: 0.6;
+	}
+
+	.action-btn.primary-action {
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: #ffffff;
+		border: none;
+	}
+
+	.test-status-bar {
+		display: flex;
+		align-items: center;
+		padding: 8px 12px;
+		border-radius: 8px;
+		margin-top: 8px;
+		font-size: 12px;
+	}
+
+	.test-status-bar.is-success {
+		background-color: #e8f5e9;
+		color: #2e7d32;
+		border: 1px solid #c8e6c9;
+	}
+
+	.test-status-bar.is-fail {
+		background-color: #ffebee;
+		color: #c62828;
+		border: 1px solid #ffcdd2;
+	}
+
+	.test-icon {
+		margin-right: 6px;
+		font-size: 13px;
+	}
+
+	.test-text {
+		flex: 1;
+		line-height: 1.4;
+	}
+
+	.custom-model-input-wrap {
+		margin-top: 8px;
+	}
+
+	.custom-model-input {
+		background-color: #ffffff;
+		border: 1px dashed rgba(26, 75, 92, 0.2);
+		border-radius: 8px;
+		padding: 0 10px;
+		height: 34px;
+		font-size: 12px;
+	}
+
+	.switch-field {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.switch-left {
+		flex: 1;
+		padding-right: 10px;
+	}
+
+	.no-margin {
+		margin-bottom: 0 !important;
+	}
+
+	.slider-labels {
+		display: flex;
+		justify-content: space-between;
+		font-size: 10.5px;
+		color: #90a4ae;
+		margin-top: 4px;
+		padding: 0 4px;
+	}
+
+	.token-row {
+		gap: 6px;
+	}
+
+	.token-row .style-chip {
+		margin: 0;
+		padding: 6px 14px;
+	}
+
+	.prompt-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 8px;
+	}
+
+	.reset-prompt-btn {
+		font-size: 11.5px;
+		color: #0E8C9E;
+		padding: 2px 6px;
+	}
+
+	.textarea-wrap {
+		background-color: #ffffff;
+		border: 1px solid rgba(26, 75, 92, 0.14);
+		border-radius: 10px;
+		padding: 8px 10px;
+	}
+
+	.prompt-textarea {
+		width: 100%;
+		min-height: 54px;
+		font-size: 12px;
+		line-height: 1.5;
+		color: #14304A;
+	}
+
 </style>

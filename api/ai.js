@@ -2,8 +2,7 @@ import { request } from '@/utils/request.js'
 import { SERVER_ORIGIN } from '@/config/env.js'
 
 /**
- * AI 接口（后端代理百度识别与大模型对话，前端不持有任何 Key）。
- * 识别与对话都允许游客调用，后端按 IP 限流；登录后按用户限流。
+ * AI 接口（支持云端托管模型与自定义供应商 BYOK 灵活接入）。
  */
 
 /** 语音播报的文本上限：URL 传参不能太长，超出的部分在朗读端自行裁剪 */
@@ -42,20 +41,264 @@ export function fetchModels() {
 }
 
 /**
+ * 前端直连自定义供应商对话（OpenAI / Anthropic 协议回退）。
+ */
+function directCustomChat(messages, options = {}) {
+	const customProvider = options.customProvider || {}
+	const baseUrl = String(customProvider.baseUrl || '').replace(/\/+$/, '')
+	const protocol = customProvider.protocol || 'openai'
+	const apiKey = customProvider.apiKey || ''
+	const model = options.model || 'gpt-4o-mini'
+	const opt = options.options || {}
+
+	let url = baseUrl + '/chat/completions'
+	let header = {
+		'Content-Type': 'application/json'
+	}
+	if (apiKey) {
+		header['Authorization'] = 'Bearer ' + apiKey
+	}
+
+	let data = {}
+	if (protocol === 'anthropic') {
+		url = baseUrl + '/v1/messages'
+		header['x-api-key'] = apiKey
+		header['anthropic-version'] = '2023-06-01'
+		data = {
+			model: model,
+			messages: messages,
+			max_tokens: opt.maxTokens || 800,
+			temperature: opt.temperature !== undefined ? opt.temperature : 0.7
+		}
+		if (opt.systemPrompt) {
+			data.system = opt.systemPrompt
+		}
+	} else {
+		const formatted = []
+		if (opt.systemPrompt) {
+			formatted.push({ role: 'system', content: opt.systemPrompt })
+		}
+		formatted.push(...messages)
+		data = {
+			model: model,
+			messages: formatted,
+			temperature: opt.temperature !== undefined ? opt.temperature : 0.7,
+			max_tokens: opt.maxTokens || 800
+		}
+	}
+
+	return new Promise((resolve, reject) => {
+		const task = uni.request({
+			url: url,
+			method: 'POST',
+			header: header,
+			data: data,
+			timeout: 70000,
+			success(res) {
+				const status = res.statusCode || 0
+				if (status >= 200 && status < 300) {
+					const resData = res.data
+					let reply = ''
+					if (protocol === 'anthropic') {
+						reply = (resData && resData.content && resData.content[0] && resData.content[0].text) || ''
+					} else {
+						reply = (resData && resData.choices && resData.choices[0] && resData.choices[0].message && resData.choices[0].message.content) || ''
+					}
+					resolve({ reply: reply, refs: [] })
+				} else {
+					const msg = (res.data && res.data.error && (res.data.error.message || res.data.error)) || ('HTTP ' + status)
+					reject(new Error(msg))
+				}
+			},
+			fail(err) {
+				const msg = (err && err.errMsg) || '自定义网关网络异常'
+				if (/abort/i.test(msg)) {
+					const e = new Error('已停止生成')
+					e.aborted = true
+					reject(e)
+					return
+				}
+				reject(new Error(msg))
+			}
+		})
+		if (typeof options.onTask === 'function') options.onTask(task)
+	})
+}
+
+/**
  * 对话。
  * @param {Array<{role:string, content:string}>} messages 最近的有效上下文
- * @param {{model?:string, onTask?:Function}} options onTask 拿到 RequestTask，用于停止生成
+ * @param {{model?:string, onTask?:Function, enableRag?:boolean, options?:object, customProvider?:object}} options
  */
-export function chat(messages, options = {}) {
+export async function chat(messages, options = {}) {
 	const data = { messages: messages }
 	if (options && options.model) data.model = options.model
-	return request({
-		url: '/ai/chat',
-		method: 'POST',
-		data: data,
-		timeout: 70000,
-		onTask: options && options.onTask
+	if (options && typeof options.enableRag === 'boolean') data.enableRag = options.enableRag
+	if (options && options.options && typeof options.options === 'object') data.options = options.options
+	if (options && options.customProvider && typeof options.customProvider === 'object') {
+		data.customProvider = options.customProvider
+	}
+
+	const isCustom = options && options.customProvider && options.customProvider.baseUrl && options.customProvider.apiKey
+
+	try {
+		return await request({
+			url: '/ai/chat',
+			method: 'POST',
+			data: data,
+			timeout: 70000,
+			onTask: options && options.onTask
+		})
+	} catch (err) {
+		const isNotFound = err.code === 404 || err.code === 1008 || (err.message && /404|接口不存在|not found/i.test(err.message))
+		if (isCustom && isNotFound) {
+			return await directCustomChat(messages, options)
+		}
+		throw err
+	}
+}
+
+/**
+ * 前端直连拉取模型列表回退。
+ */
+function directFetchModels({ baseUrl = '', apiKey = '', protocol = 'openai' }) {
+	const cleanBase = String(baseUrl || '').replace(/\/+$/, '')
+	const url = cleanBase + '/models'
+	const header = { 'Content-Type': 'application/json' }
+	if (apiKey) header['Authorization'] = 'Bearer ' + apiKey
+	if (protocol === 'anthropic') {
+		header['x-api-key'] = apiKey
+		header['anthropic-version'] = '2023-06-01'
+	}
+
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: url,
+			method: 'GET',
+			header: header,
+			timeout: 12000,
+			success(res) {
+				const status = res.statusCode || 0
+				if (status >= 200 && status < 300) {
+					const body = res.data
+					let rawList = []
+					if (Array.isArray(body)) {
+						rawList = body
+					} else if (body && Array.isArray(body.data)) {
+						rawList = body.data
+					} else if (body && Array.isArray(body.models)) {
+						rawList = body.models
+					}
+					const list = rawList
+						.map(m => typeof m === 'string' ? m : (m && m.id ? m.id : ''))
+						.filter(Boolean)
+					resolve({ models: list })
+				} else {
+					const msg = (res.data && res.data.error && (res.data.error.message || res.data.error)) || ('HTTP ' + status)
+					reject(new Error(msg))
+				}
+			},
+			fail(err) {
+				reject(new Error((err && err.errMsg) || '拉取模型列表失败'))
+			}
+		})
 	})
+}
+
+/**
+ * 动态拉取指定供应商的模型列表。
+ * @param {{baseUrl:string, apiKey?:string, protocol?:string}} param0
+ */
+export async function fetchProviderModels({ baseUrl = '', apiKey = '', protocol = 'openai' } = {}) {
+	try {
+		const res = await request({
+			url: '/ai/provider-models',
+			method: 'POST',
+			data: { baseUrl, apiKey, protocol },
+			timeout: 15000,
+			auth: false
+		})
+		if (res && Array.isArray(res.models)) return res
+		if (res && res.data && Array.isArray(res.data.models)) return res.data
+		if (res && Array.isArray(res)) return { models: res }
+		return { models: [] }
+	} catch (err) {
+		const isNotFound = err.code === 404 || err.code === 1008 || (err.message && /404|接口不存在|not found/i.test(err.message))
+		if (isNotFound && baseUrl) {
+			return await directFetchModels({ baseUrl, apiKey, protocol })
+		}
+		throw err
+	}
+}
+
+/**
+ * 测试模型供应商连通性。
+ * @param {{baseUrl?:string, apiKey?:string, protocol?:string, model?:string}} param0
+ */
+export async function testProviderConnection({ baseUrl = '', apiKey = '', protocol = 'openai', model = '' } = {}) {
+	const start = Date.now()
+	try {
+		const res = await request({
+			url: '/ai/provider-test',
+			method: 'POST',
+			data: { baseUrl, apiKey, protocol, model },
+			timeout: 15000,
+			auth: false
+		})
+		return res
+	} catch (err) {
+		const isNotFound = err.code === 404 || err.code === 1008 || (err.message && /404|接口不存在|not found/i.test(err.message))
+		if (!isNotFound && baseUrl) {
+			return {
+				ok: false,
+				latencyMs: Date.now() - start,
+				model,
+				message: (err && err.message) || '连接失败'
+			}
+		}
+
+		if (!baseUrl || !apiKey) {
+			const tStart = Date.now()
+			try {
+				const data = await fetchModels()
+				const latencyMs = Date.now() - tStart
+				const defModel = model || (data && data.default) || (data && data.models && data.models[0]) || '云端托管模型'
+				return {
+					ok: true,
+					latencyMs,
+					model: defModel,
+					message: '云端托管网关连接正常'
+				}
+			} catch (e) {
+				return {
+					ok: false,
+					latencyMs: Date.now() - tStart,
+					model,
+					message: (e && e.message) || '云端托管网关连接失败'
+				}
+			}
+		} else {
+			const tStart = Date.now()
+			try {
+				const data = await directFetchModels({ baseUrl, apiKey, protocol })
+				const latencyMs = Date.now() - tStart
+				const curModel = model || (data.models && data.models[0]) || 'default'
+				return {
+					ok: true,
+					latencyMs,
+					model: curModel,
+					message: '自定义供应商连接成功'
+				}
+			} catch (e) {
+				return {
+					ok: false,
+					latencyMs: Date.now() - tStart,
+					model,
+					message: (e && e.message) || '连接失败，请检查 Base URL 与 API Key'
+				}
+			}
+		}
+	}
 }
 
 /**
