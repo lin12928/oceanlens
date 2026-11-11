@@ -116,13 +116,15 @@ export const AUTH_MODE = 'http'
 | POST | `/api/ai/chat` | 可选 | 大模型问答（观海识物人格；注入知识库物种资料，返回 `refs`） |
 | POST | `/api/ai/identify` | 可选 | 多通道识别（动物/植物/通用物体；结果带 `matched` 与未收录简卡） |
 | GET / POST | `/api/ai/tts` | 可选 | 中文语音播报，返回 MP3（百度语音优先，失败自动回退免 Key TTS） |
+| POST | `/api/ai/provider-models` | 可选 | 用自定义 Key 拉取远端模型列表（`data[].id`） |
+| POST | `/api/ai/provider-test` | 可选 | 测试默认/自定义网关连通性与延迟（`latencyMs`） |
 | GET | `/api/species/groups` | 否 | 类群统计 / 福建沿海数量 / IUCN 统计 / 四生境统计 |
 | GET | `/api/species/home` | 否 | 首页聚合（轮播 / 每日一物种 / 热门 / 福建沿海 / 科普专栏） |
 | GET | `/api/species/articles` | 否 | 科普专栏列表（6 篇） |
 | GET | `/api/species/articles/:id` | 否 | 科普专栏详情（正文 + ttsText + 相关物种） |
 | GET | `/api/species` | 否 | 物种列表（page / keyword / group / local / iucn / zone / ids） |
 | GET | `/api/species/:id` | 否 | 物种详情（含相似物种、图集、来源） |
-| GET / HEAD | `/media/:filename` | 否 | 知识库配图静态托管 |
+| GET / HEAD | `/media/:filename` | 否 | 知识库图片/视频托管（`/media/videos/*.mp4` 支持 HTTP 206 Range） |
 | POST | `/api/feedback` | 可选 | 意见反馈（游客可提，按用户 / IP 限流） |
 | DELETE | `/api/user/account` | Bearer | 验密注销账号（演示账号自动重建） |
 
@@ -184,12 +186,14 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 - 注册 10 次 / 分钟（IP），账号 3–20 位数字 / 字母 / 下划线；
 - 识别历史只存 240px 缩略图（≤48KB），原图不上传；每人最多 50 条；
 - 百度 / 大模型 Key 只从 `server/.env` 读，接口响应和日志里都不出现，前端不再持有任何 Key；
+- 前端自定义供应商的 `apiKey` 只在请求体内经服务端转发，日志绝不打印；`baseUrl` 做 SSRF 校验，禁止 localhost、127.*、10.*、172.16–31.*、192.168.*、169.254.*、0.0.0.0、[::1] 等内网/回环/链路本地地址；
+- 模型列表拉取与连通性测试同样走 SSRF 校验，按用户 / IP 每分钟 20 次限流；
 - AI 限流：登录用户聊天 20 次 / 分钟、识别 10 次 / 分钟；游客按 IP 聊天 10 次 / 分钟、识别 5 次 / 分钟，并受全站每日额度限制；TTS 按用户 / IP 每分钟 30 次；
 - 识别图只转发给百度、不落盘；多通道识别时辅通道失败静默忽略；客户端断开时立即中断上游聊天请求；
 - 语音播报优先百度语音合成，未开通或失败时回退免 Key 在线 TTS；音频只在内存 LRU 缓存 60 条，不落盘；
 - 注销账号需再次校验密码，级联删除收藏与历史；演示账号删除后同一事务重建，旧 token 仍失效；
 - 意见反馈按用户 / IP 限流（10 分钟 5 次），只存文本，不存附件；
-- 配图只从 `SEED_DIR/media` 读取，文件名白名单 + 路径解析校验，穿越请求一律 404；
+- 配图/视频只从 `SEED_DIR/media` 读取，文件名白名单 + 路径解析校验，穿越请求一律 404；视频支持 `Range` → 206，越界 416；
 - 请求体上限：普通接口 64 KB、识别历史 128 KB、AI 对话 128 KB、AI 识别 6 MB；
 - SQL 全部使用 prepared statement；
 - 日志不打印密码 / token / Authorization；

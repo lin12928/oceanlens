@@ -103,6 +103,71 @@ function stripDataPrefix(value) {
 	return comma < 0 ? '' : text.slice(comma + 1)
 }
 
+/** 对话可选参数：temperature / maxTokens / systemPrompt */
+function readOptions(input) {
+	if (input === undefined || input === null) return {}
+	if (typeof input !== 'object' || Array.isArray(input)) {
+		throw new HttpError(CODES.PARAM, 'options 格式不正确', 400)
+	}
+	const out = {}
+
+	if (input.temperature !== undefined && input.temperature !== null && input.temperature !== '') {
+		const temperature = Number(input.temperature)
+		if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
+			throw new HttpError(CODES.PARAM, 'temperature 需在 0–2 之间', 400)
+		}
+		out.temperature = temperature
+	}
+	if (input.maxTokens !== undefined && input.maxTokens !== null && input.maxTokens !== '') {
+		const maxTokens = Number(input.maxTokens)
+		if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 4096) {
+			throw new HttpError(CODES.PARAM, 'maxTokens 需为 1–4096 的整数', 400)
+		}
+		out.maxTokens = maxTokens
+	}
+	if (input.systemPrompt !== undefined && input.systemPrompt !== null) {
+		const systemPrompt = asString(input.systemPrompt)
+		if (Array.from(systemPrompt).length > 1000) {
+			throw new HttpError(CODES.PARAM, 'systemPrompt 最多 1000 字', 400)
+		}
+		out.systemPrompt = systemPrompt
+	}
+	return out
+}
+
+/** 自定义供应商：apiKey 为空视为未配置（回落默认网关）；填了就必须给合法 baseUrl。 */
+function readCustomProvider(input) {
+	if (input === undefined || input === null) return null
+	if (typeof input !== 'object' || Array.isArray(input)) {
+		throw new HttpError(CODES.PARAM, 'customProvider 格式不正确', 400)
+	}
+	const apiKey = asString(input.apiKey).trim()
+	if (!apiKey) return null
+
+	const baseUrl = asString(input.baseUrl).trim()
+	if (!baseUrl) {
+		throw new HttpError(CODES.PARAM, '请填写自定义接口地址', 400)
+	}
+	const protocol = asString(input.protocol).trim() || 'openai'
+	if (protocol !== 'openai' && protocol !== 'anthropic') {
+		throw new HttpError(CODES.PARAM, 'protocol 只支持 openai 或 anthropic', 400)
+	}
+	llm.validateCustomBaseUrl(baseUrl)
+	return { baseUrl: baseUrl, apiKey: apiKey, protocol: protocol }
+}
+
+/** 供应商拉取/测试接口的轻量限流：按用户或 IP 每分钟 20 次。 */
+function guardProvider(req) {
+	const user = optionalUser(req)
+	const ip = clientIp(req)
+	const key = 'provider:' + (user ? user.id : ip)
+	if (rate.tooMany(key, 20, RATE_WINDOW)) {
+		throw new HttpError(CODES.RATE_LIMIT, '操作太频繁，请稍后再试', 429)
+	}
+	rate.record(key)
+	return { user: user, sessionSeed: user ? user.id : 'guest:' + ip }
+}
+
 async function models(req, res) {
 	sendOk(res, llm.catalog())
 }
@@ -110,10 +175,24 @@ async function models(req, res) {
 async function chat(req, res) {
 	const body = await readBody(req, CHAT_BODY_LIMIT)
 	const messages = readMessages(body.messages)
+	const options = readOptions(body.options)
+	const customProvider = readCustomProvider(body.customProvider)
+	const enableRag = body.enableRag !== false
 
-	const model = asString(body.model).trim() || config.LLM_MODEL
-	if (!llm.isModelAllowed(model)) {
-		throw new HttpError(CODES.PARAM, '不支持的模型：' + model)
+	let model
+	if (customProvider) {
+		model = asString(body.model).trim()
+		if (!model) {
+			throw new HttpError(CODES.PARAM, '请填写模型名称')
+		}
+		if (Array.from(model).length > 80) {
+			throw new HttpError(CODES.PARAM, '模型名称最多 80 字')
+		}
+	} else {
+		model = asString(body.model).trim() || config.LLM_MODEL
+		if (!llm.isModelAllowed(model)) {
+			throw new HttpError(CODES.PARAM, '不支持的模型：' + model)
+		}
 	}
 
 	const actor = guard(req, 'chat')
@@ -123,8 +202,8 @@ async function chat(req, res) {
 		.filter((message) => message.role === 'user')
 		.slice(-2)
 		.map((message) => message.content)
-	const mentioned = speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3)
-	const knowledge = speciesKb.buildKnowledgePrompt(mentioned)
+	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
+	const knowledge = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
 
 	// 停止生成：客户端断开时中断上游请求，避免白烧 token。
 	const controller = new AbortController()
@@ -142,7 +221,10 @@ async function chat(req, res) {
 			messages,
 			model,
 			signal: controller.signal,
-			knowledge
+			knowledge,
+			customProvider,
+			options,
+			enableRag
 		})
 		sendOk(res, {
 			reply: result.reply,
@@ -153,6 +235,59 @@ async function chat(req, res) {
 		if (clientClosed || (error && error.code === 'CLIENT_ABORT')) return
 		throw error
 	}
+}
+
+/** POST /api/ai/provider-models：用自定义 Key 拉取远端模型列表。 */
+async function providerModels(req, res) {
+	const body = await readBody(req)
+	const baseUrl = asString(body.baseUrl).trim()
+	const apiKey = asString(body.apiKey).trim()
+	const protocol = asString(body.protocol).trim() || 'openai'
+
+	if (!baseUrl) {
+		throw new HttpError(CODES.PARAM, '请填写自定义接口地址', 400)
+	}
+	if (!apiKey) {
+		throw new HttpError(CODES.PARAM, '请填写 API Key', 400)
+	}
+	if (protocol !== 'openai' && protocol !== 'anthropic') {
+		throw new HttpError(CODES.PARAM, 'protocol 只支持 openai 或 anthropic', 400)
+	}
+
+	guardProvider(req)
+	const result = await llm.listProviderModels({ baseUrl, apiKey, protocol })
+	sendOk(res, { models: result.models })
+}
+
+/** POST /api/ai/provider-test：测试默认网关或自定义网关的连通性与延迟。 */
+async function providerTest(req, res) {
+	const body = await readBody(req)
+	const baseUrl = asString(body.baseUrl).trim()
+	const apiKey = asString(body.apiKey).trim()
+	const protocol = asString(body.protocol).trim() || 'openai'
+	const model = asString(body.model).trim()
+
+	if (protocol !== 'openai' && protocol !== 'anthropic') {
+		throw new HttpError(CODES.PARAM, 'protocol 只支持 openai 或 anthropic', 400)
+	}
+	if ((baseUrl && !apiKey) || (!baseUrl && apiKey)) {
+		throw new HttpError(CODES.PARAM, '自定义接口地址与 API Key 需要同时填写', 400)
+	}
+
+	const actor = guardProvider(req)
+	const result = await llm.testProvider({
+		baseUrl,
+		apiKey,
+		protocol,
+		model,
+		sessionSeed: actor.sessionSeed
+	})
+	sendOk(res, {
+		ok: true,
+		model: result.model,
+		latencyMs: result.latencyMs,
+		replyPreview: result.replyPreview
+	})
 }
 
 async function identify(req, res) {
@@ -221,4 +356,4 @@ async function ttsAudio(req, res, ctx) {
 	res.end(buffer)
 }
 
-module.exports = { models, chat, identify, tts: ttsAudio }
+module.exports = { models, chat, identify, tts: ttsAudio, providerModels, providerTest }
