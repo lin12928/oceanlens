@@ -170,7 +170,8 @@
 	import { useUserStore } from '@/stores/user.js'
 	import { addRecord } from '@/utils/recognitions.js'
 	import { identify } from '@/api/ai.js'
-	import { findLocalSpeciesByName, deriveSafety, deriveHabitatZone } from '@/api/species.js'
+	import { findLocalSpeciesByName, deriveSafety, deriveHabitatZone, resolveMediaUrl } from '@/api/species.js'
+	import { stop } from '@/utils/tts.js'
 	import { logWarn } from '@/utils/logger.js'
 
 	export default {
@@ -189,6 +190,10 @@
 				cameraNoticeShown: false,
 				showCameraNotice: false
 			}
+		},
+		onHide() {
+			// 切走页面立即停播，避免识别结果的朗读在后台继续响
+			stop()
 		},
 		methods: {
 			chooseImage() {
@@ -413,7 +418,8 @@
 						latinName: remote.latinName || '',
 						category: remote.groupName || remote.category || '',
 						iucn: remote.iucn || null,
-						image: remote.thumb || remote.image || '/static/species/placeholder-1.png',
+						// 后端给的是相对地址（/media/xxx.jpg），App 端必须补服务端来源，否则整张图裂开
+						image: resolveMediaUrl(remote.thumb || remote.image, remote.id),
 						score: resultItem.score
 					};
 				}

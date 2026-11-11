@@ -137,7 +137,9 @@
 				// 已收藏的物种 id 集合，用来在卡片上打 ♥
 				favoriteMap: {},
 				// 输入防抖句柄，onHide / onUnload 里 cancel
-				searchTask: null
+				searchTask: null,
+				// 请求序号：快速切换筛选时只认最后一次响应，避免旧结果覆盖新列表
+				reqSeq: 0
 			}
 		},
 		computed: {
@@ -332,6 +334,8 @@
 			async loadMoreData() {
 				if (this.isLoading) return
 				this.isLoading = true
+				// 每次请求领一个序号；回来时序号变了说明用户又切了筛选，这条结果直接丢弃
+				const seq = ++this.reqSeq
 				try {
 					const res = await fetchSpeciesList({
 						page: this.page,
@@ -342,14 +346,17 @@
 						iucn: this.activeIucn,
 						zone: this.activeZone
 					})
+					if (seq !== this.reqSeq) return
 					this.list = this.list.concat(this.decorate(res.data))
 					this.total = res.total
 					this.hasMore = res.hasMore
 					if (this.hasMore) this.page++
 				} catch (error) {
+					if (seq !== this.reqSeq) return
 					uni.showToast({ title: '加载失败，请下拉重试', icon: 'none' })
 				} finally {
-					this.isLoading = false
+					// 只有最新那次请求才允许解锁，否则旧请求会把新请求的加载态放掉
+					if (seq === this.reqSeq) this.isLoading = false
 				}
 			}
 		}

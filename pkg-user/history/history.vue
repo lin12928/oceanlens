@@ -111,7 +111,7 @@
 		clearFavorites,
 		refreshFavoritesFromServer
 	} from '@/utils/favorites.js'
-	import { pickSpeciesByIds } from '@/api/species.js'
+	import { fetchSpeciesByIds, pickSpeciesByIds } from '@/api/species.js'
 	import { formatRelative } from '@/utils/time.js'
 	import { toast } from '@/utils/toast.js'
 	import { logWarn } from '@/utils/logger.js'
@@ -235,14 +235,31 @@
 					} else {
 						this.favoriteSyncState = 'local'
 					}
-					this.favoriteList = this.buildFavoriteList(this.uid)
+					this.favoriteList = await this.buildFavoriteList(this.uid)
 				} finally {
 					this.loadingFavorites = false
 				}
 			},
-			buildFavoriteList(uid) {
+			/**
+			 * 收藏列表。
+			 * 收藏只存 id，物种卡片必须走接口拿：fetchSpeciesByIds 会请求 /api/species?ids=...，
+			 * 覆盖 1–150 全部物种并经过 normalizeSpecies 处理图片地址。
+			 * 早期版本用同步的 pickSpeciesByIds（只认本地 mock 的 25 种），
+			 * 造成 26–150 号收藏整条丢失、2–25 号按 id 串成别的物种——这里一并修掉。
+			 */
+			async buildFavoriteList(uid) {
 				const entries = listFavoriteItems(uid)
-				const species = pickSpeciesByIds(entries.map((entry) => entry.id))
+				if (!entries.length) return []
+				let species = []
+				try {
+					species = await fetchSpeciesByIds(entries.map((entry) => entry.id))
+				} catch (e) {
+					species = []
+				}
+				// 接口不可用时退回本地兜底，至少还能看到老 25 种
+				if (!Array.isArray(species) || !species.length) {
+					species = pickSpeciesByIds(entries.map((entry) => entry.id))
+				}
 				const byId = {}
 				entries.forEach((entry) => {
 					byId[entry.id] = entry.createdAt
@@ -335,10 +352,10 @@
 					title: '取消收藏',
 					content: '确定取消收藏「' + (item.name || '该物种') + '」吗？',
 					confirmText: '取消收藏',
-					success: (res) => {
+					success: async (res) => {
 						if (!res.confirm) return
 						toggleFavorite(this.uid, item.id)
-						this.favoriteList = this.buildFavoriteList(this.uid)
+						this.favoriteList = await this.buildFavoriteList(this.uid)
 						toast('已取消收藏')
 					}
 				})

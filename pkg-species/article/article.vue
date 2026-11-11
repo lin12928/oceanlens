@@ -62,6 +62,7 @@
 	import { fetchArticleDetail, fetchSpeciesByIds } from '@/api/species.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
+	import { stop } from '@/utils/tts.js'
 
 	/**
 	 * 海洋科普微专栏阅读页。
@@ -89,6 +90,10 @@
 				})
 				return parts.join('。')
 			}
+		},
+		onHide() {
+			// 离开阅读页立即停播，防止「听全文」在后台继续念
+			stop()
 		},
 		onLoad(options) {
 			const id = (options && options.id) || ''

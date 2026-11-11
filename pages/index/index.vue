@@ -57,12 +57,32 @@
 		<view class="zone-grid">
 			<view class="zone-card" v-for="(item, index) in zones" :key="item.key" :class="'zone-tone-' + index"
 				@click="goZone(item)">
+				<image v-if="visualsReady" class="zone-bg" :src="zoneImage(item)" mode="aspectFill"
+					@error="onZoneImageError(item)"></image>
+				<view class="zone-shade"></view>
 				<view class="zone-badge">{{ item.badge }}</view>
 				<view class="zone-name">{{ item.name }}</view>
 				<view class="zone-sub">{{ item.sub }}</view>
 				<view class="zone-arrow">探索 →</view>
 			</view>
 		</view>
+
+		<!-- 本期推荐轮播：带 query 的入口点击后会解析成筛选条件 -->
+		<swiper v-if="bannerList.length" class="banner-swiper" indicator-dots autoplay circular :interval="4500"
+			indicator-color="rgba(255,255,255,0.45)" indicator-active-color="#FFFFFF">
+			<swiper-item v-for="item in bannerList" :key="item.id" @click="onBannerClick(item)">
+				<view class="banner-item" :style="{ background: item.bg || 'linear-gradient(135deg,#0C4A60 0%,#0E8C9E 100%)' }">
+					<image v-if="item.image && visualsReady" class="banner-img" :src="item.image" mode="aspectFill"
+						@error="onBannerImageError(item)"></image>
+					<view class="banner-mask"></view>
+					<view class="banner-text">
+						<view class="banner-title">{{ item.title }}</view>
+						<view class="banner-subtitle">{{ item.subtitle }}</view>
+					</view>
+					<view class="banner-cta" v-if="item.link">进入 →</view>
+				</view>
+			</swiper-item>
+		</swiper>
 
 		<!-- 今日物种：杂志封面大卡 + 语音播报 -->
 		<view class="daily-card" v-if="daily" @click="goToDetail(daily)">
@@ -156,6 +176,14 @@
 	import { go } from '@/utils/router.js'
 	import { useSearchStore } from '@/stores/search.js'
 	import { fetchHomeData, fetchArticles, HABITAT_ZONES } from '@/api/species.js'
+	import { stop } from '@/utils/tts.js'
+
+	/**
+	 * 是否已经接入百炼生成的轮播图与四生境实景插画（/static/banners、/static/zones）。
+	 * 资源还没落盘时置 false：页面用渐变底色渲染，不发起图片请求，也就不会刷出成片 404。
+	 * WP9d 把图片放进 static 之后改成 true 即可，不需要动其他代码。
+	 */
+	const NEW_VISUALS_READY = false
 
 	export default {
 		setup() {
@@ -164,6 +192,8 @@
 		data() {
 			return {
 				zones: HABITAT_ZONES,
+				bannerList: [],
+				visualsReady: NEW_VISUALS_READY,
 				daily: null,
 				hotList: [],
 				articles: [],
@@ -198,12 +228,17 @@
 			this.loadHome()
 			this.loadArticles()
 		},
+		onHide() {
+			// 切到百科/我的时停止「今日物种」朗读
+			stop()
+		},
 		methods: {
 			/** 首页数据一把取回：每日一物种、热门、福建沿海、总数 */
 			async loadHome() {
 				this.loading = true
 				try {
 					const home = await fetchHomeData()
+					this.bannerList = Array.isArray(home.banners) ? home.banners : []
 					this.daily = home.dailySpecies || null
 					this.hotList = Array.isArray(home.hotSpecies) ? home.hotSpecies : []
 					this.localPreview = Array.isArray(home.localSpecies) ? home.localSpecies.slice(0, 3) : []
@@ -254,6 +289,50 @@
 				// switchTab 带不了 query，关键词先交给 search store，百科页 onShow 取走
 				this.searchStore.setPending(keyword)
 				go(ROUTES.LIST)
+			},
+			/** 生境实景图路径；资源未就绪时返回空串，模板会走渐变 */
+			zoneImage(item) {
+				if (!this.visualsReady || !item || !item.key) return ''
+				return '/static/zones/zone-' + item.key + '.jpg'
+			},
+			onZoneImageError(item) {
+				// 单张图缺失就退回渐变底色，不影响点击
+				if (item) item.__bgBroken = true
+			},
+			onBannerImageError(item) {
+				if (item) item.image = ''
+			},
+			/**
+			 * 轮播点击。
+			 * 后端下发的 link 可能是 '/pages/list/list?local=1' 这种带参数的 tab 页地址，
+			 * 而 switchTab 不能带 query，直接 go 会把筛选条件丢掉——这里先解析成 searchStore 的筛选条件。
+			 */
+			onBannerClick(item) {
+				const link = String((item && item.link) || '').trim()
+				if (!link) return
+				const queryIndex = link.indexOf('?')
+				if (queryIndex >= 0) {
+					const path = link.slice(0, queryIndex)
+					if (path === ROUTES.LIST) {
+						const query = link.slice(queryIndex + 1)
+						const filter = {}
+						query.split('&').forEach((pair) => {
+							if (!pair) return
+							const kv = pair.split('=')
+							const key = decodeURIComponent(kv[0] || '')
+							const value = decodeURIComponent(kv.slice(1).join('=') || '')
+							if (key === 'local') filter.local = value === '1' || value === 'true'
+							else if (key === 'zone') filter.zone = value
+							else if (key === 'group') filter.group = value
+							else if (key === 'iucn') filter.iucn = value
+							else if (key === 'keyword') filter.keyword = value
+						})
+						this.searchStore.setPendingFilter(filter)
+						go(ROUTES.LIST)
+						return
+					}
+				}
+				go(link)
 			},
 			/** 四生境：整组筛选条件交给百科页 */
 			goZone(item) {
@@ -854,5 +933,87 @@
 		margin-top: 16rpx;
 		font-size: 19rpx;
 		color: #B0C0CE;
+	}
+	/* 本期推荐轮播 */
+	.banner-swiper {
+		margin: 0 24rpx;
+		height: 240rpx;
+		border-radius: 22rpx;
+		overflow: hidden;
+		box-shadow: 0 12rpx 28rpx rgba(7, 30, 46, 0.16);
+	}
+
+	.banner-item {
+		position: relative;
+		width: 100%;
+		height: 240rpx;
+		display: flex;
+		align-items: flex-end;
+	}
+
+	.banner-img {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+	}
+
+	.banner-mask {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background: linear-gradient(120deg, rgba(7, 30, 46, 0.68) 0%, rgba(7, 30, 46, 0.12) 100%);
+	}
+
+	.banner-text {
+		position: relative;
+		z-index: 2;
+		padding: 26rpx 28rpx;
+	}
+
+	.banner-title {
+		font-size: 34rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+		text-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.35);
+	}
+
+	.banner-subtitle {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: rgba(255, 255, 255, 0.86);
+	}
+
+	.banner-cta {
+		position: absolute;
+		right: 24rpx;
+		bottom: 26rpx;
+		z-index: 2;
+		padding: 8rpx 20rpx;
+		border-radius: 999rpx;
+		background-color: rgba(255, 255, 255, 0.22);
+		border: 1rpx solid rgba(255, 255, 255, 0.4);
+		color: #FFFFFF;
+		font-size: 20rpx;
+	}
+
+	.zone-bg {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+	}
+
+	.zone-shade {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background: linear-gradient(160deg, rgba(7, 30, 46, 0.52) 0%, rgba(7, 30, 46, 0.1) 100%);
 	}
 </style>
