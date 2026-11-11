@@ -7,12 +7,22 @@ const USER_AGENT = 'cxk-ocean-chat/1.0'
 const KNOWLEDGE_RULE = '以下为本应用海洋生物知识库的权威词条，请优先依据这些资料准确回答，不要编造与资料矛盾的数字。'
 const LEGACY_SYSTEM_PROMPT = '你是「海洋生物知识助手」，用简洁友好的中文回答海洋生物相关问题。'
 const DEFAULT_SYSTEM_PROMPT = '你是「观海识物」的海洋与滨海生态知识助手，精通从海岸潮间带（藤壶、寄居蟹、贝类、红树林）、滨海湿地飞鸟（海鸥、白鹭、黑脸琵鹭）、珊瑚礁群落到远洋深海的各类生物科普，用准确、生动、友好的中文回答问题。'
+const ANTHROPIC_VERSION = '2023-06-01'
+const PROVIDER_TIMEOUT = 30000
 
 /** 优先用 .env 里自定义的提示词；旧版默认提示词视为未配置，升级为「观海识物」人格。 */
-function resolveSystemPrompt() {
-	const custom = String(process.env.LLM_SYSTEM_PROMPT || '').trim()
-	if (!custom || custom === LEGACY_SYSTEM_PROMPT) return DEFAULT_SYSTEM_PROMPT
-	return custom
+function resolveSystemPrompt(customPrompt) {
+	const custom = String(customPrompt || '').trim()
+	if (custom) return custom
+	const fromEnv = String(process.env.LLM_SYSTEM_PROMPT || '').trim()
+	if (!fromEnv || fromEnv === LEGACY_SYSTEM_PROMPT) return DEFAULT_SYSTEM_PROMPT
+	return fromEnv
+}
+
+function buildSystemPrompt({ customPrompt, knowledge } = {}) {
+	const base = resolveSystemPrompt(customPrompt)
+	if (!knowledge) return base
+	return base + '\n\n' + KNOWLEDGE_RULE + '\n\n' + knowledge
 }
 
 function catalog() {
@@ -43,83 +53,374 @@ function abortError() {
 	return error
 }
 
-/**
- * 调 OpenAI 兼容的 /chat/completions，服务端在最前面拼 system prompt。
- * signal 用于"停止生成"：客户端断开时由路由 abort 上游请求；
- * knowledge 是知识库命中的物种资料，拼在 system prompt 末尾。
- * 返回 { reply, model }。
- */
-async function chat({ sessionSeed, messages, model, signal, knowledge }) {
-	if (!config.LLM_API_KEY) {
-		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
+function mapFetchError(error, timeoutSignal, clientSignal) {
+	if (timeoutSignal && timeoutSignal.aborted) {
+		return new HttpError(CODES.UPSTREAM_TIMEOUT, 'AI 服务响应超时，请稍后再试', 504)
 	}
+	if (clientSignal && clientSignal.aborted) return abortError()
+	return new HttpError(
+		CODES.UPSTREAM,
+		'AI 服务请求失败：' + describeNetworkError(error),
+		502
+	)
+}
 
-	const timeoutSignal = AbortSignal.timeout(config.LLM_TIMEOUT)
+/** 统一发起上游请求，返回 { status, ok, text }；超时/断开映射成既有错误码。 */
+async function requestText(url, options, timeoutMs, signal) {
+	const timeoutSignal = AbortSignal.timeout(timeoutMs || PROVIDER_TIMEOUT)
 	const merged = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
-	const basePrompt = resolveSystemPrompt()
-	const systemPrompt = knowledge
-		? basePrompt + '\n\n' + KNOWLEDGE_RULE + '\n\n' + knowledge
-		: basePrompt
-	const payload = {
-		model,
-		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
-		max_tokens: config.LLM_MAX_TOKENS,
-		stream: false
-	}
-
-	let res
-	let raw = ''
 	try {
-		res = await fetch(endpoint(), {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				Authorization: 'Bearer ' + config.LLM_API_KEY,
-				'x-opencode-session': sessionId(sessionSeed),
-				'User-Agent': USER_AGENT
-			},
-			body: JSON.stringify(payload),
-			signal: merged
-		})
-		raw = await res.text()
+		const res = await fetch(url, Object.assign({}, options, { signal: merged }))
+		const text = await res.text()
+		return { ok: res.ok, status: res.status, text: text }
 	} catch (error) {
-		if (timeoutSignal.aborted) {
-			throw new HttpError(CODES.UPSTREAM_TIMEOUT, 'AI 服务响应超时，请稍后再试', 504)
+		throw mapFetchError(error, timeoutSignal, signal)
+	}
+}
+
+function upstreamDetail(body) {
+	if (!body) return ''
+	const inner = body.error || body
+	const message = inner.message || body.message || inner.msg
+	return message ? '：' + String(message).slice(0, 300) : ''
+}
+
+function parseJson(text) {
+	try {
+		return JSON.parse(text)
+	} catch (error) {
+		return null
+	}
+}
+
+function parseReply(protocol, body) {
+	if (!body) return ''
+	if (protocol === 'anthropic') {
+		if (Array.isArray(body.content)) {
+			return body.content
+				.filter((part) => part && typeof part.text === 'string')
+				.map((part) => part.text)
+				.join('')
 		}
-		if (signal && signal.aborted) throw abortError()
-		throw new HttpError(
-			CODES.UPSTREAM,
-			'AI 服务请求失败：' + describeNetworkError(error),
-			502
-		)
+		return ''
 	}
+	const choice = body.choices && body.choices[0]
+	const message = choice && (choice.message || choice)
+	if (message && typeof message.content === 'string') return message.content
+	if (message && Array.isArray(message.content)) {
+		return message.content.map((part) => (part && part.text) || '').join('')
+	}
+	return ''
+}
 
-	let body = null
+/* ==================== 自定义供应商（防 SSRF） ==================== */
+
+function isPrivateHost(hostname) {
+	const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '')
+	if (!host) return true
+	if (host === 'localhost' || host.endsWith('.localhost')) return true
+	if (host === '0.0.0.0' || host === '::' || host === '::1') return true
+	if (/^127\./.test(host)) return true
+	if (/^10\./.test(host)) return true
+	if (/^192\.168\./.test(host)) return true
+	if (/^169\.254\./.test(host)) return true
+	if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true
+	// CGNAT 100.64.0.0/10 也属于不宜放行的内网段
+	if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)) return true
+	if (host.indexOf(':') >= 0 && /^(fc|fd|fe80|ff)/i.test(host)) return true
+	return false
+}
+
+/**
+ * 校验前端填写的自定义接口地址：必须是 http/https，且不能指向内网/回环/链路本地地址。
+ * 返回去掉末尾斜杠的地址。
+ */
+function validateCustomBaseUrl(rawUrl) {
+	const raw = String(rawUrl || '').trim()
+	if (!raw) {
+		throw new HttpError(CODES.PARAM, '请填写自定义接口地址', 400)
+	}
+	let url
 	try {
-		body = JSON.parse(raw)
+		url = new URL(raw)
 	} catch (error) {
-		body = null
+		throw new HttpError(CODES.PARAM, '自定义接口地址不是合法的 URL', 400)
 	}
+	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+		throw new HttpError(CODES.PARAM, '自定义接口地址只支持 http/https', 400)
+	}
+	if (isPrivateHost(url.hostname)) {
+		throw new HttpError(CODES.PARAM, '自定义接口地址不允许指向内网或本机', 400)
+	}
+	return url.toString().replace(/\/+$/, '')
+}
 
-	if (!res.ok) {
-		const detail = body && ((body.error && body.error.message) || body.message)
+function apiUrl(baseUrl, suffix) {
+	const base = String(baseUrl || '').replace(/\/+$/, '')
+	if (/\/(chat\/completions|messages)$/i.test(base)) return base
+	return base + suffix
+}
+
+function modelsUrl(baseUrl) {
+	const base = String(baseUrl || '')
+		.replace(/\/+$/, '')
+		.replace(/\/(chat\/completions|messages|models)$/i, '')
+	return base + '/models'
+}
+
+function providerHeaders(protocol, apiKey) {
+	if (protocol === 'anthropic') {
+		return {
+			'Content-Type': 'application/json',
+			'x-api-key': apiKey,
+			'anthropic-version': ANTHROPIC_VERSION,
+			'User-Agent': USER_AGENT
+		}
+	}
+	return {
+		'Content-Type': 'application/json',
+		Authorization: 'Bearer ' + apiKey,
+		'User-Agent': USER_AGENT
+	}
+}
+
+async function customChat({ provider, messages, model, systemPrompt, temperature, maxTokens, signal, allowEmptyReply }) {
+	const protocol = provider.protocol === 'anthropic' ? 'anthropic' : 'openai'
+	const maxTokensValue = Number(maxTokens) || config.LLM_MAX_TOKENS
+	const history = messages.map((message) => ({ role: message.role, content: message.content }))
+	let url
+	let payload
+
+	if (protocol === 'anthropic') {
+		url = apiUrl(provider.baseUrl, '/messages')
+		payload = {
+			model: model,
+			max_tokens: maxTokensValue,
+			system: systemPrompt,
+			messages: history
+		}
+	} else {
+		url = apiUrl(provider.baseUrl, '/chat/completions')
+		payload = {
+			model: model,
+			messages: [{ role: 'system', content: systemPrompt }].concat(history),
+			max_tokens: maxTokensValue,
+			stream: false
+		}
+	}
+	if (temperature !== undefined) payload.temperature = temperature
+
+	const result = await requestText(url, {
+		method: 'POST',
+		headers: providerHeaders(protocol, provider.apiKey),
+		body: JSON.stringify(payload)
+	}, PROVIDER_TIMEOUT, signal)
+
+	const body = parseJson(result.text)
+	if (!result.ok) {
 		throw new HttpError(
 			CODES.UPSTREAM,
-			'AI 服务返回错误（HTTP ' + res.status + '）' + (detail ? '：' + detail : ''),
+			'AI 服务返回错误（HTTP ' + result.status + '）' + upstreamDetail(body),
 			502
 		)
 	}
 	if (!body) {
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回的不是 JSON', 502)
 	}
+	const reply = parseReply(protocol, body)
+	if (!reply.trim()) {
+		// 连通性测试只关心「能否打通」，上游 2xx 但空内容也算可达
+		if (allowEmptyReply) return { reply: '', model: body.model || model }
+		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
+	}
+	return { reply: reply.trim(), model: body.model || model }
+}
 
+/* ==================== 默认网关 ==================== */
+
+async function defaultChat({ sessionSeed, messages, model, signal, systemPrompt, temperature, maxTokens, allowEmptyReply }) {
+	if (!config.LLM_API_KEY) {
+		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
+	}
+
+	const payload = {
+		model,
+		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
+		max_tokens: Number(maxTokens) || config.LLM_MAX_TOKENS,
+		stream: false
+	}
+	if (temperature !== undefined) payload.temperature = temperature
+
+	const result = await requestText(endpoint(), {
+		method: 'POST',
+		headers: {
+			'Content-Type': 'application/json',
+			Authorization: 'Bearer ' + config.LLM_API_KEY,
+			'x-opencode-session': sessionId(sessionSeed),
+			'User-Agent': USER_AGENT
+		},
+		body: JSON.stringify(payload)
+	}, config.LLM_TIMEOUT, signal)
+
+	const body = parseJson(result.text)
+	if (!result.ok) {
+		throw new HttpError(
+			CODES.UPSTREAM,
+			'AI 服务返回错误（HTTP ' + result.status + '）' + upstreamDetail(body),
+			502
+		)
+	}
+	if (!body) {
+		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回的不是 JSON', 502)
+	}
 	const choice = body.choices && body.choices[0]
 	const content = choice && choice.message && choice.message.content
 	if (typeof content !== 'string' || !content.trim()) {
+		if (allowEmptyReply) return { reply: '', model: body.model || model }
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-
 	return { reply: content.trim(), model: body.model || model }
 }
 
-module.exports = { catalog, isModelAllowed, chat }
+/**
+ * 统一对话入口：
+ * - 有 customProvider 且带 apiKey 时走用户自带的 OpenAI/Anthropic 兼容网关（防 SSRF）；
+ * - 否则走服务端默认网关与白名单模型；
+ * - knowledge 非空时拼进 system prompt（RAG 由调用方决定是否传）。
+ */
+async function chat({ sessionSeed, messages, model, signal, knowledge, customProvider, options, enableRag }) {
+	const opts = options || {}
+	const useRag = enableRag !== false
+	const systemPrompt = buildSystemPrompt({
+		customPrompt: opts.systemPrompt,
+		knowledge: useRag ? knowledge : ''
+	})
+
+	if (customProvider && customProvider.apiKey) {
+		const baseUrl = validateCustomBaseUrl(customProvider.baseUrl)
+		return customChat({
+			provider: {
+				baseUrl: baseUrl,
+				apiKey: String(customProvider.apiKey),
+				protocol: customProvider.protocol === 'anthropic' ? 'anthropic' : 'openai'
+			},
+			messages: messages,
+			model: model,
+			systemPrompt: systemPrompt,
+			temperature: opts.temperature,
+			maxTokens: opts.maxTokens,
+			signal: signal
+		})
+	}
+
+	return defaultChat({
+		sessionSeed: sessionSeed,
+		messages: messages,
+		model: model,
+		signal: signal,
+		systemPrompt: systemPrompt,
+		temperature: opts.temperature,
+		maxTokens: opts.maxTokens
+	})
+}
+
+/* ==================== 供应商模型列表 / 连通性测试 ==================== */
+
+async function listProviderModels({ baseUrl, apiKey, protocol }) {
+	const base = validateCustomBaseUrl(baseUrl)
+	const key = String(apiKey || '').trim()
+	if (!key) {
+		throw new HttpError(CODES.PARAM, '请填写 API Key', 400)
+	}
+	const proto = protocol === 'anthropic' ? 'anthropic' : 'openai'
+	const result = await requestText(modelsUrl(base), {
+		method: 'GET',
+		headers: providerHeaders(proto, key)
+	}, PROVIDER_TIMEOUT)
+
+	const body = parseJson(result.text)
+	if (!result.ok) {
+		throw new HttpError(
+			CODES.UPSTREAM,
+			'拉取模型列表失败（HTTP ' + result.status + '）' + upstreamDetail(body),
+			502
+		)
+	}
+	if (!body) {
+		throw new HttpError(CODES.UPSTREAM, '模型列表返回的不是 JSON', 502)
+	}
+	const raw = Array.isArray(body.data)
+		? body.data
+		: (Array.isArray(body.models) ? body.models : (Array.isArray(body) ? body : []))
+	const models = raw
+		.map((item) => (typeof item === 'string' ? item : item && item.id))
+		.filter(Boolean)
+		.map(String)
+	return { models: models, protocol: proto }
+}
+
+async function testProvider({ baseUrl, apiKey, protocol, model, sessionSeed }) {
+	const startedAt = Date.now()
+	const hasKey = !!(String(apiKey || '').trim())
+	const requestBase = String(baseUrl || '').trim()
+
+	if (!requestBase && !hasKey) {
+		const result = await defaultChat({
+			sessionSeed: sessionSeed || 'provider-test',
+			messages: [{ role: 'user', content: 'ping' }],
+			model: model && isModelAllowed(model) ? model : config.LLM_MODEL,
+			systemPrompt: resolveSystemPrompt(''),
+			maxTokens: 8,
+			allowEmptyReply: true
+		})
+		return {
+			model: result.model,
+			latencyMs: Date.now() - startedAt,
+			replyPreview: String(result.reply || '').slice(0, 80)
+		}
+	}
+
+	if (!requestBase) {
+		throw new HttpError(CODES.PARAM, '请填写自定义接口地址', 400)
+	}
+	if (!hasKey) {
+		throw new HttpError(CODES.PARAM, '请填写 API Key', 400)
+	}
+
+	const proto = protocol === 'anthropic' ? 'anthropic' : 'openai'
+	let testModel = String(model || '').trim()
+	if (!testModel) {
+		const listed = await listProviderModels({ baseUrl: requestBase, apiKey: apiKey, protocol: proto })
+		testModel = listed.models[0] || ''
+	}
+	if (!testModel) {
+		throw new HttpError(CODES.PARAM, '请填写模型名称', 400)
+	}
+
+	const result = await customChat({
+		provider: {
+			baseUrl: validateCustomBaseUrl(requestBase),
+			apiKey: String(apiKey),
+			protocol: proto
+		},
+		messages: [{ role: 'user', content: 'ping' }],
+		model: testModel,
+		systemPrompt: resolveSystemPrompt(''),
+		maxTokens: 8,
+		allowEmptyReply: true
+	})
+	return {
+		model: result.model,
+		latencyMs: Date.now() - startedAt,
+		replyPreview: String(result.reply || '').slice(0, 80)
+	}
+}
+
+module.exports = {
+	catalog,
+	isModelAllowed,
+	chat,
+	validateCustomBaseUrl,
+	listProviderModels,
+	testProvider
+}

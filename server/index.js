@@ -51,6 +51,8 @@ function registerRoutes() {
 	router.add('POST', '/api/ai/identify', aiRoutes.identify)
 	router.add('GET', '/api/ai/tts', aiRoutes.tts)
 	router.add('POST', '/api/ai/tts', aiRoutes.tts)
+	router.add('POST', '/api/ai/provider-models', aiRoutes.providerModels)
+	router.add('POST', '/api/ai/provider-test', aiRoutes.providerTest)
 
 	// groups / home / articles 必须排在 :id 之前，否则会被当成物种 id
 	router.add('GET', '/api/species/groups', speciesRoutes.groups)

@@ -13,6 +13,8 @@ const MIME_TYPES = {
 	'.webp': 'image/webp',
 	'.gif': 'image/gif',
 	'.svg': 'image/svg+xml',
+	'.mp4': 'video/mp4',
+	'.webm': 'video/webm',
 	'.json': 'application/json; charset=utf-8',
 	'.ico': 'image/x-icon',
 	'.woff': 'font/woff',
@@ -23,6 +25,7 @@ const MIME_TYPES = {
 const MEDIA_PREFIX = '/media/'
 const MEDIA_NAME_RE = /^[A-Za-z0-9._-]+$/
 const MEDIA_CACHE = 'public, max-age=604800, immutable'
+const MEDIA_MAX_DEPTH = 2
 
 function sendPlain(res, status, text) {
 	if (res.writableEnded) return
@@ -39,7 +42,21 @@ function send404(res) {
 	sendPlain(res, 404, 'Not Found')
 }
 
-/* ==================== 知识库配图 /media ==================== */
+function send416(res, size, contentType) {
+	if (res.writableEnded) return
+	res.writeHead(416, {
+		'Content-Type': contentType || 'text/plain; charset=utf-8',
+		'Content-Range': 'bytes */' + size,
+		'Content-Length': 0,
+		'Accept-Ranges': 'bytes',
+		'Cache-Control': MEDIA_CACHE,
+		'Access-Control-Allow-Origin': '*',
+		'X-Content-Type-Options': 'nosniff'
+	})
+	res.end()
+}
+
+/* ==================== 知识库媒体 /media ==================== */
 
 function isMediaRequest(req, pathname) {
 	if (pathname.indexOf(MEDIA_PREFIX) !== 0) return false
@@ -47,25 +64,67 @@ function isMediaRequest(req, pathname) {
 }
 
 /**
- * 托管 ${SEED_DIR}/media 下的配图。
- * 文件名白名单 + resolve 后前缀校验，双重防穿越；非法/不存在一律 404。
+ * 把 /media/ 后面的路径拆成 1–2 段（如 1-1.jpg、videos/1.mp4）。
+ * 每段只允许安全字符，禁止 . / .. 与任何 ".." 子串。
  */
-async function serveMedia(req, res, pathname) {
-	let name
+function parseMediaRelative(pathname) {
+	let decoded
 	try {
-		name = decodeURIComponent(pathname.slice(MEDIA_PREFIX.length))
+		decoded = decodeURIComponent(pathname.slice(MEDIA_PREFIX.length))
 	} catch (error) {
-		send404(res)
-		return
+		return null
+	}
+	if (!decoded) return null
+
+	const parts = decoded.split('/')
+	if (parts.length < 1 || parts.length > MEDIA_MAX_DEPTH) return null
+	for (const part of parts) {
+		if (!part || !MEDIA_NAME_RE.test(part) || part === '.' || part === '..') return null
+		if (part.indexOf('..') >= 0) return null
+	}
+	return parts.join('/')
+}
+
+/** 解析 Range: bytes=start-end / bytes=start- / bytes=-suffix，返回 null 表示忽略。 */
+function parseRangeHeader(header, size) {
+	const match = /^bytes=(\d*)-(\d*)$/i.exec(String(header || '').trim())
+	if (!match) return null
+	const rawStart = match[1]
+	const rawEnd = match[2]
+	if (rawStart === '' && rawEnd === '') return null
+
+	let start
+	let end
+	if (rawStart === '') {
+		const suffix = Number(rawEnd)
+		if (!Number.isInteger(suffix) || suffix <= 0) return { invalid: true }
+		start = Math.max(0, size - suffix)
+		end = size - 1
+	} else {
+		start = Number(rawStart)
+		end = rawEnd === '' ? size - 1 : Number(rawEnd)
 	}
 
-	if (!MEDIA_NAME_RE.test(name) || name === '.' || name === '..' || name.indexOf('..') >= 0) {
+	if (!Number.isInteger(start) || !Number.isInteger(end)) return { invalid: true }
+	if (start < 0 || start >= size || start > end) return { invalid: true }
+	if (end >= size) end = size - 1
+	return { start: start, end: end }
+}
+
+/**
+ * 托管 ${SEED_DIR}/media 下的图片与视频。
+ * 允许 /media/<filename> 与 /media/videos/<filename>；文件名白名单 + resolve 后前缀校验防穿越。
+ * 视频支持 HTTP 206 Partial Content（Range: bytes=start-end），供 <video> 拖动与边下边播。
+ */
+async function serveMedia(req, res, pathname) {
+	const relative = parseMediaRelative(pathname)
+	if (!relative) {
 		send404(res)
 		return
 	}
 
 	const root = path.join(config.SEED_DIR, 'media')
-	const target = path.resolve(root, name)
+	const target = path.resolve(root, relative)
 	if (!target.startsWith(root + path.sep)) {
 		send404(res)
 		return
@@ -78,19 +137,46 @@ async function serveMedia(req, res, pathname) {
 	}
 
 	const ext = path.extname(target).toLowerCase()
-	res.writeHead(200, {
-		'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-		'Content-Length': stat.size,
+	const contentType = MIME_TYPES[ext] || 'application/octet-stream'
+	const common = {
+		'Content-Type': contentType,
+		'Accept-Ranges': 'bytes',
 		'Cache-Control': MEDIA_CACHE,
 		'Access-Control-Allow-Origin': '*',
 		'X-Content-Type-Options': 'nosniff'
-	})
+	}
 
 	if (req.method === 'HEAD') {
+		res.writeHead(200, Object.assign({ 'Content-Length': stat.size }, common))
 		res.end()
 		return
 	}
 
+	const range = parseRangeHeader(req.headers.range, stat.size)
+	if (range && range.invalid) {
+		send416(res, stat.size, contentType)
+		return
+	}
+
+	if (range) {
+		const length = range.end - range.start + 1
+		res.writeHead(206, Object.assign({}, common, {
+			'Content-Range': 'bytes ' + range.start + '-' + range.end + '/' + stat.size,
+			'Content-Length': length
+		}))
+		await new Promise((resolve) => {
+			const stream = fs.createReadStream(target, { start: range.start, end: range.end })
+			stream.on('error', () => {
+				if (!res.writableEnded) res.destroy()
+				resolve()
+			})
+			stream.on('end', resolve)
+			stream.pipe(res)
+		})
+		return
+	}
+
+	res.writeHead(200, Object.assign({ 'Content-Length': stat.size }, common))
 	await new Promise((resolve) => {
 		const stream = fs.createReadStream(target)
 		stream.on('error', () => {

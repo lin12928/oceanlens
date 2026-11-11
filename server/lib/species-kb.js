@@ -236,6 +236,35 @@ function pickHeroImage(species) {
 	return PLACEHOLDER_IMAGE
 }
 
+/* ==================== 物种介绍视频 ==================== */
+
+function videoFileExists(filename) {
+	const name = String(filename || '').trim()
+	if (!name || name.indexOf('..') >= 0) return false
+	return mediaExists('videos/' + name)
+}
+
+/**
+ * 视频匹配优先级：species.video（文件名/http/已有 /media 路径）
+ * → videos/<id>.mp4 → videos/<group>.mp4 → videos/ocean-default.mp4。
+ */
+function pickVideo(species) {
+	if (!species) return ''
+	const custom = String(species.video || '').trim()
+	if (custom) {
+		if (/^https?:\/\//i.test(custom) || custom.indexOf('/media/') === 0) return custom
+		if (/^[A-Za-z0-9._-]+$/.test(custom) && videoFileExists(custom)) {
+			return '/media/videos/' + custom
+		}
+	}
+	const byId = species.id + '.mp4'
+	if (videoFileExists(byId)) return '/media/videos/' + byId
+	const byGroup = species.group + '.mp4'
+	if (videoFileExists(byGroup)) return '/media/videos/' + byGroup
+	if (videoFileExists('ocean-default.mp4')) return '/media/videos/ocean-default.mp4'
+	return ''
+}
+
 function hasRealImage(species) {
 	const first = species && Array.isArray(species.images) ? species.images[0] : null
 	return !!(first && first.thumb && mediaExists(first.thumb))
@@ -307,6 +336,8 @@ function findSpeciesByName(name) {
 function toSummary(species) {
 	if (!species) return null
 	const summary = species.summary || ''
+	const image = pickImage(species)
+	const heroImage = pickHeroImage(species)
 	return {
 		id: species.id,
 		name: species.name,
@@ -323,8 +354,11 @@ function toSummary(species) {
 		desc: summary,
 		habitatZone: resolveHabitatZone(species),
 		safety: resolveSafety(species),
-		image: pickImage(species),
-		heroImage: pickHeroImage(species)
+		image: image,
+		thumb: image,
+		heroImage: heroImage,
+		bigImage: heroImage,
+		videoUrl: pickVideo(species)
 	}
 }
 
@@ -394,6 +428,7 @@ function toDetail(species) {
 		funFacts: Array.isArray(species.funFacts) ? species.funFacts : [],
 		identifyTips: Array.isArray(species.identifyTips) ? species.identifyTips : [],
 		images: images,
+		videoUrl: pickVideo(species),
 		sources: Array.isArray(species.sources) ? species.sources : [],
 		updatedAt: species.updatedAt || '',
 		similarSpecies: resolveSimilar(species.similar),
@@ -652,6 +687,7 @@ module.exports = {
 	getIndex,
 	refreshIndex,
 	mediaExists,
+	pickVideo,
 	HABITAT_ZONES,
 	ZONE_MAP,
 	resolveHabitatZone,
