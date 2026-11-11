@@ -33,7 +33,10 @@
             }
         },
         /* 模块配置 */
-        "modules" : {},
+        "modules" : {
+            "Camera" : {},
+            "VideoPlayer" : {}
+        },
         /* 应用发布信息 */
         "distribute" : {
             /* 图标与启动图 */
@@ -89,31 +92,31 @@
                改完 manifest.json 需要重新运行 H5 才生效 */
             "proxy" : {
                 "/api/auth/" : {
-                    "target" : "http://127.0.0.1:3000",
+                    "target" : "http://127.0.0.1:3100",
                     "changeOrigin" : true
                 },
                 "/api/user/" : {
-                    "target" : "http://127.0.0.1:3000",
+                    "target" : "http://127.0.0.1:3100",
                     "changeOrigin" : true
                 },
                 "/api/health" : {
-                    "target" : "http://127.0.0.1:3000",
+                    "target" : "http://127.0.0.1:3100",
                     "changeOrigin" : true
                 },
                 "/api/ai/" : {
-                    "target" : "http://127.0.0.1:3000",
+                    "target" : "http://127.0.0.1:3100",
                     "changeOrigin" : true
                 },
-                "/api/species" : {
-                    "target" : "http://127.0.0.1:3000",
+                "/api/species/" : {
+                    "target" : "http://127.0.0.1:3100",
                     "changeOrigin" : true
                 },
                 "/api/feedback" : {
-                    "target" : "http://127.0.0.1:3000",
+                    "target" : "http://127.0.0.1:3100",
                     "changeOrigin" : true
                 },
                 "/media/" : {
-                    "target" : "http://127.0.0.1:3000",
+                    "target" : "http://127.0.0.1:3100",
                     "changeOrigin" : true
                 }
             }
