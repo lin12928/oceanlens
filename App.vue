@@ -1,12 +1,13 @@
 <script>
 	import { useUserStore } from '@/stores/user.js'
+	import { logWarn, logError } from '@/utils/logger.js'
 
 	export default {
 		onLaunch: function() {
 			const userStore = useUserStore()
 			// 启动就恢复登录态：个人中心、首页入口都能立即拿到用户
 			userStore.restore().catch((e) => {
-				console.warn('[App] 恢复会话失败:', e)
+				logWarn('[App] 恢复会话失败', e)
 			})
 			// request.js 捕获 401 后广播，这里统一清掉 Pinia 状态
 			if (typeof uni.$on === 'function') {
@@ -16,7 +17,7 @@
 		onShow: function() {},
 		onHide: function() {},
 		onError: function(err) {
-			console.error('[App] 未捕获错误:', err)
+			logError('[App] 未捕获错误', err)
 		}
 	}
 </script>

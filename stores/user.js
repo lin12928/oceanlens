@@ -4,6 +4,7 @@ import * as auth from '@/api/auth.js'
 import { KEYS, read, readJSON, write, writeJSON, remove } from '@/utils/storage.js'
 import { syncFavorites, dropLocalFavorites } from '@/utils/favorites.js'
 import { syncHistory, dropLocalHistory } from '@/utils/recognitions.js'
+import { logWarn } from '@/utils/logger.js'
 
 /**
  * 全局唯一 user 状态容器（Pinia）。
@@ -90,7 +91,7 @@ export const useUserStore = defineStore('user', {
 				await auth.logout()
 			} catch (e) {
 				// 退出接口失败也要清本地，否则用户卡在"已登录"
-				console.warn('[user] 退出接口失败:', e)
+				logWarn('[user] 退出接口失败', e)
 			}
 			if (AUTH_MODE === 'http' && uid) {
 				dropLocalFavorites(uid)
@@ -124,7 +125,7 @@ export const useUserStore = defineStore('user', {
 			try {
 				await syncFavorites(this.userInfo.id)
 			} catch (e) {
-				console.warn('[user] 收藏同步失败:', e)
+				logWarn('[user] 收藏同步失败', e)
 			}
 		},
 
@@ -134,7 +135,7 @@ export const useUserStore = defineStore('user', {
 			try {
 				await syncHistory(this.userInfo.id)
 			} catch (e) {
-				console.warn('[user] 识别历史同步失败:', e)
+				logWarn('[user] 识别历史同步失败', e)
 			}
 		}
 	}

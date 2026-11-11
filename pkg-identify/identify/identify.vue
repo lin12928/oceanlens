@@ -171,6 +171,7 @@
 	import { addRecord } from '@/utils/recognitions.js'
 	import { identify } from '@/api/ai.js'
 	import { findLocalSpeciesByName, deriveSafety, deriveHabitatZone } from '@/api/species.js'
+	import { logWarn } from '@/utils/logger.js'
 
 	export default {
 		setup() {
@@ -521,7 +522,7 @@
 					uni.showToast({ title: result.tip, icon: 'none' });
 				}
 				if (result.cloudError) {
-					console.warn('[recognitions] 云端同步失败:', result.cloudError);
+					logWarn('[recognitions] 云端同步失败', result.cloudError);
 					uni.showToast({ title: '已保存本机，云端同步失败', icon: 'none' });
 				}
 			},

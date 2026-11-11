@@ -114,6 +114,7 @@
 	import { pickSpeciesByIds } from '@/api/species.js'
 	import { formatRelative } from '@/utils/time.js'
 	import { toast } from '@/utils/toast.js'
+	import { logWarn } from '@/utils/logger.js'
 
 	export default {
 		setup() {
@@ -199,7 +200,7 @@
 						this.syncState = 'cloud'
 						this.serverMode = true
 					} catch (e) {
-						console.warn('[history] 云端加载失败，回退本机:', e)
+						logWarn('[history] 云端加载失败，回退本机', e)
 						// 先落回本地模式，normalizeHistory 才知道该不该回写缓存
 						this.serverMode = false
 						this.historyList = this.normalizeHistory(readLocalHistory(this.uid))
@@ -228,7 +229,7 @@
 							await refreshFavoritesFromServer(this.uid)
 							this.favoriteSyncState = 'cloud'
 						} catch (e) {
-							console.warn('[history] 收藏同步失败，用本地缓存:', e)
+							logWarn('[history] 收藏同步失败，用本地缓存', e)
 							this.favoriteSyncState = 'fallback'
 						}
 					} else {

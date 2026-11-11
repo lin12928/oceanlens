@@ -6,6 +6,7 @@ import {
 	deleteRecognition,
 	clearRecognitions
 } from '@/api/user.js'
+import { logWarn } from '@/utils/logger.js'
 
 /**
  * 识别历史：本地缓存 + 服务端两条路。
@@ -192,7 +193,7 @@ export async function syncHistory(uid) {
 			})
 			success++
 		} catch (e) {
-			console.warn('[recognitions] 迁移失败:', item.id, e)
+			logWarn('[recognitions] 迁移失败 ' + item.id, e)
 		}
 	}
 
