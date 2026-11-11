@@ -1388,3 +1388,524 @@ export async function fetchArticleDetail(id) {
 		related: toArray(local.related)
 	})
 }
+
+/* ============================ 五大生物群系 ============================ */
+
+/**
+ * 后端群系与信息流接口（/api/species/biomes、/biomes/:key、/feed）由 WP10a 提供，
+ * 本分支开发时尚未合并，请求只会拿到 404 并在控制台留痕。
+ * 所以先关掉：用内置档案 + 本地 150 种池混排，保证功能完整、控制台干净。
+ * WP10a 合并后改成 true 即可优先用服务端数据，不需要动页面。
+ */
+const BIOME_API_READY = false
+
+/**
+ * 群系/信息流用的静默请求：失败只返回 null，**不触发全局熔断**。
+ * 物种接口的 getRemote 一旦失败会关掉整个会话的远端请求，
+ * 如果让 404 的群系接口也走它，会把 /api/species 列表一起带崩（实测物种卡片全空）。
+ */
+async function getOptionalRemote(path, data) {
+	if (!BIOME_API_READY) return null
+	try {
+		const payload = await request({ url: path, method: 'GET', data: data, auth: false, timeout: 8000 })
+		return payload === undefined ? null : payload
+	} catch (error) {
+		return null
+	}
+}
+
+/**
+ * 五大群系档案。
+ *
+ * 视频用的是按类群生成的分类短片（/media/videos/<group>.mp4）：目前素材库按类群出片，
+ * 没有逐群系的纪录片，所以每个群系挑一部最贴近的类群短片当"群系影像"，
+ * 文案里也写清楚它是类群短片，不假装是群系专属纪录片。
+ */
+const BIOME_PROFILES = [
+	{
+		key: 'intertidal',
+		name: '潮间带与滩涂',
+		subtitle: '一天两次被海水淹没又露出的生存带',
+		badge: '赶海常见',
+		coverImage: '/static/zones/zone-intertidal.jpg',
+		videoGroup: 'crustacean',
+		depthLabel: '0m（随潮汐升降）',
+		intro:
+			'潮间带是陆地与海洋之间那条会呼吸的缝。退潮时它暴露在空气里，涨潮时又被海水淹没，住在这里的生物必须同时扛住干燥、暴晒、浪击与捕食者，于是进化出闭壳保水、粘石固着、钻沙躲藏这些本领。',
+		ttsText:
+			'这里是潮间带与滩涂，一天两次被海水淹没、又两次露出水面。藤壶把自己粘死在礁石上，退潮时紧闭壳板保住水分；寄居蟹背着螺壳到处找更大的房子；成片的牡蛎堆成天然的消浪堤。走到这里请穿包脚鞋，翻开的石头记得放回原处。',
+		envMetrics: [
+			{ icon: '🌊', label: '水深范围', value: '0 米，随潮汐在 0–5 米间升降' },
+			{ icon: '☀️', label: '光照条件', value: '全日照，退潮时直射暴晒数小时' },
+			{ icon: '🪨', label: '底质环境', value: '礁石、沙泥滩、红树林根系交错' },
+			{ icon: '🔥', label: '生存挑战', value: '干燥脱水、温差剧烈、浪击与人为踩踏' }
+		],
+		foodChain: [
+			{ level: '初级生产者', icon: '☀️', names: '硅藻 · 石莼 · 紫菜 · 红树落叶' },
+			{ level: '初级消费者', icon: '🐚', names: '藤壶 · 牡蛎 · 缢蛏 · 滨螺' },
+			{ level: '次级捕食者', icon: '🦀', names: '招潮蟹 · 玉螺 · 沙蚕 · 弹涂鱼' },
+			{ level: '顶级掠食者', icon: '🦅', names: '白鹭 · 苍鹭 · 人类赶海者' }
+		],
+		observationTips: [
+			'退潮后 1–2 小时是最佳观察窗口，务必在涨潮前 40 分钟撤离，潮水推进速度远快于想象。',
+			'穿包脚防滑鞋、戴防割手套；翻开的礁石与空螺壳请原样放回，那里可能是寄居蟹的"房源"。',
+			'遇到鲎、文昌鱼等保护物种只远观、不捕捉，发现搁浅个体请联系当地渔政。'
+		]
+	},
+	{
+		key: 'coastal_air',
+		name: '滨海湿地与海空',
+		subtitle: '候鸟补给线与海兽出没的边缘带',
+		badge: '观鸟湿地',
+		coverImage: '/static/zones/zone-coastal_air.jpg',
+		videoGroup: 'seabird',
+		depthLabel: '0–5m 浅水 + 上方空域',
+		intro:
+			'河口、滩涂、鱼塘与红树林拼成一片高生产力的湿地，也是东亚—澳大利西亚候鸟迁飞线上的关键补给站。每年秋冬，数以万计的鸻鹬与鹭类在这里停歇、觅食、越冬。',
+		ttsText:
+			'这里是滨海湿地与海空。退潮后的滩涂像一张巨大的餐桌，先是鸻鹬类在浅水里快速点啄，接着鹭类缓步压上，最后是黑脸琵鹭用它勺子一样的长嘴在水里左右扫动。观鸟请保持三十米以上距离，不要追逐，也不要播放鸟鸣录音。',
+		envMetrics: [
+			{ icon: '🌊', label: '水深范围', value: '0–5 米浅水，潮沟最深约 10 米' },
+			{ icon: '☀️', label: '光照条件', value: '开阔无遮挡，日照充足' },
+			{ icon: '🌾', label: '底质与植被', value: '细沙淤泥滩、盐沼草与红树林' },
+			{ icon: '🔥', label: '生存挑战', value: '潮位剧变、围填开发、人为惊扰' }
+		],
+		foodChain: [
+			{ level: '初级生产者', icon: '☀️', names: '硅藻 · 盐沼草 · 红树 · 浮游植物' },
+			{ level: '初级消费者', icon: '🐚', names: '沙蚕 · 小虾蟹 · 螺类 · 浮游动物' },
+			{ level: '次级捕食者', icon: '🐟', names: '鲻鱼 · 弹涂鱼 · 小型鸻鹬' },
+			{ level: '顶级掠食者', icon: '🦅', names: '黑脸琵鹭 · 白鹭 · 游隼 · 海雕' }
+		],
+		observationTips: [
+			'最佳时段是涨潮前两小时：鸟被潮水赶到高处，距离更近、打扰更少。',
+			'带 8 倍以上双筒望远镜，保持 30 米以上距离，不要追逐、不要用无人机靠近鸟群。',
+			'红树林根系区域泥泞湿滑，务必沿木栈道行走，不要踩踏幼苗。'
+		]
+	},
+	{
+		key: 'reef_shallow',
+		name: '珊瑚礁与浅海',
+		subtitle: '阳光透光层里的高密度生命城市',
+		badge: '浅海潜游',
+		coverImage: '/static/zones/zone-reef_shallow.jpg',
+		videoGroup: 'cnidarian',
+		depthLabel: '0–50m 透光层',
+		intro:
+			'珊瑚虫与虫黄藻的共生，让热带贫瘠海水里长出地球上物种密度最高的生态系统之一。造礁珊瑚每年只长几毫米，一片成熟礁盘却要长上千年。',
+		ttsText:
+			'这里是珊瑚礁与浅海。每一丛珊瑚都由成千上万个只有几毫米的珊瑚虫建成，而它们真正的房东，是住在体内的虫黄藻。藻类光合作用供给糖分，珊瑚虫提供庇护与养分。水温持续升高一两度，珊瑚就会把藻类赶出去，露出白色骨骼，这就是珊瑚白化。',
+		envMetrics: [
+			{ icon: '🌊', label: '水深范围', value: '0–50 米，最繁盛在 5–20 米' },
+			{ icon: '☀️', label: '光照条件', value: '强光透光层，需充足光合有效辐射' },
+			{ icon: '🪸', label: '底质环境', value: '珊瑚礁盘、礁坡、砂质礁间通道' },
+			{ icon: '🔥', label: '生存挑战', value: '海水升温白化、酸化、踩踏与采捕' }
+		],
+		foodChain: [
+			{ level: '初级生产者', icon: '☀️', names: '虫黄藻 · 海藻 · 浮游植物' },
+			{ level: '初级消费者', icon: '🐚', names: '珊瑚虫 · 海葵 · 海胆 · 贝类' },
+			{ level: '次级捕食者', icon: '🐟', names: '蝴蝶鱼 · 雀鲷 · 章鱼 · 海鳝' },
+			{ level: '顶级掠食者', icon: '🦈', names: '礁鲨 · 石斑鱼 · 海龟 · 梭子鱼' }
+		],
+		observationTips: [
+			'不踩踏、不抚摸珊瑚；防晒请提前涂好或选物理防晒，避免下水后溶出。',
+			'看到断枝可以扶正，但不要掰断带走；珊瑚长时间离开海水就会死亡。',
+			'保持中性浮力，与礁盘留出一臂距离，避免脚蹼扬起泥沙覆盖珊瑚。'
+		]
+	},
+	{
+		key: 'pelagic_deep',
+		name: '远洋与深海',
+		subtitle: '从透光层一路坠入两千米的黑暗',
+		badge: '深海巨兽',
+		coverImage: '/static/zones/zone-pelagic_deep.jpg',
+		videoGroup: 'cetacean',
+		depthLabel: '200–2000m+ 无光带',
+		intro:
+			'越过大陆架就是远洋，再往下是永夜般的深海。这里没有阳光，食物靠上层沉降的碎屑与"鲸落"这样的偶发事件输入，生物演化出发光、巨型化与极低代谢等生存策略。',
+		ttsText:
+			'这里是远洋与深海。越过大陆架，海面之下两百度米就几乎没有阳光，再往下是永夜。食物主要靠上层沉降的碎屑，以及鲸落这样偶发的补给。一头巨鲸沉到海底，会在几十年里养活盲鳗、睡鲨、管虫与铠甲虾，科学家把它叫做鲸落。',
+		envMetrics: [
+			{ icon: '🌊', label: '水深范围', value: '200–2000 米以上，最深超过 10000 米' },
+			{ icon: '🌑', label: '光照条件', value: '200 米以下无光，靠生物发光' },
+			{ icon: '🌡️', label: '水文条件', value: '低温 2–4℃、高盐、巨大水压' },
+			{ icon: '🔥', label: '生存挑战', value: '食物极度匮乏、高压、低温、缺氧' }
+		],
+		foodChain: [
+			{ level: '初级生产者', icon: '☀️', names: '上层浮游植物（沉降碎屑输入）' },
+			{ level: '初级消费者', icon: '🦐', names: '磷虾 · 桡足类 · 小型乌贼' },
+			{ level: '次级捕食者', icon: '🐟', names: '金枪鱼 · 旗鱼 · 中深层鱼类' },
+			{ level: '顶级掠食者', icon: '🦈', names: '虎鲸 · 抹香鲸 · 大白鲨 · 大王乌贼' }
+		],
+		observationTips: [
+			'远洋观测以船基调查为主，普通人可参与公民科学项目上报鲸类目击记录。',
+			'赏鲸船请选择有"负责任观鲸"承诺的运营方，不追逐、不围堵、不投喂。',
+			'深海生态恢复极慢，减少一次性塑料与深海鱼类的非必要消费是最直接的帮助。'
+		]
+	},
+	{
+		key: 'fujian_coast',
+		name: '福建沿海特色群系',
+		subtitle: '闽海千里岸线上的地方物种与渔村记忆',
+		badge: '闽海特色',
+		coverImage: '/static/banners/banner-3.jpg',
+		videoGroup: 'fish',
+		depthLabel: '0–100m 近岸与河口',
+		intro:
+			'福建海岸线曲折，闽江、九龙江、晋江入海带来大量营养盐，形成从滩涂、红树林到近岸渔场的完整序列。这里既有中华白海豚、中国鲎这样的旗舰物种，也有大黄鱼、缢蛏、坛紫菜这些与渔村生活绑定的经济物种。',
+		ttsText:
+			'这里是福建沿海特色群系。闽南渔民把中华白海豚叫做妈祖鱼，认为它是妈祖派来护航的使者，至今不少渔村仍保留不捕不伤的老规矩。这一带还有被称为活化石的中国鲎、全国知名的厦门文昌鱼，以及与渔业共同生长的大黄鱼和坛紫菜。',
+		envMetrics: [
+			{ icon: '🌊', label: '水深范围', value: '0–100 米近岸与河口咸淡水区' },
+			{ icon: '☀️', label: '光照条件', value: '透光良好，河口浑浊区能见度低' },
+			{ icon: '⛰️', label: '底质与地形', value: '基岩海岸、沙泥滩、红树林、内湾' },
+			{ icon: '🔥', label: '生存挑战', value: '围填海、航运、渔业误捕、水质污染' }
+		],
+		foodChain: [
+			{ level: '初级生产者', icon: '☀️', names: '浮游植物 · 坛紫菜 · 海带 · 秋茄' },
+			{ level: '初级消费者', icon: '🦐', names: '中国对虾 · 缢蛏 · 泥蚶 · 桡足类' },
+			{ level: '次级捕食者', icon: '🐟', names: '大黄鱼 · 黄鳍鲷 · 三疣梭子蟹' },
+			{ level: '顶级掠食者', icon: '🐬', names: '中华白海豚 · 东亚江豚 · 鲨类' }
+		],
+		observationTips: [
+			'闽南沿海观豚请配合船长减速，不追逐围堵，保持 100 米以上距离。',
+			'赶海与采捕请遵守禁渔期与最小可捕规格，幼体与抱卵个体一律放回。',
+			'发现搁浅鲸豚或受伤鲎，请立即联系当地渔政或海洋渔业部门，不要徒手推回。'
+		]
+	}
+]
+
+const BIOME_BY_KEY = BIOME_PROFILES.reduce((map, item) => {
+	map[item.key] = item
+	return map
+}, {})
+
+/** 群系 → 关联专栏关键词，用于挑出该群系的科普文章 */
+const BIOME_ARTICLE_TAGS = {
+	intertidal: ['潮间带', '安全'],
+	coastal_air: ['滨海', '湿地'],
+	reef_shallow: ['珊瑚礁', '珊瑚'],
+	pelagic_deep: ['深海', '生态'],
+	fujian_coast: ['闽海', '安全', '潮间带']
+}
+
+/** 把档案补成对外契约：视频地址、物种数、环境指标等 */
+function biomeCard(profile, speciesCount) {
+	if (!profile) return null
+	return {
+		key: profile.key,
+		name: profile.name,
+		subtitle: profile.subtitle,
+		badge: profile.badge,
+		coverImage: resolveMediaUrl(profile.coverImage),
+		videoUrl: resolveVideoUrl('', profile.videoGroup),
+		depthLabel: profile.depthLabel,
+		intro: profile.intro,
+		ttsText: profile.ttsText,
+		envMetrics: toArray(profile.envMetrics),
+		foodChain: toArray(profile.foodChain),
+		observationTips: toArray(profile.observationTips),
+		speciesCount: Number(speciesCount) || 0
+	}
+}
+
+/** 某个群系下的物种（本地池筛选；fujian_coast 用 local 标记） */
+function biomeSpecies(biomeKey, list) {
+	const source = Array.isArray(list) ? list : []
+	if (biomeKey === 'fujian_coast') return source.filter((item) => item.local === true)
+	return source.filter((item) => item.habitatZone && item.habitatZone.key === biomeKey)
+}
+
+/** 五大群系总览：后端优先，404/断网回退内置档案 */
+export async function fetchBiomes() {
+	const remote = await getOptionalRemote('/species/biomes')
+	const remoteList = pickList(remote)
+	const pool = await fetchZonePool()
+	if (remoteList.length) {
+		return remoteList.map((item) => {
+			const key = item.key || item.id || ''
+			const local = BIOME_BY_KEY[key]
+			const count = Number(item.speciesCount) || biomeSpecies(key, pool).length
+			return local ? Object.assign(biomeCard(local, count), { name: item.name || local.name }) : {
+				key: key,
+				name: item.name || key,
+				subtitle: item.subtitle || '',
+				badge: item.badge || '',
+				coverImage: item.coverImage ? resolveMediaUrl(item.coverImage) : '/static/zones/zone-intertidal.jpg',
+				videoUrl: resolveVideoUrl(item.videoUrl, item.videoGroup || 'cetacean'),
+				depthLabel: item.depthLabel || '',
+				intro: item.intro || '',
+				ttsText: item.ttsText || item.intro || '',
+				envMetrics: toArray(item.envMetrics),
+				foodChain: toArray(item.foodChain),
+				observationTips: toArray(item.observationTips),
+				speciesCount: count
+			}
+		})
+	}
+	return BIOME_PROFILES.map((profile) => biomeCard(profile, biomeSpecies(profile.key, pool).length))
+}
+
+/** 群系深度专题：档案 + 该群系物种分页 + 关联专栏 */
+export async function fetchBiomeDetail(key, options = {}) {
+	const opts = options || {}
+	const biomeKey = String(key || 'intertidal')
+	const page = Math.max(1, Number(opts.page) || 1)
+	const pageSize = Math.max(1, Number(opts.pageSize) || 12)
+	const iucn = String(opts.iucn || '').trim().toUpperCase()
+
+	const remote = await getOptionalRemote('/species/biomes/' + encodeURIComponent(biomeKey))
+	const pool = await fetchZonePool()
+	const profile = BIOME_BY_KEY[biomeKey] || BIOME_BY_KEY.intertidal
+
+	let detail = biomeCard(profile, biomeSpecies(biomeKey, pool).length)
+	if (remote && remote.name) {
+		detail = Object.assign({}, detail, {
+			name: remote.name || detail.name,
+			subtitle: remote.subtitle || detail.subtitle,
+			intro: remote.intro || detail.intro,
+			ttsText: remote.ttsText || detail.ttsText,
+			coverImage: remote.coverImage ? resolveMediaUrl(remote.coverImage) : detail.coverImage,
+			videoUrl: remote.videoUrl ? resolveVideoUrl(remote.videoUrl, profile.videoGroup) : detail.videoUrl,
+			envMetrics: toArray(remote.envMetrics).length ? toArray(remote.envMetrics) : detail.envMetrics,
+			foodChain: toArray(remote.foodChain).length ? toArray(remote.foodChain) : detail.foodChain,
+			observationTips: toArray(remote.observationTips).length ? toArray(remote.observationTips) : detail.observationTips
+		})
+	}
+
+	let species = biomeSpecies(biomeKey, pool)
+	if (iucn) species = species.filter((item) => item.iucn && item.iucn.code === iucn)
+	const start = (page - 1) * pageSize
+	const list = species.slice(start, start + pageSize)
+
+	const tags = BIOME_ARTICLE_TAGS[biomeKey] || []
+	const articles = LOCAL_ARTICLES
+		.filter((item) => tags.some((tag) => String(item.category || '').indexOf(tag) >= 0 || String(item.title || '').indexOf(tag) >= 0))
+		.slice(0, 3)
+		.map((item) => ({
+			id: item.id,
+			title: item.title,
+			summary: item.summary,
+			category: item.category,
+			minutes: item.minutes,
+			cover: item.cover
+		}))
+
+	return Object.assign({}, detail, {
+		species: {
+			list: list,
+			total: species.length,
+			page: page,
+			pageSize: pageSize,
+			hasMore: start + list.length < species.length
+		},
+		articles: articles.length ? articles : LOCAL_ARTICLES.slice(0, 2).map((item) => ({
+			id: item.id,
+			title: item.title,
+			summary: item.summary,
+			category: item.category,
+			minutes: item.minutes,
+			cover: item.cover
+		}))
+	})
+}
+
+/* ============================ 首页混合信息流 ============================ */
+
+/** 稳定的小哈希随机数：同一个 seed 每次洗出同样的顺序，便于复现问题 */
+function seededRandom(seed) {
+	let state = (Number(seed) || 1) >>> 0
+	return function next() {
+		state = (state + 0x6d2b79f5) >>> 0
+		let t = state
+		t = Math.imul(t ^ (t >>> 15), t | 1)
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+	}
+}
+
+function shuffleWith(list, random) {
+	const copy = list.slice()
+	for (let i = copy.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1))
+		const tmp = copy[i]
+		copy[i] = copy[j]
+		copy[j] = tmp
+	}
+	return copy
+}
+
+/** 生态影像卡：五群系各一条 + 若干类群短片 */
+function buildVideoCards(pool) {
+	const cards = BIOME_PROFILES.map((profile, index) => ({
+		cardType: 'video',
+		id: 'video-biome-' + profile.key,
+		title: profile.name + '生态影像',
+		subtitle: profile.subtitle,
+		cover: profile.coverImage,
+		videoUrl: resolveVideoUrl('', profile.videoGroup),
+		duration: '00:05',
+		biomeKey: profile.key,
+		speciesId: 0,
+		groupName: profile.name,
+		sortKey: index
+	}))
+
+	const groups = [
+		{ key: 'cetacean', name: '鲸豚', group: 'cetacean' },
+		{ key: 'shark_ray', name: '鲨鳐', group: 'shark_ray' },
+		{ key: 'cnidarian', name: '水母珊瑚', group: 'cnidarian' },
+		{ key: 'seabird', name: '海鸟', group: 'seabird' },
+		{ key: 'cephalopod', name: '头足类', group: 'cephalopod' }
+	]
+	groups.forEach((item, index) => {
+		const sample = pool.filter((s) => s.group === item.key && s.thumb && s.thumb.indexOf('placeholder') < 0)[0]
+		cards.push({
+			cardType: 'video',
+			id: 'video-group-' + item.key,
+			title: item.name + '水下实录',
+			subtitle: sample ? sample.name + ' · ' + (sample.summary || '近距离观察它的运动与取食') : '近距离观察这一类群的典型行为',
+			cover: sample ? sample.thumb : BIOME_PROFILES[index % BIOME_PROFILES.length].coverImage,
+			videoUrl: resolveVideoUrl('', item.group),
+			duration: '00:05',
+			biomeKey: '',
+			speciesId: sample ? sample.id : 0,
+			groupName: item.name,
+			sortKey: 100 + index
+		})
+	})
+	return cards
+}
+
+/** 群系卡 */
+function buildBiomeCards(pool) {
+	return BIOME_PROFILES.map((profile, index) => {
+		const count = biomeSpecies(profile.key, pool).length
+		return {
+			cardType: 'biome',
+			id: 'biome-' + profile.key,
+			biomeKey: profile.key,
+			title: profile.name,
+			subtitle: profile.subtitle,
+			badge: profile.badge,
+			cover: profile.coverImage,
+			depthLabel: profile.depthLabel,
+			speciesCount: count,
+			sortKey: 200 + index
+		}
+	})
+}
+
+/** 专栏卡 */
+function buildArticleCards() {
+	return LOCAL_ARTICLES.map((item, index) => ({
+		cardType: 'article',
+		id: item.id,
+		title: item.title,
+		subtitle: item.summary,
+		badge: '约 ' + item.minutes + ' 分钟',
+		category: item.category,
+		cover: item.cover,
+		sortKey: 300 + index
+	}))
+}
+
+/** 物种奇趣卡：带一张真实图 + 一条冷知识 */
+function buildSpeciesCards(pool) {
+	return pool.map((item) => ({
+		cardType: 'species',
+		id: item.id,
+		title: item.name,
+		subtitle: (Array.isArray(item.funFacts) && item.funFacts[0]) || item.summary || '',
+		latinName: item.latinName,
+		cover: item.thumb || item.image,
+		iucn: item.iucn,
+		local: item.local === true,
+		groupName: item.groupName,
+		sortKey: 400 + item.id
+	}))
+}
+
+/**
+ * 首页混合信息流。
+ * tab: all | video | biome | article | local
+ * 后端 /species/feed 优先，404 或断网时用本地池按 seed 洗牌混排并分页。
+ */
+export async function fetchHomeFeed(options = {}) {
+	const opts = options || {}
+	const tab = String(opts.tab || 'all')
+	const page = Math.max(1, Number(opts.page) || 1)
+	const pageSize = Math.max(1, Number(opts.pageSize) || 12)
+	const seed = Number(opts.seed) || 0
+
+	if (page === 1) {
+		const remote = await getOptionalRemote('/species/feed', { tab: tab, page: page, pageSize: pageSize, seed: seed })
+		const remoteList = pickList(remote)
+		if (remoteList.length) {
+			return {
+				list: remoteList.map((item) => Object.assign({}, item, {
+					cover: item.cover ? resolveMediaUrl(item.cover) : item.cover,
+					videoUrl: item.videoUrl ? resolveVideoUrl(item.videoUrl, item.videoGroup || 'cetacean') : ''
+				})),
+				page: page,
+				total: Number(remote && remote.total) || remoteList.length,
+				hasMore: remote && remote.hasMore !== undefined ? remote.hasMore === true : remoteList.length === pageSize
+			}
+		}
+	}
+
+	const pool = await fetchZonePool()
+	let cards = []
+	if (tab === 'video') cards = buildVideoCards(pool)
+	else if (tab === 'biome') cards = buildBiomeCards(pool)
+	else if (tab === 'article') cards = buildArticleCards()
+	else if (tab === 'local') cards = buildSpeciesCards(pool.filter((item) => item.local === true))
+	else {
+		// 综合推荐：四类卡交错混排，保证第一页就能同时看到四种卡
+		const speciesPool = pool.filter((item) => item.thumb && item.thumb.indexOf('placeholder') < 0)
+		cards = [].concat(
+			buildBiomeCards(pool),
+			buildVideoCards(pool),
+			buildArticleCards(),
+			buildSpeciesCards(speciesPool.length ? speciesPool : pool)
+		)
+	}
+
+	// 用 seed 稳定洗牌；同一 seed + 同一 tab 顺序可复现
+	const random = seededRandom(seed || 1)
+	let ordered = shuffleWith(cards, random)
+
+	// 综合推荐做"分层交错"：每 4 张里至少各有一张群系/视频/专栏/物种
+	if (tab === 'all') {
+		const buckets = {
+			biome: ordered.filter((c) => c.cardType === 'biome'),
+			video: ordered.filter((c) => c.cardType === 'video'),
+			article: ordered.filter((c) => c.cardType === 'article'),
+			species: ordered.filter((c) => c.cardType === 'species')
+		}
+		const mixed = []
+		let i = 0
+		while (mixed.length < ordered.length) {
+			const order = ['video', 'biome', 'species', 'species', 'article', 'species']
+			const pickType = order[i % order.length]
+			const bucket = buckets[pickType]
+			if (bucket && bucket.length) mixed.push(bucket.shift())
+			else {
+				// 该类型取完了就从还有货的桶里挑一个，避免死循环
+				const fallbackKey = Object.keys(buckets).find((k) => buckets[k].length)
+				if (!fallbackKey) break
+				mixed.push(buckets[fallbackKey].shift())
+			}
+			i++
+		}
+		ordered = mixed
+	}
+
+	const start = (page - 1) * pageSize
+	const list = ordered.slice(start, start + pageSize)
+	return {
+		list: list,
+		page: page,
+		total: ordered.length,
+		hasMore: start + list.length < ordered.length
+	}
+}

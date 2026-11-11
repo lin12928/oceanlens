@@ -1,8 +1,549 @@
 <template>
-	<view class="biome-tab-page"></view>
+	<view class="biome-tab-page">
+		<!-- 深海流光头图 -->
+		<view class="page-hero">
+			<view class="hero-glow glow-1"></view>
+			<view class="hero-glow glow-2"></view>
+			<view class="hero-content">
+				<view class="hero-eyebrow">BIOME ATLAS · 五大生态群系</view>
+				<view class="hero-title">群系全景馆</view>
+				<view class="hero-sub">从 0 米潮间带滩涂、滨海红树林湿地、20 米阳光珊瑚礁，一直到 2000 米以下的远洋深海 —— 再加上一条属于闽海的特色岸线。</view>
+				<view class="hero-stats">
+					<view class="stat">
+						<text class="stat-num">{{ biomes.length }}</text>
+						<text class="stat-label">大群系</text>
+					</view>
+					<view class="stat-divider"></view>
+					<view class="stat">
+						<text class="stat-num">{{ totalSpecies }}</text>
+						<text class="stat-label">种收录物种</text>
+					</view>
+					<view class="stat-divider"></view>
+					<view class="stat">
+						<text class="stat-num">{{ totalVideos }}</text>
+						<text class="stat-label">段生态影像</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 五张巨幅群系卡 -->
+		<view class="biome-list">
+			<view class="biome-card" v-for="(item, index) in biomes" :key="item.key">
+				<view class="card-cover-wrap" @click="goDetail(item)">
+					<image class="card-cover" :src="item.coverImage" mode="aspectFill" @error="onCoverError(item)"></image>
+					<view class="card-mask"></view>
+					<view class="card-index">{{ pad(index + 1) }}</view>
+					<view class="card-head">
+						<view class="card-badge">{{ item.badge }}</view>
+						<view class="card-count">🐠 {{ item.speciesCount }} 种</view>
+					</view>
+					<view class="card-title-wrap">
+						<view class="card-name">{{ item.name }}</view>
+						<view class="card-sub">{{ item.subtitle }}</view>
+					</view>
+					<view class="card-play" @click.stop="openPreview(item)">
+						<text class="card-play-icon">▶</text>
+					</view>
+				</view>
+
+				<view class="card-body">
+					<view class="metric-row">
+						<view class="metric" v-for="metric in item.envMetrics.slice(0, 4)" :key="metric.label">
+							<text class="metric-icon">{{ metric.icon }}</text>
+							<text class="metric-label">{{ metric.label }}</text>
+						</view>
+					</view>
+
+					<view class="chain-preview">
+						<text class="chain-title">简化食物链</text>
+						<view class="chain-line">
+							<block v-for="(node, i) in item.foodChain" :key="node.level">
+								<text class="chain-node">{{ node.icon }} {{ node.level }}</text>
+								<text class="chain-arrow" v-if="i < item.foodChain.length - 1">➔</text>
+							</block>
+						</view>
+					</view>
+
+					<view class="card-actions">
+						<view class="action-btn ghost" @click="openPreview(item)">
+							<text>🎬 预览群系短片</text>
+						</view>
+						<view class="action-btn primary" @click="goDetail(item)">
+							<text>🌊 进入群系专题馆 →</text>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 页内视频预览 -->
+		<view class="preview-mask" v-if="preview" @click="closePreview">
+			<view class="preview-box" @click.stop>
+				<view class="preview-head">
+					<text class="preview-title">{{ preview.name }} · 生态影像</text>
+					<text class="preview-close" @click="closePreview">✕</text>
+				</view>
+				<video class="preview-video" :src="preview.videoUrl" :poster="preview.coverImage" controls autoplay loop muted
+					object-fit="cover" @error="onPreviewError"></video>
+				<view class="preview-foot">
+					<text class="preview-tip">按类群拍摄的生态短片 · 约 5 秒</text>
+					<view class="preview-enter" @click="goDetail(preview)">进入专题馆 →</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="page-sign">观海识物 · 生物群系全景图谱</view>
+	</view>
 </template>
+
 <script>
+	import { fetchBiomes } from '@/api/species.js'
+	import { ROUTES } from '@/config/routes.js'
+	import { go } from '@/utils/router.js'
+	import { toast } from '@/utils/toast.js'
+	import { stop } from '@/utils/tts.js'
+
+	/** 群系专题馆路径：WP10c 会在 routes 里登记 BIOME，这里做一次兜底拼接 */
+	function biomeRoute(key) {
+		const base = ROUTES.BIOME || '/pkg-species/biome/biome'
+		return base + '?key=' + encodeURIComponent(key)
+	}
+
 	export default {
-		name: 'BiomeTabPage'
+		data() {
+			return {
+				biomes: [],
+				loading: true,
+				preview: null
+			}
+		},
+		computed: {
+			totalSpecies() {
+				return this.biomes.reduce((sum, item) => sum + (item.speciesCount || 0), 0)
+			},
+			totalVideos() {
+				return this.biomes.filter((item) => item.videoUrl).length
+			}
+		},
+		onLoad() {
+			this.loadBiomes()
+		},
+		onHide() {
+			stop()
+		},
+		onUnload() {
+			stop()
+		},
+		methods: {
+			pad(n) {
+				return n < 10 ? '0' + n : String(n)
+			},
+			async loadBiomes() {
+				this.loading = true
+				try {
+					const list = await fetchBiomes()
+					this.biomes = Array.isArray(list) ? list : []
+				} catch (e) {
+					this.biomes = []
+					toast('群系图谱加载失败')
+				} finally {
+					this.loading = false
+				}
+			},
+			onCoverError(item) {
+				if (item) item.coverImage = '/static/species/placeholder-1.png'
+			},
+			openPreview(item) {
+				if (!item || !item.videoUrl) {
+					toast('该群系短片还在制作中')
+					return
+				}
+				this.preview = item
+			},
+			closePreview() {
+				this.preview = null
+			},
+			onPreviewError() {
+				this.preview = null
+				toast('短片暂时无法播放')
+			},
+			goDetail(item) {
+				if (!item || !item.key) return
+				this.preview = null
+				go(biomeRoute(item.key))
+			}
+		}
 	}
 </script>
+
+<style scoped>
+	.biome-tab-page {
+		min-height: 100vh;
+		background-color: #EEF4F6;
+		padding-bottom: 40rpx;
+	}
+
+	/* ================= 头图 ================= */
+	.page-hero {
+		position: relative;
+		padding: 56rpx 32rpx 40rpx;
+		background: linear-gradient(165deg, #071E2E 0%, #0C4A60 58%, #0E8C9E 100%);
+		border-radius: 0 0 40rpx 40rpx;
+		overflow: hidden;
+	}
+
+	.hero-glow {
+		position: absolute;
+		border-radius: 50%;
+		filter: blur(30rpx);
+	}
+
+	.glow-1 {
+		width: 360rpx;
+		height: 360rpx;
+		right: -120rpx;
+		top: -100rpx;
+		background: radial-gradient(circle, rgba(111, 211, 227, 0.5) 0%, rgba(111, 211, 227, 0) 70%);
+	}
+
+	.glow-2 {
+		width: 300rpx;
+		height: 300rpx;
+		left: -100rpx;
+		bottom: -120rpx;
+		background: radial-gradient(circle, rgba(46, 144, 250, 0.42) 0%, rgba(46, 144, 250, 0) 70%);
+	}
+
+	.hero-content {
+		position: relative;
+		z-index: 2;
+	}
+
+	.hero-eyebrow {
+		font-size: 20rpx;
+		letter-spacing: 4rpx;
+		color: rgba(255, 255, 255, 0.6);
+	}
+
+	.hero-title {
+		margin-top: 12rpx;
+		font-size: 62rpx;
+		font-weight: 700;
+		letter-spacing: 6rpx;
+		color: #FFFFFF;
+		text-shadow: 0 8rpx 26rpx rgba(0, 0, 0, 0.35);
+	}
+
+	.hero-sub {
+		margin-top: 16rpx;
+		font-size: 24rpx;
+		line-height: 1.75;
+		color: rgba(255, 255, 255, 0.82);
+	}
+
+	.hero-stats {
+		display: flex;
+		align-items: center;
+		margin-top: 30rpx;
+		padding: 20rpx 0;
+		border-radius: 20rpx;
+		background-color: rgba(255, 255, 255, 0.1);
+		border: 1rpx solid rgba(255, 255, 255, 0.16);
+	}
+
+	.stat {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4rpx;
+	}
+
+	.stat-num {
+		font-size: 38rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+	}
+
+	.stat-label {
+		font-size: 19rpx;
+		color: rgba(255, 255, 255, 0.66);
+	}
+
+	.stat-divider {
+		width: 1rpx;
+		height: 48rpx;
+		background-color: rgba(255, 255, 255, 0.18);
+	}
+
+	/* ================= 群系卡 ================= */
+	.biome-list {
+		padding: 24rpx 22rpx 0;
+		display: flex;
+		flex-direction: column;
+		gap: 26rpx;
+	}
+
+	.biome-card {
+		border-radius: 26rpx;
+		background-color: #FFFFFF;
+		box-shadow: 0 12rpx 30rpx rgba(7, 30, 46, 0.1);
+		overflow: hidden;
+	}
+
+	.card-cover-wrap {
+		position: relative;
+		height: 360rpx;
+	}
+
+	.card-cover {
+		width: 100%;
+		height: 360rpx;
+	}
+
+	.card-mask {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background: linear-gradient(180deg, rgba(7, 30, 46, 0.18) 0%, rgba(7, 30, 46, 0.86) 100%);
+	}
+
+	.card-index {
+		position: absolute;
+		left: 24rpx;
+		top: 20rpx;
+		font-size: 44rpx;
+		font-weight: 700;
+		font-style: italic;
+		color: rgba(255, 255, 255, 0.35);
+	}
+
+	.card-head {
+		position: absolute;
+		right: 22rpx;
+		top: 22rpx;
+		display: flex;
+		align-items: center;
+		gap: 10rpx;
+	}
+
+	.card-badge {
+		padding: 5rpx 14rpx;
+		border-radius: 999rpx;
+		background-color: rgba(255, 255, 255, 0.22);
+		color: #FFFFFF;
+		font-size: 19rpx;
+	}
+
+	.card-count {
+		padding: 5rpx 14rpx;
+		border-radius: 999rpx;
+		background-color: rgba(242, 105, 90, 0.9);
+		color: #FFFFFF;
+		font-size: 19rpx;
+		font-weight: 600;
+	}
+
+	.card-title-wrap {
+		position: absolute;
+		left: 26rpx;
+		right: 140rpx;
+		bottom: 24rpx;
+	}
+
+	.card-name {
+		font-size: 44rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+		text-shadow: 0 6rpx 20rpx rgba(0, 0, 0, 0.4);
+	}
+
+	.card-sub {
+		margin-top: 6rpx;
+		font-size: 22rpx;
+		color: rgba(255, 255, 255, 0.82);
+	}
+
+	.card-play {
+		position: absolute;
+		right: 24rpx;
+		bottom: 26rpx;
+		width: 84rpx;
+		height: 84rpx;
+		border-radius: 50%;
+		background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.95), rgba(14, 140, 158, 0.8));
+		box-shadow: 0 0 30rpx rgba(111, 211, 227, 0.7);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.card-play-icon {
+		font-size: 30rpx;
+		color: #071E2E;
+		margin-left: 4rpx;
+	}
+
+	.card-body {
+		padding: 22rpx 24rpx 24rpx;
+	}
+
+	.metric-row {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 10rpx;
+	}
+
+	.metric {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4rpx;
+		padding: 12rpx 6rpx;
+		border-radius: 14rpx;
+		background-color: #F4F9FB;
+	}
+
+	.metric-icon {
+		font-size: 26rpx;
+	}
+
+	.metric-label {
+		font-size: 17rpx;
+		color: #829AB1;
+		text-align: center;
+	}
+
+	.chain-preview {
+		margin-top: 18rpx;
+		padding: 16rpx 18rpx;
+		border-radius: 16rpx;
+		background: linear-gradient(135deg, #08202F 0%, #0C4A60 100%);
+	}
+
+	.chain-title {
+		font-size: 19rpx;
+		color: rgba(255, 255, 255, 0.6);
+	}
+
+	.chain-line {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6rpx;
+		margin-top: 8rpx;
+	}
+
+	.chain-node {
+		font-size: 19rpx;
+		color: rgba(255, 255, 255, 0.88);
+	}
+
+	.chain-arrow {
+		font-size: 18rpx;
+		color: #6FD3E3;
+	}
+
+	.card-actions {
+		display: flex;
+		gap: 14rpx;
+		margin-top: 20rpx;
+	}
+
+	.action-btn {
+		flex: 1;
+		height: 76rpx;
+		border-radius: 999rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 24rpx;
+		font-weight: 600;
+	}
+
+	.action-btn.ghost {
+		color: #0E8C9E;
+		background-color: #E6F4F6;
+		border: 1rpx solid #CDE9EE;
+	}
+
+	.action-btn.primary {
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 8rpx 22rpx rgba(14, 140, 158, 0.28);
+	}
+
+	/* ================= 预览弹层 ================= */
+	.preview-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 999;
+		background-color: rgba(3, 12, 20, 0.86);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0 30rpx;
+	}
+
+	.preview-box {
+		width: 100%;
+		border-radius: 24rpx;
+		overflow: hidden;
+		background-color: #0A2438;
+	}
+
+	.preview-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 20rpx 22rpx;
+	}
+
+	.preview-title {
+		font-size: 26rpx;
+		font-weight: 600;
+		color: #FFFFFF;
+	}
+
+	.preview-close {
+		font-size: 28rpx;
+		color: rgba(255, 255, 255, 0.7);
+	}
+
+	.preview-video {
+		width: 100%;
+		height: 400rpx;
+		background-color: #000000;
+	}
+
+	.preview-foot {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 18rpx 22rpx 22rpx;
+	}
+
+	.preview-tip {
+		font-size: 19rpx;
+		color: rgba(255, 255, 255, 0.5);
+	}
+
+	.preview-enter {
+		font-size: 22rpx;
+		font-weight: 600;
+		color: #6FD3E3;
+	}
+
+	.page-sign {
+		margin-top: 32rpx;
+		text-align: center;
+		font-size: 20rpx;
+		color: #B0C0CE;
+	}
+</style>
