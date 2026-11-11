@@ -100,6 +100,41 @@
 				</view>
 			</view>
 
+			<!-- 全局显示与深海波纹纹理设置 -->
+			<view class="display-settings-card">
+				<view class="setting-block">
+					<view class="setting-title-row">
+						<text class="setting-title-icon">🔤</text>
+						<text class="setting-title">全局字号调节</text>
+						<text class="setting-active-val">{{ currentFontLabel }}</text>
+					</view>
+					<view class="setting-pills">
+						<view class="setting-pill" v-for="f in fontOptions" :key="f.id"
+							:class="{ 'is-active': activeFontSize === f.id }"
+							@click="changeFontSize(f.id)">
+							{{ f.label }}
+						</view>
+					</view>
+				</view>
+
+				<view class="setting-divider"></view>
+
+				<view class="setting-block">
+					<view class="setting-title-row">
+						<text class="setting-title-icon">🎨</text>
+						<text class="setting-title">深海波纹纹理</text>
+						<text class="setting-active-val">{{ currentTextureLabel }}</text>
+					</view>
+					<view class="setting-pills">
+						<view class="setting-pill" v-for="t in textureOptions" :key="t.id"
+							:class="{ 'is-active': activeTexture === t.id }"
+							@click="changeTexture(t.id)">
+							{{ t.label }}
+						</view>
+					</view>
+				</view>
+			</view>
+
 			<view class="note-card">
 				<text class="note-icon">💡</text>
 				<text class="note-text">{{ authMode === 'http' ? '账号与收藏已同步到本地后端，换浏览器登录可恢复' : '账号与识别记录只保存在本机，换设备需要重新登录' }}</text>
@@ -119,6 +154,7 @@
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { useSettingsStore, FONT_SIZES, THEME_TEXTURES } from '@/stores/settings.js'
 	import { KEYS, remove } from '@/utils/storage.js'
 	import { countFavorites } from '@/utils/favorites.js'
 	import { countLocalHistory } from '@/utils/recognitions.js'
@@ -130,19 +166,36 @@
 
 	export default {
 		setup() {
-			return { userStore: useUserStore() }
+			return {
+				userStore: useUserStore(),
+				settingsStore: useSettingsStore()
+			}
 		},
 		data() {
 			return {
 				statusBarHeight: uni.getSystemInfoSync().statusBarHeight || 0,
 				version: APP_INFO.version,
 				authMode: AUTH_MODE,
+				fontOptions: FONT_SIZES,
+				textureOptions: THEME_TEXTURES,
 				recognizeCount: 0,
 				favoriteCount: 0,
 				serverJoinDays: 0
 			}
 		},
 		computed: {
+			activeFontSize() {
+				return this.settingsStore.fontSize
+			},
+			activeTexture() {
+				return this.settingsStore.themeTexture
+			},
+			currentFontLabel() {
+				return this.settingsStore.fontSizeLabel
+			},
+			currentTextureLabel() {
+				return this.settingsStore.themeTextureLabel
+			},
 			isLoggedIn() {
 				return this.userStore.isLogin
 			},
@@ -175,6 +228,16 @@
 			this.refreshStats()
 		},
 		methods: {
+			changeFontSize(level) {
+				this.settingsStore.setFontSize(level)
+				const item = FONT_SIZES.find(f => f.id === level)
+				toast('字号已切换为：' + (item ? item.label : level), 'none')
+			},
+			changeTexture(texture) {
+				this.settingsStore.setThemeTexture(texture)
+				const item = THEME_TEXTURES.find(t => t.id === texture)
+				toast('纹理已切换为：' + (item ? item.label : texture), 'none')
+			},
 			async refreshStats() {
 				// 统计一律按当前用户取：登录看自己的，未登录看游客缓存
 				const user = this.userStore.userInfo
@@ -546,4 +609,80 @@
 		font-size: 22rpx;
 		color: #A7B7BF;
 	}
+
+	.display-settings-card {
+		margin-top: 24rpx;
+		background-color: #FFFFFF;
+		border-radius: 28rpx;
+		padding: 24rpx 28rpx;
+		box-shadow: 0 4rpx 18rpx rgba(20, 48, 74, 0.05);
+	}
+
+	.setting-block {
+		padding: 6rpx 0;
+	}
+
+	.setting-title-row {
+		display: flex;
+		align-items: center;
+		margin-bottom: 16rpx;
+	}
+
+	.setting-title-icon {
+		font-size: 28rpx;
+		margin-right: 10rpx;
+	}
+
+	.setting-title {
+		font-size: 27rpx;
+		font-weight: 700;
+		color: #14304A;
+	}
+
+	.setting-active-val {
+		margin-left: auto;
+		font-size: 21rpx;
+		font-weight: 600;
+		color: #0E8C9E;
+		background-color: #EAF5F7;
+		padding: 2rpx 14rpx;
+		border-radius: 8rpx;
+	}
+
+	.setting-pills {
+		display: flex;
+		gap: 12rpx;
+	}
+
+	.setting-pill {
+		flex: 1;
+		padding: 14rpx 0;
+		text-align: center;
+		font-size: 22rpx;
+		font-weight: 500;
+		color: #556E7D;
+		background-color: #F2F6F8;
+		border-radius: 14rpx;
+		border: 1rpx solid rgba(26, 75, 92, 0.08);
+		transition: all 0.2s ease;
+	}
+
+	.setting-pill:active {
+		transform: scale(0.98);
+	}
+
+	.setting-pill.is-active {
+		color: #FFFFFF;
+		font-weight: 700;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		border-color: transparent;
+		box-shadow: 0 4rpx 14rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.setting-divider {
+		height: 1rpx;
+		background-color: #EEF3F5;
+		margin: 18rpx 0;
+	}
+
 </style>

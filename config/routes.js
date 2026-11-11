@@ -4,10 +4,13 @@
  */
 export const ROUTES = {
 	HOME: '/pages/index/index',
+	BIOME_TAB: '/pages/biome/biome',
+	DISCOVER: '/pages/discover/discover',
 	LIST: '/pages/list/list',
 	PROFILE: '/pages/profile/profile',
 	DETAIL: '/pkg-species/detail/detail',
 	ARTICLE: '/pkg-species/article/article',
+	BIOME: '/pkg-species/biome/biome',
 	IDENTIFY: '/pkg-identify/identify/identify',
 	CHAT: '/pkg-chat/chat/chat',
 	LOGIN: '/pkg-user/login/login',
@@ -21,8 +24,8 @@ export const ROUTES = {
 	ABOUT: '/pkg-user/about/about'
 }
 
-/** tabBar 三项，顺序与 pages.json 的 tabBar.list 一致 */
-export const TAB_PAGES = [ROUTES.HOME, ROUTES.LIST, ROUTES.PROFILE]
+/** tabBar 五项，顺序与 pages.json 的 tabBar.list 一致 */
+export const TAB_PAGES = [ROUTES.HOME, ROUTES.BIOME_TAB, ROUTES.DISCOVER, ROUTES.LIST, ROUTES.PROFILE]
 
 /** 去掉 ? 之后的 query 再比较，因为 switchTab 不能带参数 */
 export function isTabPage(url) {

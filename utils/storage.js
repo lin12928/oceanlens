@@ -24,6 +24,8 @@ export const KEYS = {
 	PRIVACY_AGREED: 'privacy_agreed_v1',
 	/** 离线/降级反馈本地缓存队列 */
 	FEEDBACKS_LOCAL: 'cxk_feedbacks',
+	/** 全局界面显示设置（字号缩放与纹理主题） */
+	UI_SETTINGS: 'ui_settings_v1',
 	/** 识别历史按用户隔离：登录用户一条，游客一条 */
 	history: (uid) => 'recognize_history:' + (uid || GUEST_UID),
 	favorites: (uid) => 'favorites:' + uid,
