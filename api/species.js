@@ -271,9 +271,29 @@ export function resolveMediaUrl(url, fallbackId) {
 	return text
 }
 
+/**
+ * 视频地址归一。
+ *
+ * 后端暂时只有图片、没有 videoUrl（WP9a 之后才会有 /media/videos/<group>.mp4），
+ * 所以这里做两件事：
+ *   1. 有 videoUrl 就按 resolveMediaUrl 同一套规则补服务端来源；
+ *   2. 没有就按物种类群拼一个默认分类视频地址（cetacean.mp4 / fish.mp4 …），
+ *      再由详情页的 <video @error> 决定是否切回图集——文件没生成时不会黑屏。
+ */
+export function resolveVideoUrl(rawUrl, group, id) {
+	const key = String(group || '').trim() || 'ocean-default'
+	const fallback = '/media/videos/' + key + '.mp4'
+	if (!rawUrl) return resolveMediaUrl(fallback, id)
+	const text = String(rawUrl)
+	if (/^https?:\/\//i.test(text)) return text
+	if (text.indexOf('/media/') === 0) return resolveMediaUrl(text, id)
+	// 形如 'cetacean.mp4' 的裸文件名，按分类视频目录处理
+	if (/^[A-Za-z0-9._-]+\.(mp4|m4v|webm|mov)$/i.test(text)) return resolveMediaUrl('/media/videos/' + text, id)
+	return text
+}
+
 /** '无危 LC' / '国家二级保护' → { code, label } */
-function parseIucn(raw) {
-	const text = String(raw || '')
+function parseIucn(raw) {	const text = String(raw || '')
 	const hit = text.match(/\b(EX|EW|CR|EN|VU|NT|LC|DD|NE)\b/i)
 	if (hit) {
 		const code = hit[1].toUpperCase()
@@ -469,9 +489,10 @@ function normalizeSpecies(raw, fallbackId) {
 		funFacts: toArray(raw.funFacts),
 		identifyTips: toArray(raw.identifyTips),
 		similar: toArray(raw.similarSpecies || raw.similar).map((s) => (s && typeof s === 'object' ? Object.assign({}, s, { thumb: resolveMediaUrl(s.thumb || s.image, s.id), image: resolveMediaUrl(s.image || s.thumb, s.id) }) : s)),
-		image: resolveMediaUrl(raw.image || (mediaImages[0] && mediaImages[0].thumb), id),
-		thumb: resolveMediaUrl(raw.thumb || (mediaImages[0] && mediaImages[0].thumb), id),
-		bigImage: resolveMediaUrl(raw.bigImage || (mediaImages[0] && mediaImages[0].large), id),
+		image: resolveMediaUrl(raw.image || raw.thumb || (mediaImages[0] && mediaImages[0].thumb), id),
+		thumb: resolveMediaUrl(raw.thumb || raw.image || (mediaImages[0] && mediaImages[0].thumb), id),
+		bigImage: resolveMediaUrl(raw.bigImage || raw.heroImage || raw.image || (mediaImages[0] && mediaImages[0].large), id),
+		videoUrl: resolveVideoUrl(raw.videoUrl || raw.video, group, id),
 		images: mediaImages.length ? legacyImages : toArray(raw.images),
 		mediaImages: mediaImages,
 		sources: toArray(raw.sources),

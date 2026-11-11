@@ -13,10 +13,24 @@ function stripQuery(url) {
 	return index < 0 ? raw : raw.slice(0, index)
 }
 
-/** 普通跳转：tab 页 switchTab，其他 navigateTo */
+/** 页面栈上限：小程序最多 10 层，到第 9 层就改用 redirectTo，避免下一次 navigateTo 静默失败 */
+const MAX_STACK = 9
+
+/** 当前页面栈深度；非页面环境（如工具函数单测）返回 0 */
+function stackDepth() {
+	const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+	return Array.isArray(pages) ? pages.length : 0
+}
+
+/** 普通跳转：tab 页 switchTab，其他 navigateTo；栈太深时自动改 redirectTo */
 export function go(url) {
 	if (isTabPage(url)) {
 		uni.switchTab({ url: stripQuery(url) })
+		return
+	}
+	// 详情页的「相似物种」可以一路点下去，栈满 9 层后 navigateTo 会直接失败且无回调
+	if (stackDepth() >= MAX_STACK) {
+		uni.redirectTo({ url: url })
 		return
 	}
 	uni.navigateTo({ url: url })

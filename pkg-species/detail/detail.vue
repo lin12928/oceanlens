@@ -1,7 +1,7 @@
 <template>
 	<view class="detail-content">
 		<!-- 自定义导航：路由已配置 navigationStyle: custom，避免与系统导航叠加 -->
-		<view class="custom-nav" :style="{ paddingTop: statusBarHeight + 'px' }">
+		<view class="custom-nav" :class="{ 'is-immersive': scrolled }" :style="{ paddingTop: statusBarHeight + 'px' }">
 			<view class="nav-bar">
 				<view class="nav-side" @click="goBack">
 					<text class="nav-back">‹</text>
@@ -15,74 +15,88 @@
 		<!-- 加载态：详情骨架屏 -->
 		<SkeletonList v-if="!detail && loading" :count="1" variant="detail"></SkeletonList>
 
-		<!-- 加载失败 -->
 		<EmptyState v-else-if="!detail" title="没找到这个物种" description="词条可能已被移除，换个物种看看"
 			action-text="返回百科列表" @action="goBack"></EmptyState>
 
 		<template v-else>
-			<!-- 1. 头图画廊 -->
-			<view class="gallery-block">
-				<swiper class="gallery-swiper" :current="currentImage" circular @change="onSwiperChange">
-					<swiper-item v-for="(img, index) in galleryImages" :key="index">
-						<image class="hero-img" :src="img.url" mode="aspectFill" @error="onGalleryError(index)"
-							@click="previewGallery(index)"></image>
-					</swiper-item>
-				</swiper>
-				<view class="gallery-dots" v-if="galleryImages.length > 1">
-					<view class="dot" v-for="(img, index) in galleryImages" :key="index"
-						:class="{ active: index === currentImage }"></view>
+			<!-- 1. 双模沉浸式剧场：生态视频 / 高清图集 -->
+			<view class="theater">
+				<view class="theater-stage">
+					<!-- 视频模式 -->
+					<video v-if="videoReady && mediaMode === 'video' && !videoFailed" class="hero-video" :src="detail.videoUrl"
+						:poster="detail.bigImage || detail.image" controls autoplay loop muted show-mute-btn object-fit="cover"
+						@play="onVideoPlay" @error="onVideoError"></video>
+
+					<!-- 图集模式 -->
+					<swiper v-else class="gallery-swiper" :current="currentImage" circular @change="onSwiperChange">
+						<swiper-item v-for="(img, index) in galleryImages" :key="index">
+							<image class="hero-img" :src="img.url" mode="aspectFill" @error="onGalleryError(index)"
+								@click="previewGallery(index)"></image>
+						</swiper-item>
+					</swiper>
+
+					<!-- 图集模式下的流光播放按钮 -->
+					<view v-if="videoReady && mediaMode !== 'video' && detail.videoUrl" class="flow-play" @click="switchMode('video')">
+						<text class="flow-play-icon">▶</text>
+						<text class="flow-play-text">播放生态视频</text>
+					</view>
+
+					<!-- 毛玻璃切换胶囊 -->
+					<view class="mode-capsule">
+						<view class="mode-pill" :class="{ active: mediaMode === 'video' }" @click="switchMode('video')">
+							🎬 生态视频
+						</view>
+						<view class="mode-pill" :class="{ active: mediaMode === 'gallery' }" @click="switchMode('gallery')">
+							🖼️ 高清图集 ({{ galleryImages.length }})
+						</view>
+					</view>
+
+					<view class="gallery-dots" v-if="mediaMode !== 'video' && galleryImages.length > 1">
+						<view class="dot" v-for="(img, index) in galleryImages" :key="index"
+							:class="{ active: index === currentImage }"></view>
+					</view>
 				</view>
-				<view class="gallery-thumbs" v-if="galleryImages.length > 1">
-					<image class="thumb" v-for="(img, index) in galleryImages" :key="index" :src="img.url" mode="aspectFill"
-						:class="{ active: index === currentImage }" @click="currentImage = index"></image>
-				</view>
+
+				<!-- 胶片缩略条 -->
+				<scroll-view v-if="mediaMode !== 'video' && galleryImages.length > 1" class="film-strip" scroll-x
+					enable-flex :show-scrollbar="false">
+					<image class="film-thumb" v-for="(img, index) in galleryImages" :key="index" :src="img.url"
+						mode="aspectFill" :class="{ active: index === currentImage }" @click="currentImage = index"></image>
+				</scroll-view>
 			</view>
 
-			<!-- 2. 标题与分类头卡 -->
-			<view class="head-card">
-				<view class="title-row">
-					<text class="species-name">{{ detail.name }}</text>
-					<IucnBadge :code="detail.iucn && detail.iucn.code" :label="detail.iucn && detail.iucn.label" size="md"></IucnBadge>
-				</view>
-
-				<view class="alias-row" v-if="aliases.length">
-					<text class="alias-pill" v-for="item in aliases" :key="item">{{ item }}</text>
-				</view>
-
-				<view class="latin-row" v-if="detail.latinName || detail.enName">
-					<text class="latin" v-if="detail.latinName">{{ detail.latinName }}</text>
-					<text class="en-name" v-if="detail.enName">{{ detail.enName }}</text>
-				</view>
-
-				<view class="tag-line">
-					<view class="local-tag" v-if="detail.local">
-						<image class="local-tag-icon" src="/static/icons/compass.svg" mode="aspectFit"></image>
-						<text>福建沿海特色物种</text>
+			<!-- 2. 暗色流光物种铭牌 -->
+			<view class="nameplate">
+				<view class="nameplate-glow"></view>
+				<view class="nameplate-main">
+					<view class="nameplate-title-row">
+						<text class="species-name">{{ detail.name }}</text>
+						<text class="local-badge" v-if="detail.local">闽海特色</text>
 					</view>
-					<view class="zone-tag" v-if="detail.habitatZone" @click="goZone">
-						<text>{{ detail.habitatZone.name }}</text>
-						<text class="zone-tag-badge">{{ detail.habitatZone.badge }}</text>
+
+					<view class="alias-row" v-if="aliases.length">
+						<text class="alias-pill" v-for="item in aliases" :key="item">{{ item }}</text>
+					</view>
+
+					<view class="latin-row" v-if="detail.latinName || detail.enName">
+						<text class="latin" v-if="detail.latinName">{{ detail.latinName }}</text>
+						<text class="en-name" v-if="detail.enName">{{ detail.enName }}</text>
+					</view>
+
+					<view class="nameplate-meta">
+						<view class="zone-tag" v-if="detail.habitatZone" @click="goZone">
+							<text>{{ detail.habitatZone.name }}</text>
+							<text class="zone-tag-badge">{{ detail.habitatZone.badge || detail.habitatZone.desc }}</text>
+						</view>
+						<IucnBadge :code="detail.iucn && detail.iucn.code" :label="detail.iucn && detail.iucn.label"
+							size="md"></IucnBadge>
+					</view>
+
+					<view class="tts-row">
+						<TtsButton :tts-id="'detail-' + detail.id" :text="ttsSummaryText" label="语音讲解"></TtsButton>
+						<text class="tts-tip">离开本页会自动停止播报</text>
 					</view>
 				</view>
-
-				<view class="breadcrumb" v-if="breadcrumb">
-					<text class="crumb">{{ breadcrumb }}</text>
-				</view>
-
-				<view class="tts-row">
-					<TtsButton :tts-id="'detail-' + detail.id" :text="ttsSummaryText" label="语音讲解"></TtsButton>
-					<text class="tts-tip">离开本页会自动停止播报</text>
-				</view>
-			</view>
-
-			<view class="safety-banner" v-if="safety" :style="{ backgroundColor: safety.bg, borderColor: safety.color }">
-				<view class="safety-head">
-					<view class="safety-mark" :style="{ backgroundColor: safety.color }">
-						<text class="safety-mark-text">!</text>
-					</view>
-					<text class="safety-label" :style="{ color: safety.color }">{{ safety.label }}</text>
-				</view>
-				<view class="safety-tip">{{ safety.tip }}</view>
 			</view>
 
 			<!-- 3. 核心操作栏 -->
@@ -102,7 +116,45 @@
 				</view>
 			</view>
 
-			<!-- 4. 核心属性网格 -->
+			<!-- 4. 野外观察与接触安全提示 -->
+			<view class="safety-banner" v-if="safety" :style="{ backgroundColor: safety.bg, borderColor: safety.color }">
+				<view class="safety-head">
+					<view class="safety-mark" :style="{ backgroundColor: safety.color }">
+						<text class="safety-mark-text">!</text>
+					</view>
+					<text class="safety-label" :style="{ color: safety.color }">{{ safety.label }}</text>
+				</view>
+				<view class="safety-tip">{{ safety.tip }}</view>
+			</view>
+
+			<!-- 5. IUCN 红色名录 7 级游标尺 -->
+			<view class="section" v-if="iucnScale.length">
+				<view class="section-title">
+					<text class="section-bar"></text>
+					<text>IUCN 红色名录等级</text>
+				</view>
+				<view class="iucn-ruler">
+					<view class="iucn-track">
+						<view class="iucn-stop" v-for="(item, index) in iucnScale" :key="item.code"
+							:class="{ current: index === iucnIndex, passed: iucnIndex >= 0 && index < iucnIndex }">
+							<view class="iucn-dot" :style="{ backgroundColor: item.color }"></view>
+							<text class="iucn-code">{{ item.code }}</text>
+							<text class="iucn-name">{{ item.label }}</text>
+						</view>
+					</view>
+					<view class="iucn-cursor" v-if="iucnIndex >= 0" :style="{ left: iucnCursorLeft }">
+						<view class="iucn-cursor-tri"></view>
+					</view>
+				</view>
+				<view class="iucn-note" v-if="iucnIndex >= 0" :style="{ color: currentIucn.color }">
+					{{ detail.name }}目前评估为「{{ detail.iucn.code }} · {{ detail.iucn.label }}」：{{ currentIucn.desc }}
+				</view>
+				<view class="iucn-note" v-else>
+					该物种尚未被 IUCN 评估（DD 数据缺乏 / NE 未评估），暂无等级游标。
+				</view>
+			</view>
+
+			<!-- 6. 核心属性网格 -->
 			<view class="section" v-if="statItems.length">
 				<view class="section-title">
 					<text class="section-bar"></text>
@@ -116,21 +168,68 @@
 				</view>
 			</view>
 
-			<!-- 5. 野外辨认要点 -->
+			<!-- 7. 海洋垂直水深剖面标尺 -->
+			<view class="section" v-if="depthMeters > 0">
+				<view class="section-title">
+					<text class="section-bar"></text>
+					<text>在海洋中的垂直位置</text>
+				</view>
+				<view class="depth-chart">
+					<view class="depth-scale">
+						<view class="depth-zone" v-for="band in depthBands" :key="band.label"
+							:style="{ height: band.height + '%', background: band.bg }">
+							<text class="depth-zone-label">{{ band.label }}</text>
+							<text class="depth-zone-meter">{{ band.meter }}</text>
+						</view>
+					</view>
+					<view class="depth-cursor" :style="{ top: depthPercent + '%' }">
+						<view class="depth-cursor-line"></view>
+						<view class="depth-cursor-tag">
+							<text class="depth-cursor-value">{{ depthLabel }}</text>
+						</view>
+					</view>
+				</view>
+				<view class="depth-desc">{{ depthText }}</view>
+			</view>
+
+			<!-- 8. 科学分类阶元横向树 -->
+			<view class="section" v-if="taxonomyChain.length">
+				<view class="section-title">
+					<text class="section-bar"></text>
+					<text>科学分类</text>
+					<text class="gbif-badge" v-if="detail.taxonomy && detail.taxonomy.gbifKey">GBIF 认证 · {{ detail.taxonomy.gbifKey }}</text>
+				</view>
+				<scroll-view class="taxonomy-scroll" scroll-x enable-flex :show-scrollbar="false">
+					<view class="taxonomy-chain">
+						<template v-for="(node, index) in taxonomyChain" :key="node.label">
+							<view class="taxon-node">
+								<text class="taxon-rank">{{ node.rank }}</text>
+								<text class="taxon-name">{{ node.value }}</text>
+							</view>
+							<text class="taxon-arrow" v-if="index < taxonomyChain.length - 1">›</text>
+						</template>
+					</view>
+				</scroll-view>
+			</view>
+
+			<!-- 9. 野外辨认特征对比卡 -->
 			<view class="section" v-if="identifyTips.length">
 				<view class="section-title">
 					<text class="section-bar"></text>
-					<text>野外辨认要点</text>
+					<text>野外辨认特征</text>
 				</view>
-				<view class="tip-list">
-					<view class="tip-item" v-for="(tip, index) in identifyTips" :key="index">
-						<text class="tip-index">{{ index + 1 }}</text>
+				<view class="tip-compare">
+					<view class="tip-card" v-for="(tip, index) in identifyTips" :key="index">
+						<view class="tip-head">
+							<text class="tip-index">{{ pad(index + 1) }}</text>
+							<text class="tip-tag">{{ index === 0 ? '最容易注意到' : '进一步确认' }}</text>
+						</view>
 						<text class="tip-text">{{ tip }}</text>
 					</view>
 				</view>
 			</view>
 
-			<!-- 6. 详细介绍等文字段 -->
+			<!-- 10. 详细介绍等文字段 -->
 			<view class="section" v-if="introText || detail.descriptionNodes">
 				<view class="section-title">
 					<text class="section-bar"></text>
@@ -167,19 +266,19 @@
 				<text class="paragraph">{{ detail.conservation }}</text>
 			</view>
 
-			<!-- 7. 趣味冷知识 -->
-			<view class="section" v-if="funFacts.length">
+			<!-- 11. 深海流光趣味冷知识 -->
+			<view class="section facts-section" v-if="funFacts.length">
 				<view class="section-title">
 					<text class="section-bar"></text>
 					<text>趣味冷知识</text>
 				</view>
-				<view class="fact-item" v-for="(fact, index) in funFacts" :key="index">
-					<text class="fact-index">0{{ index + 1 }}</text>
+				<view class="fact-card" v-for="(fact, index) in funFacts" :key="index">
+					<text class="fact-index">{{ pad(index + 1) }}</text>
 					<text class="fact-text">{{ fact }}</text>
 				</view>
 			</view>
 
-			<!-- 8. 相似物种 -->
+			<!-- 12. 相似物种画廊 -->
 			<view class="section" v-if="similarList.length">
 				<view class="section-title">
 					<text class="section-bar"></text>
@@ -195,21 +294,22 @@
 				</scroll-view>
 			</view>
 
-			<!-- 9. 资料来源与图片署名 -->
+			<!-- 13. 资料来源与 CC 版权署名 -->
 			<view class="section source-section" v-if="imageCredits.length || sourceList.length">
 				<view class="section-title">
 					<text class="section-bar"></text>
 					<text>资料来源与图片许可</text>
 				</view>
 				<view class="credit-item" v-for="(item, index) in imageCredits" :key="'c' + index">
-					<text class="credit-text">图片：{{ item.author }} · {{ item.license }}</text>
+					<text class="credit-badge">CC</text>
+					<text class="credit-text">{{ item.author }} · {{ item.license }}</text>
 				</view>
 				<view class="credit-item" v-for="(item, index) in sourceList" :key="'s' + index">
 					<text class="credit-text">资料：{{ item.title }}</text>
 				</view>
 			</view>
 
-			<view class="page-sign">学号 {{ studentId }} · 数据仅用于课程演示</view>
+			<view class="page-sign">内容用于课程演示 · 生物信息以野外观察为准</view>
 		</template>
 	</view>
 </template>
@@ -224,6 +324,34 @@
 	import { requireLogin } from '@/utils/auth-guard.js'
 	import { isFavorite, toggleFavorite } from '@/utils/favorites.js'
 	import { toast } from '@/utils/toast.js'
+	import { stop } from '@/utils/tts.js'
+
+	/**
+	 * 生态视频资源是否已就绪（WP9d 会在 server/seed/media/videos 下生成分类视频）。
+	 * 还没产出时不要渲染 <video>：否则每次进详情页都会打一条 404，
+	 * 现在改成"点了视频按钮给友好提示、留在图集"，等视频落地后把这里改 true 即可。
+	 */
+	const VIDEO_READY = false
+
+	/** IUCN 七个等级（从轻到重），用于横向游标尺 */
+	const IUCN_SCALE = [
+		{ code: 'LC', label: '无危', color: '#12B76A', desc: '种群稳定，暂无灭绝风险' },
+		{ code: 'NT', label: '近危', color: '#669F2A', desc: '接近受威胁标准，需持续监测' },
+		{ code: 'VU', label: '易危', color: '#F79009', desc: '野外种群面临较高的灭绝风险' },
+		{ code: 'EN', label: '濒危', color: '#F04438', desc: '面临很高的灭绝风险，需优先保护' },
+		{ code: 'CR', label: '极危', color: '#D92D20', desc: '面临极高的灭绝风险，随时可能野外灭绝' },
+		{ code: 'EW', label: '野外灭绝', color: '#7A271A', desc: '仅存人工饲养个体' },
+		{ code: 'EX', label: '灭绝', color: '#101828', desc: '最后一个个体已经死亡' }
+	]
+
+	/** 水深标尺的分层：0 / 50 / 200 / 1000 / 2000 米 */
+	const DEPTH_BANDS = [
+		{ label: '潮间带', meter: '0m', from: 0, to: 50, height: 22, bg: 'linear-gradient(180deg,#A7E8F0 0%,#6FD3E3 100%)' },
+		{ label: '浅海礁区', meter: '50m', from: 50, to: 200, height: 22, bg: 'linear-gradient(180deg,#6FD3E3 0%,#2E90FA 100%)' },
+		{ label: '透光层下限', meter: '200m', from: 200, to: 1000, height: 26, bg: 'linear-gradient(180deg,#2E90FA 0%,#1A4B5C 100%)' },
+		{ label: '中层带', meter: '1000m', from: 1000, to: 2000, height: 18, bg: 'linear-gradient(180deg,#1A4B5C 0%,#0C2233 100%)' },
+		{ label: '深海', meter: '2000m+', from: 2000, to: 2000, height: 12, bg: 'linear-gradient(180deg,#0C2233 0%,#050B14 100%)' }
+	]
 
 	export default {
 		setup() {
@@ -232,12 +360,18 @@
 		data() {
 			return {
 				statusBarHeight: uni.getSystemInfoSync().statusBarHeight || 0,
-				studentId: APP_INFO.studentId,
 				detail: null,
 				loading: true,
 				brokenIndex: -1,
 				currentImage: 0,
-				favorited: false
+				favorited: false,
+				// 双模剧场：默认图集；有视频时用户可以切过去，视频报错自动退回
+				mediaMode: 'gallery',
+				videoReady: VIDEO_READY,
+				videoFailed: false,
+				scrolled: false,
+				iucnScale: IUCN_SCALE,
+				depthBands: DEPTH_BANDS
 			}
 		},
 		computed: {
@@ -279,11 +413,6 @@
 				if (fact) parts.push('。冷知识：' + fact)
 				return parts.join('')
 			},
-			breadcrumb() {
-				const taxonomy = (this.detail && this.detail.taxonomy) || {}
-				const parts = [taxonomy.phylum, taxonomy.class, taxonomy.order, taxonomy.family].filter(Boolean)
-				return parts.join(' › ')
-			},
 			/** 2×3 属性网格：六个常看字段，空值不占格子 */
 			statItems() {
 				const stats = (this.detail && this.detail.stats) || {}
@@ -301,6 +430,59 @@
 					{ label: '分布', value: pick(stats.habitat || stats.distribution, '分布') }
 				]
 				return items.filter((item) => item.value)
+			},
+			/** IUCN 游标位置；DD / NE 不在 7 级里，返回 -1 表示不画游标 */
+			iucnIndex() {
+				const code = this.detail && this.detail.iucn ? String(this.detail.iucn.code).toUpperCase() : ''
+				return IUCN_SCALE.findIndex((item) => item.code === code)
+			},
+			currentIucn() {
+				return this.iucnIndex >= 0 ? IUCN_SCALE[this.iucnIndex] : { color: '#829AB1', desc: '' }
+			},
+			iucnCursorLeft() {
+				if (this.iucnIndex < 0) return '0%'
+				// 7 个站点均分，游标落在当前站点的中心
+				return (this.iucnIndex / (IUCN_SCALE.length - 1)) * 100 + '%'
+			},
+			/** 从 stats.depth 里抽取最深米数，用于水深尺 */
+			depthMeters() {
+				const stats = (this.detail && this.detail.stats) || {}
+				const text = String(stats.depth || '')
+				const numbers = (text.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter((n) => n > 0)
+				if (!numbers.length) return 0
+				return Math.max.apply(null, numbers)
+			},
+			depthText() {
+				return ((this.detail && this.detail.stats) || {}).depth || ''
+			},
+			depthLabel() {
+				return '约 ' + this.depthMeters + ' 米'
+			},
+			/** 把米数映射到 0–100 的纵向百分比（分段线性，避免深海把浅海压成一条线） */
+			depthPercent() {
+				const meters = this.depthMeters
+				if (!meters) return 0
+				const stops = [0, 50, 200, 1000, 2000]
+				const tops = [0, 22, 44, 70, 88]
+				if (meters <= stops[0]) return tops[0]
+				for (let i = 1; i < stops.length; i++) {
+					if (meters <= stops[i]) {
+						const ratio = (meters - stops[i - 1]) / (stops[i] - stops[i - 1])
+						return tops[i - 1] + ratio * (tops[i] - tops[i - 1])
+					}
+				}
+				return 92
+			},
+			/** 分类阶元链：界 › 门 › 纲 › 目 › 科 */
+			taxonomyChain() {
+				const t = (this.detail && this.detail.taxonomy) || {}
+				const kingdom = this.isPlant() ? '植物界' : '动物界'
+				const chain = [{ rank: '界', value: kingdom }]
+				if (t.phylum) chain.push({ rank: '门', value: t.phylum })
+				if (t.class) chain.push({ rank: '纲', value: t.class })
+				if (t.order) chain.push({ rank: '目', value: t.order })
+				if (t.family) chain.push({ rank: '科', value: t.family })
+				return chain
 			},
 			introText() {
 				return (this.detail && this.detail.intro) || ''
@@ -347,12 +529,29 @@
 			// 从登录页返回后，收藏状态可能已经可以显示了
 			if (this.detail) this.syncFavorite()
 		},
+		onHide() {
+			// 切走页面立即停播，避免语音讲解在后台继续响
+			stop()
+		},
+		onUnload() {
+			stop()
+		},
 		methods: {
+			pad(n) {
+				return n < 10 ? '0' + n : String(n)
+			},
+			/** 苔藓/藻类等归植物界，其余按动物界展示 */
+			isPlant() {
+				const group = (this.detail && this.detail.group) || ''
+				return group === 'other' && (this.detail && /藻|菜|草/.test(this.detail.name))
+			},
 			async loadDetail(id) {
 				this.loading = true
 				try {
 					this.detail = await fetchSpeciesDetail(id)
 					this.currentImage = 0
+					this.mediaMode = 'gallery'
+					this.videoFailed = false
 					this.syncFavorite()
 				} catch (e) {
 					this.detail = null
@@ -360,6 +559,32 @@
 				} finally {
 					this.loading = false
 				}
+			},
+			/** 切换「生态视频 / 高清图集」；视频不可用时给出提示并留在图集 */
+			switchMode(mode) {
+				if (mode === 'video') {
+					if (!this.videoReady || !this.detail || !this.detail.videoUrl) {
+						uni.showToast({ title: '该物种的生态视频还在制作中', icon: 'none' })
+						return
+					}
+					if (this.videoFailed) {
+						uni.showToast({ title: '视频加载失败，已切回图集', icon: 'none' })
+						return
+					}
+					stop()
+				}
+				this.mediaMode = mode
+			},
+			/** 视频开播：自动停掉正在朗读的语音，避免两路声音打架 */
+			onVideoPlay() {
+				stop()
+			},
+			/** 视频缺失或解码失败：平滑切回图集，不黑屏 */
+			onVideoError() {
+				if (this.videoFailed) return
+				this.videoFailed = true
+				this.mediaMode = 'gallery'
+				uni.showToast({ title: '该物种视频暂不可用，已切回图集', icon: 'none' })
 			},
 			onSwiperChange(event) {
 				const index = event && event.detail ? Number(event.detail.current) : 0
@@ -384,7 +609,6 @@
 				this.favorited = result
 				toast(result ? '已加入收藏' : '已取消收藏')
 			},
-			/** 详情页 → AI 对话页，把物种名带过去自动提问 */
 			/** 生境标签：跳到百科页并按该生境筛选 */
 			goZone() {
 				if (!this.detail || !this.detail.habitatZone) return
@@ -466,9 +690,10 @@
 		left: 0;
 		right: 0;
 		z-index: 99;
-		background-color: rgba(255, 255, 255, 0.96);
-		backdrop-filter: blur(10px);
-		border-bottom: 1rpx solid #E4E7EB;
+		background-color: rgba(7, 30, 46, 0.55);
+		backdrop-filter: blur(16rpx);
+		border-bottom: 1rpx solid rgba(255, 255, 255, 0.12);
+		transition: background-color 0.2s ease;
 	}
 
 	.nav-bar {
@@ -486,7 +711,7 @@
 
 	.nav-back {
 		font-size: 46rpx;
-		color: #102A43;
+		color: #FFFFFF;
 		line-height: 1;
 	}
 
@@ -495,28 +720,86 @@
 		text-align: center;
 		font-size: 30rpx;
 		font-weight: 600;
-		color: #102A43;
+		color: #FFFFFF;
 	}
 
-	/* 头图画廊 */
-	.gallery-block {
+	/* ==================== 双模剧场 ==================== */
+	.theater {
+		background-color: #071E2E;
+	}
+
+	.theater-stage {
 		position: relative;
-		background-color: #E6F4F6;
-	}
-
-	.gallery-swiper {
 		width: 100%;
-		height: 480rpx;
+		height: 520rpx;
+		background-color: #071E2E;
+		overflow: hidden;
 	}
 
+	.hero-video,
+	.gallery-swiper,
 	.hero-img {
 		width: 100%;
-		height: 480rpx;
+		height: 520rpx;
+	}
+
+	.mode-capsule {
+		position: absolute;
+		right: 24rpx;
+		top: 24rpx;
+		display: flex;
+		padding: 6rpx;
+		border-radius: 999rpx;
+		background-color: rgba(7, 30, 46, 0.42);
+		border: 1rpx solid rgba(255, 255, 255, 0.28);
+		backdrop-filter: blur(20rpx);
+	}
+
+	.mode-pill {
+		padding: 10rpx 22rpx;
+		font-size: 21rpx;
+		color: rgba(255, 255, 255, 0.82);
+		border-radius: 999rpx;
+	}
+
+	.mode-pill.active {
+		background-color: rgba(255, 255, 255, 0.92);
+		color: #0C4A60;
+		font-weight: 600;
+	}
+
+	.flow-play {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10rpx;
+	}
+
+	.flow-play-icon {
+		width: 96rpx;
+		height: 96rpx;
+		line-height: 96rpx;
+		text-align: center;
+		border-radius: 50%;
+		background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.9), rgba(14, 140, 158, 0.75));
+		color: #071E2E;
+		font-size: 34rpx;
+		box-shadow: 0 0 40rpx rgba(111, 211, 227, 0.75);
+	}
+
+	.flow-play-text {
+		font-size: 20rpx;
+		color: rgba(255, 255, 255, 0.9);
+		text-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.45);
 	}
 
 	.gallery-dots {
 		position: absolute;
-		bottom: 96rpx;
+		bottom: 24rpx;
 		left: 0;
 		right: 0;
 		display: flex;
@@ -528,7 +811,7 @@
 		width: 12rpx;
 		height: 12rpx;
 		border-radius: 50%;
-		background-color: rgba(255, 255, 255, 0.55);
+		background-color: rgba(255, 255, 255, 0.5);
 	}
 
 	.dot.active {
@@ -537,47 +820,76 @@
 		background-color: #FFFFFF;
 	}
 
-	.gallery-thumbs {
-		position: absolute;
-		right: 20rpx;
-		bottom: 20rpx;
+	.film-strip {
 		display: flex;
-		gap: 12rpx;
+		flex-direction: row;
+		white-space: nowrap;
+		padding: 16rpx 24rpx;
+		background-color: #071E2E;
 	}
 
-	.thumb {
-		width: 84rpx;
+	.film-thumb {
+		width: 120rpx;
 		height: 84rpx;
-		border-radius: 12rpx;
-		border: 3rpx solid rgba(255, 255, 255, 0.75);
-		background-color: #EEF4F6;
+		border-radius: 10rpx;
+		margin-right: 14rpx;
+		flex-shrink: 0;
+		border: 2rpx solid rgba(255, 255, 255, 0.18);
+		background-color: #0C2233;
 	}
 
-	.thumb.active {
-		border-color: #FFFFFF;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.28);
+	.film-thumb.active {
+		border-color: #6FD3E3;
+		box-shadow: 0 0 18rpx rgba(111, 211, 227, 0.65);
 	}
 
-	/* 标题头卡 */
-	.head-card {
-		padding: 26rpx 24rpx 22rpx;
-		background-color: #FFFFFF;
-		border-radius: 20rpx 20rpx 0 0;
-		margin-top: -24rpx;
+	/* ==================== 暗色流光铭牌 ==================== */
+	.nameplate {
 		position: relative;
+		margin-top: -28rpx;
+		padding: 30rpx 26rpx 26rpx;
+		border-radius: 28rpx 28rpx 0 0;
+		background: linear-gradient(160deg, #0A2438 0%, #0C4A60 62%, #0E8C9E 100%);
+		overflow: hidden;
 	}
 
-	.title-row {
+	.nameplate-glow {
+		position: absolute;
+		top: -120rpx;
+		right: -80rpx;
+		width: 320rpx;
+		height: 320rpx;
+		border-radius: 50%;
+		background: radial-gradient(circle, rgba(111, 211, 227, 0.45) 0%, rgba(111, 211, 227, 0) 70%);
+	}
+
+	.nameplate-main {
+		position: relative;
+		z-index: 2;
+	}
+
+	.nameplate-title-row {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 16rpx;
+		gap: 14rpx;
 	}
 
 	.species-name {
-		font-size: 44rpx;
+		font-size: 52rpx;
 		font-weight: 700;
-		color: #102A43;
+		letter-spacing: 2rpx;
+		color: #FFFFFF;
+		text-shadow: 0 6rpx 24rpx rgba(0, 0, 0, 0.35);
+	}
+
+	.local-badge {
+		padding: 4rpx 14rpx;
+		border-radius: 999rpx;
+		font-size: 18rpx;
+		font-weight: 600;
+		color: #3B2500;
+		background: linear-gradient(135deg, #FFE7A3 0%, #F5C451 100%);
+		box-shadow: 0 4rpx 14rpx rgba(245, 196, 81, 0.4);
 	}
 
 	.alias-row {
@@ -589,9 +901,9 @@
 
 	.alias-pill {
 		padding: 4rpx 16rpx;
-		font-size: 22rpx;
-		color: #486581;
-		background-color: #F4F7F9;
+		font-size: 20rpx;
+		color: rgba(255, 255, 255, 0.86);
+		background-color: rgba(255, 255, 255, 0.16);
 		border-radius: 999rpx;
 	}
 
@@ -604,37 +916,51 @@
 	}
 
 	.latin {
-		font-size: 26rpx;
+		font-size: 28rpx;
 		font-style: italic;
-		color: #486581;
+		font-family: 'Times New Roman', 'Songti SC', serif;
+		color: #CFF3F7;
 	}
 
 	.en-name {
-		font-size: 22rpx;
-		color: #829AB1;
+		font-size: 21rpx;
+		color: rgba(255, 255, 255, 0.66);
 	}
 
-	.local-tag {
+	.nameplate-meta {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 12rpx;
+		margin-top: 18rpx;
+	}
+
+	.zone-tag {
 		display: inline-flex;
 		align-items: center;
 		gap: 8rpx;
-		margin-top: 14rpx;
 		padding: 6rpx 16rpx;
-		background-color: #FDECEA;
 		border-radius: 999rpx;
-		font-size: 22rpx;
-		color: #D92D20;
+		background-color: rgba(255, 255, 255, 0.16);
+		color: #FFFFFF;
+		font-size: 21rpx;
 	}
 
-	.local-tag-icon {
-		width: 26rpx;
-		height: 26rpx;
+	.zone-tag-badge {
+		font-size: 18rpx;
+		color: rgba(255, 255, 255, 0.7);
 	}
 
-	.breadcrumb {
-		margin-top: 14rpx;
-		font-size: 22rpx;
-		color: #829AB1;
+	.tts-row {
+		display: flex;
+		align-items: center;
+		gap: 14rpx;
+		margin-top: 22rpx;
+	}
+
+	.tts-tip {
+		font-size: 18rpx;
+		color: rgba(255, 255, 255, 0.5);
 	}
 
 	/* 操作栏 */
@@ -642,7 +968,7 @@
 		display: flex;
 		align-items: center;
 		background-color: #FFFFFF;
-		padding: 0 24rpx 22rpx;
+		padding: 20rpx 24rpx;
 		gap: 16rpx;
 	}
 
@@ -688,6 +1014,49 @@
 		font-weight: 600;
 	}
 
+	/* 安全横幅 */
+	.safety-banner {
+		margin: 20rpx 20rpx 0;
+		padding: 22rpx 24rpx;
+		border-radius: 18rpx;
+		border-left-width: 8rpx;
+		border-left-style: solid;
+	}
+
+	.safety-head {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+	}
+
+	.safety-mark {
+		width: 32rpx;
+		height: 32rpx;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.safety-mark-text {
+		color: #FFFFFF;
+		font-size: 22rpx;
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	.safety-label {
+		font-size: 26rpx;
+		font-weight: 700;
+	}
+
+	.safety-tip {
+		margin-top: 10rpx;
+		font-size: 23rpx;
+		line-height: 1.7;
+		color: #486581;
+	}
+
 	/* 通用区块 */
 	.section {
 		margin: 20rpx 20rpx 0;
@@ -712,6 +1081,84 @@
 		height: 30rpx;
 		border-radius: 4rpx;
 		background: linear-gradient(180deg, #0E8C9E 0%, #1A4B5C 100%);
+	}
+
+	.gbif-badge {
+		margin-left: auto;
+		font-size: 18rpx;
+		font-weight: 500;
+		color: #0E8C9E;
+		background-color: #E6F4F6;
+		padding: 4rpx 12rpx;
+		border-radius: 999rpx;
+	}
+
+	/* IUCN 游标尺 */
+	.iucn-ruler {
+		position: relative;
+		padding: 10rpx 0 34rpx;
+	}
+
+	.iucn-track {
+		display: flex;
+		justify-content: space-between;
+	}
+
+	.iucn-stop {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6rpx;
+		opacity: 0.42;
+	}
+
+	.iucn-stop.current,
+	.iucn-stop.passed {
+		opacity: 1;
+	}
+
+	.iucn-dot {
+		width: 16rpx;
+		height: 16rpx;
+		border-radius: 50%;
+	}
+
+	.iucn-stop.current .iucn-dot {
+		width: 26rpx;
+		height: 26rpx;
+		box-shadow: 0 0 18rpx rgba(14, 140, 158, 0.7);
+	}
+
+	.iucn-code {
+		font-size: 20rpx;
+		font-weight: 700;
+		color: #102A43;
+	}
+
+	.iucn-name {
+		font-size: 18rpx;
+		color: #829AB1;
+	}
+
+	.iucn-cursor {
+		position: absolute;
+		bottom: 0;
+		transform: translateX(-50%);
+	}
+
+	.iucn-cursor-tri {
+		width: 0;
+		height: 0;
+		border-left: 12rpx solid transparent;
+		border-right: 12rpx solid transparent;
+		border-bottom: 16rpx solid #0E8C9E;
+	}
+
+	.iucn-note {
+		margin-top: 10rpx;
+		font-size: 22rpx;
+		line-height: 1.6;
 	}
 
 	/* 属性网格 */
@@ -741,38 +1188,151 @@
 		color: #829AB1;
 	}
 
-	/* 辨认要点 */
-	.tip-list {
+	/* 水深剖面 */
+	.depth-chart {
+		position: relative;
 		display: flex;
-		flex-direction: column;
-		gap: 12rpx;
+		height: 340rpx;
+		border-radius: 16rpx;
+		overflow: hidden;
 	}
 
-	.tip-item {
+	.depth-scale {
+		flex: 1;
 		display: flex;
-		align-items: flex-start;
-		padding: 16rpx;
-		background-color: #FFF8EC;
+		flex-direction: column;
+	}
+
+	.depth-zone {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 16rpx;
+	}
+
+	.depth-zone-label {
+		font-size: 20rpx;
+		color: #FFFFFF;
+		opacity: 0.92;
+	}
+
+	.depth-zone-meter {
+		font-size: 18rpx;
+		color: rgba(255, 255, 255, 0.8);
+	}
+
+	.depth-cursor {
+		position: absolute;
+		left: 0;
+		right: 0;
+		display: flex;
+		align-items: center;
+		transform: translateY(-50%);
+	}
+
+	.depth-cursor-line {
+		flex: 1;
+		height: 2rpx;
+		background: linear-gradient(90deg, rgba(255, 255, 255, 0.1) 0%, #F2695A 100%);
+	}
+
+	.depth-cursor-tag {
+		padding: 4rpx 14rpx;
+		border-radius: 999rpx;
+		background-color: #F2695A;
+		box-shadow: 0 0 18rpx rgba(242, 105, 90, 0.6);
+	}
+
+	.depth-cursor-value {
+		font-size: 18rpx;
+		font-weight: 600;
+		color: #FFFFFF;
+	}
+
+	.depth-desc {
+		margin-top: 14rpx;
+		font-size: 22rpx;
+		line-height: 1.6;
+		color: #486581;
+	}
+
+	/* 分类阶元链 */
+	.taxonomy-scroll {
+		display: flex;
+		flex-direction: row;
+		white-space: nowrap;
+	}
+
+	.taxonomy-chain {
+		display: inline-flex;
+		align-items: center;
+		gap: 8rpx;
+	}
+
+	.taxon-node {
+		display: inline-flex;
+		flex-direction: column;
+		padding: 10rpx 18rpx;
 		border-radius: 14rpx;
+		background-color: #F4F7F9;
+	}
+
+	.taxon-rank {
+		font-size: 17rpx;
+		color: #829AB1;
+	}
+
+	.taxon-name {
+		font-size: 24rpx;
+		font-weight: 600;
+		color: #102A43;
+	}
+
+	.taxon-arrow {
+		font-size: 26rpx;
+		color: #B0C0CE;
+	}
+
+	/* 辨认特征对比卡 */
+	.tip-compare {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 14rpx;
+	}
+
+	.tip-card {
+		padding: 18rpx;
+		border-radius: 16rpx;
+		background: linear-gradient(135deg, #FFF8EC 0%, #FFFDF8 100%);
+		border: 1rpx solid #FAE2B8;
+	}
+
+	.tip-head {
+		display: flex;
+		align-items: center;
+		gap: 10rpx;
+		margin-bottom: 8rpx;
 	}
 
 	.tip-index {
-		width: 34rpx;
-		height: 34rpx;
-		line-height: 34rpx;
-		text-align: center;
-		border-radius: 50%;
-		background-color: #F79009;
-		color: #FFFFFF;
-		font-size: 20rpx;
-		flex-shrink: 0;
-		margin-right: 12rpx;
+		font-size: 26rpx;
+		font-weight: 700;
+		font-style: italic;
+		color: #F79009;
+	}
+
+	.tip-tag {
+		font-size: 18rpx;
+		color: #B54708;
+		background-color: #FFEFC7;
+		padding: 3rpx 12rpx;
+		border-radius: 999rpx;
 	}
 
 	.tip-text {
-		flex: 1;
 		font-size: 24rpx;
-		line-height: 1.6;
+		line-height: 1.7;
 		color: #486581;
 	}
 
@@ -803,32 +1363,47 @@
 		color: #486581;
 	}
 
-	/* 冷知识 */
-	.fact-item {
-		display: flex;
-		align-items: flex-start;
-		padding: 16rpx 0;
-		border-bottom: 1rpx solid #F0F4F8;
+	/* 冷知识流光卡 */
+	.facts-section {
+		background: linear-gradient(160deg, #0A2438 0%, #0C4A60 100%);
 	}
 
-	.fact-item:last-child {
-		border-bottom: none;
+	.facts-section .section-title {
+		color: #FFFFFF;
+	}
+
+	.facts-section .section-bar {
+		background: linear-gradient(180deg, #6FD3E3 0%, #0E8C9E 100%);
+	}
+
+	.fact-card {
+		display: flex;
+		align-items: flex-start;
+		padding: 16rpx;
+		margin-bottom: 12rpx;
+		border-radius: 14rpx;
+		background-color: rgba(255, 255, 255, 0.08);
+		border-left: 4rpx solid #6FD3E3;
+	}
+
+	.fact-card:last-child {
+		margin-bottom: 0;
 	}
 
 	.fact-index {
-		font-size: 32rpx;
+		font-size: 30rpx;
 		font-weight: 700;
-		color: #CFF3F7;
+		font-style: italic;
+		color: #6FD3E3;
 		margin-right: 14rpx;
 		line-height: 1;
-		font-style: italic;
 	}
 
 	.fact-text {
 		flex: 1;
-		font-size: 24rpx;
-		line-height: 1.6;
-		color: #486581;
+		font-size: 23rpx;
+		line-height: 1.7;
+		color: rgba(255, 255, 255, 0.88);
 	}
 
 	/* 相似物种 */
@@ -870,12 +1445,20 @@
 	}
 
 	/* 署名 */
-	.source-section {
-		background-color: #FFFFFF;
+	.credit-item {
+		display: flex;
+		align-items: center;
+		gap: 10rpx;
+		margin-bottom: 8rpx;
 	}
 
-	.credit-item {
-		margin-bottom: 8rpx;
+	.credit-badge {
+		font-size: 16rpx;
+		font-weight: 700;
+		color: #0E8C9E;
+		background-color: #E6F4F6;
+		padding: 2rpx 10rpx;
+		border-radius: 6rpx;
 	}
 
 	.credit-text {
@@ -889,82 +1472,5 @@
 		text-align: center;
 		font-size: 20rpx;
 		color: #B0C0CE;
-	}
-	.tag-line {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 12rpx;
-		margin-top: 14rpx;
-	}
-
-	.zone-tag {
-		display: inline-flex;
-		align-items: center;
-		gap: 8rpx;
-		padding: 6rpx 16rpx;
-		border-radius: 999rpx;
-		background-color: #E6F4F6;
-		color: #0C4A60;
-		font-size: 22rpx;
-	}
-
-	.zone-tag-badge {
-		font-size: 18rpx;
-		color: #0E8C9E;
-	}
-
-	.tts-row {
-		display: flex;
-		align-items: center;
-		gap: 14rpx;
-		margin-top: 20rpx;
-	}
-
-	.tts-tip {
-		font-size: 19rpx;
-		color: #A0AEC0;
-	}
-
-	.safety-banner {
-		margin: 20rpx 20rpx 0;
-		padding: 22rpx 24rpx;
-		border-radius: 18rpx;
-		border-left-width: 8rpx;
-		border-left-style: solid;
-	}
-
-	.safety-head {
-		display: flex;
-		align-items: center;
-		gap: 12rpx;
-	}
-
-	.safety-mark {
-		width: 32rpx;
-		height: 32rpx;
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.safety-mark-text {
-		color: #FFFFFF;
-		font-size: 22rpx;
-		font-weight: 700;
-		line-height: 1;
-	}
-
-	.safety-label {
-		font-size: 26rpx;
-		font-weight: 700;
-	}
-
-	.safety-tip {
-		margin-top: 10rpx;
-		font-size: 23rpx;
-		line-height: 1.7;
-		color: #486581;
 	}
 </style>

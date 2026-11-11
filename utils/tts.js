@@ -20,7 +20,8 @@ import { buildTtsUrl } from '@/api/ai.js'
 const TTS_REMOTE_READY = true
 
 /** 单次朗读的最大字数，避免把整篇长文塞进 speechSynthesis 卡住 */
-const SPEAK_LIMIT = 1200
+/** 单次朗读的最大字数：长文由 splitSentences 分段，这里只兜底防止极端超长 */
+const SPEAK_LIMIT = 8000
 
 let activeId = ''
 let playing = false
@@ -60,12 +61,75 @@ export function subscribe(fn) {
 	}
 }
 
-/** 播报文本清洗：去多余空白，超长截断 */
+/** 播报文本清洗：去多余空白；上限放到 8000 字，长文由 splitSentences 分段播报 */
 export function cleanSpeakText(text) {
 	return String(text || '')
 		.replace(/[\s\u3000]+/g, ' ')
 		.trim()
 		.slice(0, SPEAK_LIMIT)
+}
+
+/**
+ * 按句子切分长文本。
+ *
+ * 后端语音接口走 URL 传参，单次塞几百字会被截断（历史 Bug：600 字的专栏「听全文」
+ * 只读前 280 字）。这里按「。！？；换行」切成自然句，再把相邻短句合并到不超过
+ * maxChunk（默认 180 字）的块里，确保每一块都能完整合成、连起来读就是全文。
+ * 单句本身超过 maxChunk 时按标点/逗号硬切，保证不会出现超长块。
+ */
+export function splitSentences(text, maxChunk = 180) {
+	const raw = String(text || '').replace(/[\s\u3000]+/g, ' ').trim()
+	if (!raw) return []
+	const limit = Math.max(40, Number(maxChunk) || 180)
+
+	// 先在句末标点处切开，保留标点
+	const sentences = raw
+		.replace(/([。！？；!?;])/g, '$1\u0001')
+		.split('\u0001')
+		.map((item) => item.trim())
+		.filter(Boolean)
+
+	const chunks = []
+	let current = ''
+	const push = (piece) => {
+		if (!piece) return
+		if ((current + piece).length <= limit) {
+			current += piece
+			return
+		}
+		if (current) {
+			chunks.push(current)
+			current = ''
+		}
+		// 单句仍然超长：按逗号再切，仍超长就按字数硬切
+		if (piece.length <= limit) {
+			current = piece
+			return
+		}
+		const parts = piece
+			.replace(/([，,、])/g, '$1\u0002')
+			.split('\u0002')
+			.map((item) => item.trim())
+			.filter(Boolean)
+		let buffer = ''
+		parts.forEach((part) => {
+			if ((buffer + part).length <= limit) {
+				buffer += part
+				return
+			}
+			if (buffer) chunks.push(buffer)
+			while (part.length > limit) {
+				chunks.push(part.slice(0, limit))
+				part = part.slice(limit)
+			}
+			buffer = part
+		})
+		current = buffer
+	}
+
+	sentences.forEach(push)
+	if (current) chunks.push(current)
+	return chunks.filter((item) => item.length > 0)
 }
 
 function reset() {
@@ -144,54 +208,84 @@ function speakByBrowser(id, text) {
 	// #endif
 }
 
-/** 后端音频流；失败时回调 onFail 交给浏览器通道兜底 */
-function speakByAudio(id, text, onFail) {
-	let ctx = null
-	try {
-		ctx = uni.createInnerAudioContext()
-	} catch (e) {
+/**
+ * 后端音频流：按 chunks 队列逐段播放。
+ * 第一段播完自动接下一段，全部播完才 reset；中途 stop() 会把 activeId 清空，
+ * 各段回调里的 activeId 校验会立刻短路，不会出现"停了还接着播下一段"。
+ * 任一段失败就交给 onFail 用浏览器合成整篇兜底。
+ */
+function speakByAudio(id, chunks, onFail) {
+	const queue = Array.isArray(chunks) ? chunks.filter(Boolean) : []
+	if (!queue.length) {
 		onFail()
 		return
 	}
 
-	audio = ctx
-	ctx.autoplay = false
-	ctx.src = buildTtsUrl(text)
+	let index = 0
 
-	ctx.onCanplay(() => {
+	const playNext = () => {
 		if (activeId !== id) return
-		loading = false
-		notify()
-	})
-	ctx.onPlay(() => {
-		if (activeId !== id) return
-		loading = false
-		playing = true
-		notify()
-	})
-	ctx.onEnded(() => {
-		if (activeId !== id) return
-		destroyAudio()
-		reset()
-	})
-	ctx.onStop(() => {
-		if (activeId !== id) return
-		destroyAudio()
-		reset()
-	})
-	ctx.onError(() => {
-		if (activeId !== id) return
-		// 后端语音不可用：立刻换浏览器合成，不向页面抛错
-		destroyAudio()
-		onFail()
-	})
+		const text = queue[index]
+		if (!text) {
+			destroyAudio()
+			reset()
+			return
+		}
 
-	try {
-		ctx.play()
-	} catch (e) {
-		destroyAudio()
-		onFail()
+		let ctx = null
+		try {
+			ctx = uni.createInnerAudioContext()
+		} catch (e) {
+			onFail()
+			return
+		}
+
+		audio = ctx
+		ctx.autoplay = false
+		ctx.src = buildTtsUrl(text)
+
+		ctx.onCanplay(() => {
+			if (activeId !== id) return
+			loading = false
+			notify()
+		})
+		ctx.onPlay(() => {
+			if (activeId !== id) return
+			loading = false
+			playing = true
+			notify()
+		})
+		ctx.onEnded(() => {
+			if (activeId !== id) return
+			destroyAudio()
+			index++
+			if (index < queue.length) {
+				playNext()
+				return
+			}
+			reset()
+		})
+		ctx.onStop(() => {
+			if (activeId !== id) return
+			destroyAudio()
+			reset()
+		})
+		ctx.onError(() => {
+			if (activeId !== id) return
+			// 后端语音不可用：立刻换浏览器合成，不向页面抛错
+			destroyAudio()
+			onFail()
+		})
+
+		try {
+			ctx.play()
+		} catch (e) {
+			destroyAudio()
+			onFail()
+		}
 	}
+
+	playNext()
 }
 
 /**
@@ -248,7 +342,8 @@ export function speak(id, text) {
 
 	const remoteAllowed = !canUseBrowser || TTS_REMOTE_READY
 	if (remoteAllowed) {
-		speakByAudio(key, content, tryBrowser)
+		// 长文分段：每段不超过 180 字，逐段接力播完，不再被 280 字截断
+		speakByAudio(key, splitSentences(content, 180), tryBrowser)
 	} else {
 		tryBrowser()
 	}
