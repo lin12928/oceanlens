@@ -183,7 +183,7 @@
 	 * 资源还没落盘时置 false：页面用渐变底色渲染，不发起图片请求，也就不会刷出成片 404。
 	 * WP9d 把图片放进 static 之后改成 true 即可，不需要动其他代码。
 	 */
-	const NEW_VISUALS_READY = false
+	const NEW_VISUALS_READY = true
 
 	export default {
 		setup() {

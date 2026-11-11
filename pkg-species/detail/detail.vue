@@ -331,7 +331,7 @@
 	 * 还没产出时不要渲染 <video>：否则每次进详情页都会打一条 404，
 	 * 现在改成"点了视频按钮给友好提示、留在图集"，等视频落地后把这里改 true 即可。
 	 */
-	const VIDEO_READY = false
+	const VIDEO_READY = true
 
 	/** IUCN 七个等级（从轻到重），用于横向游标尺 */
 	const IUCN_SCALE = [

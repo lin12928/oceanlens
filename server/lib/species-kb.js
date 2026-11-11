@@ -623,19 +623,22 @@ function homeData() {
 		{
 			id: 1,
 			title: '探索 ' + rows.length + ' 种海洋生物图鉴',
-			subtitle: '12 个类群 · 福建沿海专题',
+			subtitle: '12 个类群 · 潮间带至深海全覆盖',
+			image: '/static/banners/banner-1.jpg',
 			link: '/pages/list/list'
 		},
 		{
 			id: 2,
-			title: 'AI 智能海洋生物识别',
-			subtitle: '拍照识别，自动关联知识库',
+			title: 'AI 多通道智能识物',
+			subtitle: '海鱼鲸豚 · 藤壶蟹贝 · 滨海飞羽一键辨识',
+			image: '/static/banners/banner-2.jpg',
 			link: '/pkg-identify/identify/identify'
 		},
 		{
 			id: 3,
 			title: '福建沿海特色物种专题',
-			subtitle: localRows.length + ' 种身边的海',
+			subtitle: localRows.length + ' 种闽海本土代表生物图鉴',
+			image: '/static/banners/banner-3.jpg',
 			link: '/pages/list/list?local=1'
 		}
 	]
