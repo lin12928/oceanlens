@@ -71,11 +71,12 @@ function wikiFileFromUrl(url) {
 /** 批量补齐两个映射（物种 → Wikidata 实体、分类阶元 → 中文名），一次算好写进缓存 */
 export async function ensureWikidataBatch(speciesList, force = false) {
 	const cached = force ? null : readJsonFile(WIKI_CACHE)
-	// 物种映射为空说明上一轮没取到，不能当成"已完成"直接用
-	let speciesMap = cached && cached.species && Object.keys(cached.species).length > 0 ? cached.species : null
-	if (!speciesMap) {
-		console.log('[步骤2] 批量取 Wikidata 物种信息…')
-		speciesMap = await resolveSpeciesWikidata(speciesList)
+	let speciesMap = (cached && cached.species) || {}
+	const missing = speciesList.filter((s) => !speciesMap[s.latin])
+	if (missing.length > 0) {
+		console.log('[步骤2] 增量取 ' + missing.length + ' 个新物种的 Wikidata 信息…')
+		const newBatch = await resolveSpeciesWikidata(missing)
+		speciesMap = { ...speciesMap, ...newBatch }
 	}
 
 	// 分类阶元每次都增量补一遍：上游补出新的纲/目时不会因为旧缓存漏翻

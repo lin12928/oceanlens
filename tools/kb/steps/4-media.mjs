@@ -38,16 +38,19 @@ export function cdnThumbUrl(originalUrl, width) {
 	return match[1] + '/thumb/' + match[2] + '/' + match[3] + '/' + name + '/' + width + 'px-' + name
 }
 
-/** 候选下载地址，从便宜到贵 */
+/** 候选下载地址，从直接到间接 */
 function candidatesOf(image) {
 	const url = cleanUrl(image.url)
+	if (!url.includes('wikimedia.org')) {
+		return [url]
+	}
 	const filename = image.file || path.basename(url)
-	const thumb1280 = cdnThumbUrl(url, 1280)
-	const thumb800 = cdnThumbUrl(url, 800)
 	const fp1200 = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filename)}?width=1200`
 	const fpOrig = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filename)}`
+	const thumb1280 = cdnThumbUrl(url, 1280)
+	const thumb800 = cdnThumbUrl(url, 800)
 
-	const list = [thumb1280, thumb800, url, fp1200, fpOrig]
+	const list = [url, fp1200, fpOrig, thumb1280, thumb800]
 	return Array.from(new Set(list.filter(Boolean)))
 }
 
@@ -55,7 +58,7 @@ async function downloadOne(url, dest) {
 	let last = null
 	for (let attempt = 0; attempt <= 2; attempt++) {
 		try {
-			const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(60000) })
+			const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20000) })
 			if (response.status === 429) {
 				last = new Error('HTTP 429')
 				await sleep(5000 * (attempt + 1))
@@ -69,6 +72,13 @@ async function downloadOne(url, dest) {
 			return buffer.length
 		} catch (error) {
 			last = error
+			try {
+				const { execFileSync } = await import('node:child_process')
+				execFileSync('curl.exe', ['-sSL', '--max-time', '20', '-A', USER_AGENT, '-o', dest, url])
+				if (fs.existsSync(dest) && fs.statSync(dest).size >= 1024) {
+					return fs.statSync(dest).size
+				}
+			} catch {}
 			if (attempt >= 2) break
 			await sleep(1500 * (attempt + 1))
 		}
@@ -240,7 +250,7 @@ export async function runStep4(speciesList, { force = false } = {}) {
 		}
 
 		// 兜底 2：编号 26–150 Commons 搜索补齐
-		if (images.length === 0 && species.id > 25) {
+		if (images.length === 0 && species.id > 25 && species.id <= 150) {
 			console.log(`  ? #${species.id} ${species.name} (${species.latin}) 尝试 Commons 搜索兜底…`)
 			const found = await searchCommonsFallback(species)
 			if (found) {

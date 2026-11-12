@@ -201,7 +201,8 @@ export function buildSpecies(speciesList) {
 				sourceUrl: image.sourceUrl
 			})),
 			sources,
-			updatedAt: today()
+			updatedAt: today(),
+			video: fs.existsSync(path.join(MEDIA_DIR, 'videos', species.id + '.mp4')) ? (species.id + '.mp4') : ''
 		})
 	}
 	return output.sort((a, b) => a.id - b.id)

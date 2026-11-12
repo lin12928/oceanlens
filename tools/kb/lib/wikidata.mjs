@@ -11,7 +11,7 @@ import { requestJson } from './net.mjs'
 import { CACHE_DIR, ensureDir } from './env.mjs'
 
 const WD_API = 'https://www.wikidata.org/w/api.php'
-const SPLIT = 50
+const SPLIT = 25
 
 const SEARCH_CACHE = path.join(CACHE_DIR, '_wd-search.json')
 const ENTITY_CACHE = path.join(CACHE_DIR, '_wd-entities.json')
