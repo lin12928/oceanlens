@@ -54,9 +54,12 @@ function registerRoutes() {
 	router.add('POST', '/api/ai/provider-models', aiRoutes.providerModels)
 	router.add('POST', '/api/ai/provider-test', aiRoutes.providerTest)
 
-	// groups / home / articles 必须排在 :id 之前，否则会被当成物种 id
+	// groups / home / articles / biomes / feed 必须排在 :id 之前，否则会被当成物种 id
 	router.add('GET', '/api/species/groups', speciesRoutes.groups)
 	router.add('GET', '/api/species/home', speciesRoutes.home)
+	router.add('GET', '/api/species/biomes', speciesRoutes.biomes)
+	router.add('GET', '/api/species/biomes/:key', speciesRoutes.biomeDetail)
+	router.add('GET', '/api/species/feed', speciesRoutes.feed)
 	router.add('GET', '/api/species/articles', speciesRoutes.articles)
 	router.add('GET', '/api/species/articles/:id', speciesRoutes.articleDetail)
 	router.add('GET', '/api/species', speciesRoutes.list)

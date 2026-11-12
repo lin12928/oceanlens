@@ -41,6 +41,222 @@ function resolveArticle(article, withSections) {
 	})
 }
 
+/* ==================== 信息流卡片与洗牌 ==================== */
+
+function seededRng(seedText) {
+	let seed = 2166136261
+	const text = String(seedText || '')
+	for (let i = 0; i < text.length; i++) {
+		seed ^= text.charCodeAt(i)
+		seed = Math.imul(seed, 16777619)
+	}
+	return function next() {
+		seed = (seed + 0x6D2B79F5) | 0
+		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+	}
+}
+
+/** 确定性洗牌：同一个 seed 得到同一顺序，不同 seed 顺序不同 */
+function shuffleList(list, seedText) {
+	const out = list.slice()
+	const rnd = seededRng(seedText)
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1))
+		const temp = out[i]
+		out[i] = out[j]
+		out[j] = temp
+	}
+	return out
+}
+
+function videoCard(species) {
+	const summary = kb.toSummary(species)
+	const funFact = (species.funFacts && species.funFacts[0]) || summary.summary || ''
+	return {
+		feedId: 'vid-' + summary.id,
+		cardType: 'video',
+		id: summary.id,
+		title: summary.name + ' · 生态实录',
+		subtitle: funFact,
+		cover: summary.heroImage,
+		videoUrl: summary.videoUrl,
+		durationText: '00:05',
+		groupName: summary.groupName,
+		habitatZone: summary.habitatZone,
+		iucn: summary.iucn,
+		viewsText: (((summary.id * 7) % 90 + 10) / 10).toFixed(1) + '万次观看'
+	}
+}
+
+function biomeCard(biome) {
+	const firstMetric = biome.envMetrics && biome.envMetrics[0]
+	return {
+		feedId: 'biome-' + biome.key,
+		cardType: 'biome',
+		key: biome.key,
+		title: biome.name,
+		subtitle: biome.subtitle,
+		badge: biome.badge,
+		cover: biome.coverImage,
+		videoUrl: biome.videoUrl,
+		speciesCount: biome.speciesCount,
+		metricPreview: firstMetric ? firstMetric.value : ''
+	}
+}
+
+function articleCard(article) {
+	return {
+		feedId: 'art-' + article.id,
+		cardType: 'article',
+		id: article.id,
+		title: article.title,
+		subtitle: article.summary,
+		category: article.category,
+		cover: article.coverImage,
+		readMinutes: article.readMinutes
+	}
+}
+
+function speciesCard(species) {
+	const summary = kb.toSummary(species)
+	return Object.assign({}, summary, {
+		feedId: 'sp-' + species.id,
+		cardType: 'species',
+		funFact: (species.funFacts && species.funFacts[0]) || summary.summary || ''
+	})
+}
+
+/** 24 个精选视频物种：热门物种 + 每类群代表 + 其余高亮物种 */
+function representativeVideoSpecies() {
+	const rows = kb.getIndex().rows
+	const picked = []
+	const seen = new Set()
+	const add = (species) => {
+		if (!species || seen.has(species.id)) return
+		seen.add(species.id)
+		picked.push(species)
+	}
+
+	;['宽吻海豚', '蓝鲸', '中华白海豚', '虎鲸', '大白鲨', '绿海龟'].forEach((name) => {
+		add(rows.find((species) => species.name === name))
+	})
+
+	const groups = Array.from(new Set(rows.map((species) => species.group)))
+	for (const group of groups) {
+		add(rows.find((species) => species.group === group && kb.pickVideo(species)))
+	}
+
+	for (const species of rows) {
+		if (picked.length >= 24) break
+		if (species.local || kb.pickVideo(species)) add(species)
+	}
+	return picked.slice(0, 24)
+}
+
+/** 按类群交错：先取每个类群第 1 个，再第 2 个，保证同类群不扎堆 */
+function interleaveByGroup(rows) {
+	const buckets = new Map()
+	for (const species of rows) {
+		if (!buckets.has(species.group)) buckets.set(species.group, [])
+		buckets.get(species.group).push(species)
+	}
+	const groups = Array.from(buckets.keys())
+	const out = []
+	let index = 0
+	while (true) {
+		let added = false
+		for (const group of groups) {
+			const list = buckets.get(group)
+			if (index < list.length) {
+				out.push(list[index])
+				added = true
+			}
+		}
+		if (!added) break
+		index += 1
+	}
+	return out
+}
+
+function buildFeedPool(tab, seed) {
+	const rows = kb.getIndex().rows
+	if (tab === 'video') {
+		return interleaveByGroup(rows.filter((species) => kb.pickVideo(species))).map(videoCard)
+	}
+
+	if (tab === 'biome') {
+		const pool = []
+		for (const biome of kb.listBiomes()) {
+			pool.push(biomeCard(biome))
+			const speciesPage = kb.listBiomeSpecies(biome.key, { page: 1, pageSize: 6 })
+			;(speciesPage.list || []).forEach((summary) => {
+				const species = kb.getSpeciesById(summary.id)
+				if (species) pool.push(speciesCard(species))
+			})
+		}
+		return shuffleList(pool, 'biome:' + seed)
+	}
+
+	if (tab === 'article') {
+		const pool = []
+		for (const article of articlesData.ARTICLES) {
+			pool.push(articleCard(article))
+			kb.getRowsByIds(article.relatedIds || []).slice(0, 4).forEach((species) => {
+				pool.push(speciesCard(species))
+			})
+		}
+		return shuffleList(pool, 'article:' + seed)
+	}
+
+	if (tab === 'local') {
+		const pool = []
+		for (const species of rows.filter((item) => item.local)) {
+			pool.push(videoCard(species))
+			pool.push(speciesCard(species))
+		}
+		return shuffleList(pool, 'local:' + seed)
+	}
+
+	// all：每 4 张 = 1 张视频卡 + 1 张群系/专栏卡 + 2 张物种卡
+	const videos = shuffleList(representativeVideoSpecies().map(videoCard), 'video:' + seed)
+	const features = shuffleList(
+		kb.listBiomes().map(biomeCard).concat(articlesData.ARTICLES.map(articleCard)),
+		'feature:' + seed
+	)
+	const speciesCards = shuffleList(rows.map(speciesCard), 'species:' + seed)
+
+	const pool = []
+	let videoIndex = 0
+	let featureIndex = 0
+	let speciesIndex = 0
+	const maxBlocks = Math.max(
+		videos.length,
+		features.length,
+		Math.ceil(speciesCards.length / 2)
+	)
+
+	for (let block = 0; block < maxBlocks; block++) {
+		if (videoIndex < videos.length) pool.push(videos[videoIndex++])
+		if (featureIndex < features.length) pool.push(features[featureIndex++])
+		if (speciesIndex < speciesCards.length) pool.push(speciesCards[speciesIndex++])
+		if (speciesIndex < speciesCards.length) pool.push(speciesCards[speciesIndex++])
+	}
+	return pool
+}
+
+function paginateFeed(pool, page, pageSize) {
+	const offset = (page - 1) * pageSize
+	return {
+		list: pool.slice(offset, offset + pageSize),
+		total: pool.length,
+		page: page,
+		pageSize: pageSize,
+		hasMore: offset + pageSize < pool.length
+	}
+}
+
 async function groups(req, res) {
 	sendOk(res, kb.groupSummary())
 }
@@ -48,7 +264,59 @@ async function groups(req, res) {
 async function home(req, res) {
 	const data = kb.homeData()
 	data.articles = articlesData.ARTICLES.slice(0, 4).map((article) => resolveArticle(article, false))
+	data.biomes = kb.listBiomes()
 	sendOk(res, data)
+}
+
+async function biomes(req, res) {
+	sendOk(res, { list: kb.listBiomes() })
+}
+
+async function biomeDetail(req, res, ctx) {
+	const key = String(ctx.params.key || '')
+	const biome = kb.getBiome(key)
+	if (!biome) {
+		throw new HttpError(CODES.USER_NOT_FOUND, '未找到该生物群系', 404)
+	}
+
+	const params = ctx.url.searchParams
+	const speciesPage = kb.listBiomeSpecies(key, {
+		page: params.get('page'),
+		pageSize: params.get('pageSize') || 12,
+		group: params.get('group') || '',
+		iucn: params.get('iucn') || '',
+		keyword: params.get('keyword') || ''
+	})
+
+	const articleIds = kb.BIOME_ARTICLE_IDS[key] || []
+	const articles = articleIds
+		.map((id) => articlesData.getArticleById(id))
+		.filter(Boolean)
+		.map((article) => resolveArticle(article, false))
+
+	sendOk(res, Object.assign({}, biome, {
+		articles: articles,
+		speciesList: speciesPage.list,
+		total: speciesPage.total,
+		page: speciesPage.page,
+		pageSize: speciesPage.pageSize,
+		hasMore: speciesPage.hasMore
+	}))
+}
+
+/** GET /api/species/feed：Bilibili 式混合内容信息流 */
+async function feed(req, res, ctx) {
+	const params = ctx.url.searchParams
+	const tab = String(params.get('tab') || 'all').trim()
+	if (['all', 'video', 'biome', 'article', 'local'].indexOf(tab) < 0) {
+		throw new HttpError(CODES.PARAM, '未知的频道：' + tab, 400)
+	}
+	const page = Math.max(1, Number(params.get('page')) || 1)
+	const pageSize = Math.min(30, Math.max(1, Number(params.get('pageSize')) || 12))
+	const seed = String(params.get('seed') || 'default')
+
+	const pool = buildFeedPool(tab, seed)
+	sendOk(res, paginateFeed(pool, page, pageSize))
 }
 
 async function articles(req, res) {
@@ -148,4 +416,14 @@ async function detail(req, res, ctx) {
 	sendOk(res, kb.toDetail(species))
 }
 
-module.exports = { groups, home, articles, articleDetail, list, detail }
+module.exports = {
+	groups,
+	home,
+	biomes,
+	biomeDetail,
+	feed,
+	articles,
+	articleDetail,
+	list,
+	detail
+}
