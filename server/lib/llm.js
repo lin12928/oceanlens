@@ -87,6 +87,39 @@ function isFallbackConfigured() {
 	return !!(config.LLM_FALLBACK_BASE_URL && config.LLM_FALLBACK_API_KEY)
 }
 
+/* ==================== 主网关熔断器 ==================== */
+
+const CIRCUIT_FAILURE_THRESHOLD = 2
+const CIRCUIT_OPEN_MS = 60 * 1000
+let consecutivePrimaryFailures = 0
+let primaryCircuitOpenUntil = 0
+
+function isPrimaryCircuitOpen() {
+	return Date.now() < primaryCircuitOpenUntil
+}
+
+function recordPrimarySuccess() {
+	if (consecutivePrimaryFailures > 0 || primaryCircuitOpenUntil > 0) {
+		console.log('[llm] primary gateway recovered, circuit closed')
+	}
+	consecutivePrimaryFailures = 0
+	primaryCircuitOpenUntil = 0
+}
+
+function recordPrimaryFailure() {
+	consecutivePrimaryFailures += 1
+	if (
+		isFallbackConfigured() &&
+		consecutivePrimaryFailures >= CIRCUIT_FAILURE_THRESHOLD &&
+		!isPrimaryCircuitOpen()
+	) {
+		primaryCircuitOpenUntil = Date.now() + CIRCUIT_OPEN_MS
+		console.log(
+			'[llm] primary circuit opened for 60s after ' + consecutivePrimaryFailures + ' failures'
+		)
+	}
+}
+
 function isClientAbort(error, signal) {
 	if (error && error.code === 'CLIENT_ABORT') return true
 	return !!(signal && signal.aborted)
@@ -168,6 +201,111 @@ function parseReply(protocol, body) {
 		return message.content.map((part) => (part && part.text) || '').join('')
 	}
 	return ''
+}
+
+/* ==================== 流式 SSE 解析 ==================== */
+
+/** 从一条 SSE data JSON 中抽取正文增量；忽略 reasoning_content / thinking 草稿 */
+function extractStreamDelta(protocol, json) {
+	if (!json) return ''
+	if (protocol === 'anthropic') {
+		if (json.type === 'content_block_delta' && json.delta && typeof json.delta.text === 'string') {
+			return json.delta.text
+		}
+		return ''
+	}
+	const choice = json.choices && json.choices[0]
+	const delta = choice && (choice.delta || choice.message)
+	if (delta && typeof delta.content === 'string') return delta.content
+	return ''
+}
+
+/**
+ * 读取上游 SSE（OpenAI data: {...} / Anthropic content_block_delta），逐段回调。
+ * 兼容上游忽略 stream:true 直接返回整包 JSON：此时只回调一次完整正文。
+ */
+async function consumeStreamBody(res, protocol, onDelta, timeoutSignal, clientSignal) {
+	const contentType = String(res.headers.get('content-type') || '').toLowerCase()
+	if (contentType.indexOf('text/event-stream') < 0 && contentType.indexOf('stream') < 0) {
+		const raw = await res.text()
+		const body = parseJson(raw)
+		const reply = parseReply(protocol, body)
+		if (reply.trim()) onDelta(reply)
+		return { reply: reply.trim(), model: body && body.model }
+	}
+
+	const reader = res.body.getReader()
+	const decoder = new TextDecoder('utf-8')
+	let buffer = ''
+	let reply = ''
+	let model = ''
+
+	const handleLine = (line) => {
+		const text = line.replace(/\r$/, '')
+		if (!text.startsWith('data:')) return
+		const data = text.slice(5).trim()
+		if (!data || data === '[DONE]') return
+		const json = parseJson(data)
+		if (!json) return
+		if (json.model) model = String(json.model)
+		const piece = extractStreamDelta(protocol, json)
+		if (piece) {
+			reply += piece
+			onDelta(piece)
+		}
+	}
+
+	try {
+		while (true) {
+			const { done, value } = await reader.read()
+			if (done) break
+			buffer += decoder.decode(value, { stream: true })
+			let index = buffer.indexOf('\n')
+			while (index >= 0) {
+				handleLine(buffer.slice(0, index))
+				buffer = buffer.slice(index + 1)
+				index = buffer.indexOf('\n')
+			}
+		}
+		if (buffer.trim()) handleLine(buffer)
+	} catch (error) {
+		if (timeoutSignal && timeoutSignal.aborted) {
+			throw new HttpError(CODES.UPSTREAM_TIMEOUT, 'AI 流式响应超时，请稍后再试', 504)
+		}
+		if (clientSignal && clientSignal.aborted) throw abortError()
+		throw new HttpError(
+			CODES.UPSTREAM,
+			'AI 流式响应中断：' + describeNetworkError(error),
+			502
+		)
+	}
+	return { reply: reply.trim(), model: model }
+}
+
+/** 发流式请求，返回 fetch 响应与超时信号，供消费 SSE 时区分超时/主动取消 */
+async function fetchStream(url, headers, payload, timeoutMs, signal) {
+	const timeoutSignal = AbortSignal.timeout(timeoutMs || config.LLM_TIMEOUT)
+	const merged = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+	let res
+	try {
+		res = await fetch(url, {
+			method: 'POST',
+			headers: headers,
+			body: JSON.stringify(payload),
+			signal: merged
+		})
+	} catch (error) {
+		throw mapFetchError(error, timeoutSignal, signal)
+	}
+	return { res: res, timeoutSignal: timeoutSignal }
+}
+
+function streamError(prefix, res, body) {
+	return new HttpError(
+		CODES.UPSTREAM,
+		prefix + '返回错误（HTTP ' + res.status + '）' + upstreamDetail(body),
+		502
+	)
 }
 
 /* ==================== 自定义供应商（防 SSRF） ==================== */
@@ -376,16 +514,121 @@ async function fallbackChat({ sessionSeed, messages, signal, systemPrompt, tempe
 	return { reply: reply.trim(), model: body.model || config.LLM_FALLBACK_MODEL }
 }
 
+/* ==================== 流式生成（WebSocket 用） ==================== */
+
+async function streamPrimaryChat({ sessionSeed, messages, model, signal, systemPrompt, temperature, maxTokens, onDelta }) {
+	const timeout = isFallbackConfigured() ? Math.min(config.LLM_TIMEOUT, 18000) : config.LLM_TIMEOUT
+	const payload = {
+		model,
+		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
+		max_tokens: Number(maxTokens) || config.LLM_MAX_TOKENS,
+		stream: true
+	}
+	if (temperature !== undefined) payload.temperature = temperature
+
+	const { res, timeoutSignal } = await fetchStream(endpoint(), {
+		'Content-Type': 'application/json',
+		Authorization: 'Bearer ' + config.LLM_API_KEY,
+		'x-opencode-session': sessionId(sessionSeed),
+		'User-Agent': USER_AGENT
+	}, payload, timeout, signal)
+
+	if (!res.ok) {
+		const raw = await res.text()
+		throw streamError('AI 服务', res, parseJson(raw))
+	}
+	const result = await consumeStreamBody(res, 'openai', onDelta, timeoutSignal, signal)
+	if (!result.reply.trim()) {
+		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
+	}
+	return { reply: result.reply, model: result.model || model }
+}
+
+async function streamFallbackChat({ sessionSeed, messages, signal, systemPrompt, temperature, maxTokens, onDelta }) {
+	const payload = {
+		model: config.LLM_FALLBACK_MODEL,
+		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
+		max_tokens: Number(maxTokens) || config.LLM_MAX_TOKENS,
+		stream: true,
+		enable_thinking: false
+	}
+	if (temperature !== undefined) payload.temperature = temperature
+
+	const { res, timeoutSignal } = await fetchStream(
+		apiUrl(config.LLM_FALLBACK_BASE_URL, '/chat/completions'),
+		{
+			'Content-Type': 'application/json',
+			Authorization: 'Bearer ' + config.LLM_FALLBACK_API_KEY,
+			'x-opencode-session': sessionId(sessionSeed || 'fallback'),
+			'User-Agent': USER_AGENT
+		},
+		payload,
+		config.LLM_TIMEOUT,
+		signal
+	)
+
+	if (!res.ok) {
+		const raw = await res.text()
+		throw streamError('热备网关', res, parseJson(raw))
+	}
+	const result = await consumeStreamBody(res, 'openai', onDelta, timeoutSignal, signal)
+	if (!result.reply.trim()) {
+		throw new HttpError(CODES.UPSTREAM, '热备网关返回了空内容', 502)
+	}
+	return { reply: result.reply, model: result.model || config.LLM_FALLBACK_MODEL }
+}
+
+async function streamCustomChat({ provider, messages, model, systemPrompt, temperature, maxTokens, signal, onDelta }) {
+	const protocol = provider.protocol === 'anthropic' ? 'anthropic' : 'openai'
+	const maxTokensValue = Number(maxTokens) || config.LLM_MAX_TOKENS
+	const history = messages.map((message) => ({ role: message.role, content: message.content }))
+	const url = apiUrl(provider.baseUrl, protocol === 'anthropic' ? '/messages' : '/chat/completions')
+	const payload = protocol === 'anthropic'
+		? { model, max_tokens: maxTokensValue, system: systemPrompt, messages: history, stream: true }
+		: {
+			model,
+			messages: [{ role: 'system', content: systemPrompt }].concat(history),
+			max_tokens: maxTokensValue,
+			stream: true
+		}
+	if (temperature !== undefined) payload.temperature = temperature
+
+	const { res, timeoutSignal } = await fetchStream(
+		url,
+		providerHeaders(protocol, provider.apiKey),
+		payload,
+		PROVIDER_TIMEOUT,
+		signal
+	)
+	if (!res.ok) {
+		const raw = await res.text()
+		throw streamError('AI 服务', res, parseJson(raw))
+	}
+	const result = await consumeStreamBody(res, protocol, onDelta, timeoutSignal, signal)
+	if (!result.reply.trim()) {
+		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
+	}
+	return { reply: result.reply, model: result.model || model }
+}
+
 async function defaultChat(options) {
 	const signal = options.signal
 	let primaryError = null
+	const circuitOpen = isFallbackConfigured() && isPrimaryCircuitOpen()
 
-	if (config.LLM_API_KEY) {
+	if (circuitOpen) {
+		console.log('[llm] primary circuit open, direct fallback')
+	}
+
+	if (config.LLM_API_KEY && !circuitOpen) {
 		try {
-			return await primaryChat(options)
+			const result = await primaryChat(options)
+			recordPrimarySuccess()
+			return result
 		} catch (error) {
 			if (isClientAbort(error, signal)) throw error
 			primaryError = error
+			recordPrimaryFailure()
 			console.log(
 				'[llm] primary gateway failed: ' + String(error.message || error).slice(0, 160) +
 				(isFallbackConfigured() ? '，切换热备网关' : '')
@@ -448,6 +691,100 @@ async function chat({ sessionSeed, messages, model, signal, knowledge, customPro
 		temperature: opts.temperature,
 		maxTokens: opts.maxTokens
 	})
+}
+
+/**
+ * 流式对话：每收到上游一段增量就回调 onDelta(piece)，返回完整 reply。
+ * 支持 OpenAI / Anthropic SSE、整包 JSON 兼容、推理字段过滤、主备切换与熔断。
+ */
+async function streamChat({ sessionSeed, messages, model, signal, knowledge, customProvider, options, enableRag, onDelta }) {
+	const opts = options || {}
+	const emit = typeof onDelta === 'function' ? onDelta : function noop() {}
+	const useRag = enableRag !== false
+	const systemPrompt = buildSystemPrompt({
+		customPrompt: opts.systemPrompt,
+		knowledge: useRag ? knowledge : ''
+	})
+
+	if (customProvider && customProvider.apiKey) {
+		const baseUrl = validateCustomBaseUrl(customProvider.baseUrl)
+		return streamCustomChat({
+			provider: {
+				baseUrl: baseUrl,
+				apiKey: String(customProvider.apiKey),
+				protocol: customProvider.protocol === 'anthropic' ? 'anthropic' : 'openai'
+			},
+			messages: messages,
+			model: model,
+			systemPrompt: systemPrompt,
+			temperature: opts.temperature,
+			maxTokens: opts.maxTokens,
+			signal: signal,
+			onDelta: emit
+		})
+	}
+
+	let emitted = false
+	const push = (piece) => {
+		if (!piece) return
+		emitted = true
+		emit(piece)
+	}
+
+	let primaryError = null
+	const circuitOpen = isFallbackConfigured() && isPrimaryCircuitOpen()
+	if (circuitOpen) {
+		console.log('[llm] primary circuit open, direct fallback stream')
+	}
+
+	if (config.LLM_API_KEY && !circuitOpen) {
+		try {
+			const result = await streamPrimaryChat({
+				sessionSeed,
+				messages,
+				model,
+				signal,
+				systemPrompt,
+				temperature: opts.temperature,
+				maxTokens: opts.maxTokens,
+				onDelta: push
+			})
+			recordPrimarySuccess()
+			return result
+		} catch (error) {
+			if (isClientAbort(error, signal)) throw error
+			primaryError = error
+			recordPrimaryFailure()
+			console.log(
+				'[llm] primary stream failed: ' + String(error.message || error).slice(0, 160) +
+				(isFallbackConfigured() ? '，切换热备网关' : '')
+			)
+			// 已经吐出一部分正文时不能再切备，避免前端正文重复/拼接错乱
+			if (!isFallbackConfigured() || emitted) throw error
+		}
+	}
+
+	if (isFallbackConfigured() && !(signal && signal.aborted)) {
+		try {
+			return await streamFallbackChat({
+				sessionSeed,
+				messages,
+				signal,
+				systemPrompt,
+				temperature: opts.temperature,
+				maxTokens: opts.maxTokens,
+				onDelta: push
+			})
+		} catch (error) {
+			if (isClientAbort(error, signal)) throw error
+			console.log('[llm] fallback stream failed: ' + String(error.message || error).slice(0, 160))
+			if (primaryError) throw primaryError
+			throw error
+		}
+	}
+
+	if (primaryError) throw primaryError
+	throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
 }
 
 /* ==================== 供应商模型列表 / 连通性测试 ==================== */
@@ -546,6 +883,7 @@ module.exports = {
 	catalog,
 	isModelAllowed,
 	chat,
+	streamChat,
 	validateCustomBaseUrl,
 	listProviderModels,
 	testProvider

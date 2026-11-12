@@ -1,5 +1,5 @@
 const crypto = require('node:crypto')
-const { getAccessToken, isConfigured } = require('./baidu')
+const { getAccessToken, isBaiduConfigured } = require('./baidu')
 const { CODES, HttpError } = require('./errors')
 
 /**
@@ -85,7 +85,7 @@ async function synthesize(text) {
 	if (cached) return cached
 
 	const channels = []
-	if (isConfigured()) channels.push(['baidu', () => baiduTts(text)])
+	if (isBaiduConfigured()) channels.push(['baidu', () => baiduTts(text)])
 	channels.push(['youdao', () => youdaoFallback(text)])
 	channels.push(['baidu-fanyi', () => baiduFanyiFallback(text)])
 
