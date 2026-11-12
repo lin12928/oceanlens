@@ -7,7 +7,14 @@
 				<view class="header-side" @click="goBack"><text class="back-icon">‹</text></view>
 				<view class="header-center">
 					<view class="header-title">AI 问答</view>
-					<view class="header-sub">{{ engineLabel }}</view>
+					<view class="header-sub-row">
+						<view class="ws-status-badge" :class="'is-' + wsStatusClass">
+							<text class="ws-status-dot"></text>
+							<text class="ws-status-text">{{ wsStatusText }}</text>
+						</view>
+						<text class="header-sub-sep">·</text>
+						<text class="header-sub-text">{{ engineLabel }}</text>
+					</view>
 				</view>
 				<view class="header-actions">
 					<view class="header-side" title="新建会话" @click="newSession"><text class="header-icon">＋</text></view>
@@ -301,7 +308,7 @@
 </template>
 
 <script>
-	import { chat as requestChat, fetchModels, fetchProviderModels, testProviderConnection } from '@/api/ai.js'
+	import { chat as requestChat, createChatSocketClient, fetchModels, fetchProviderModels, testProviderConnection } from '@/api/ai.js'
 	import { back, go } from '@/utils/router.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { resolveMediaUrl } from '@/api/species.js'
@@ -481,6 +488,7 @@
 				kbBottomPad: 0,
 				initialWinHeight: 0,
 				styles: STYLES,
+				wsStatus: 'closed',
 				suggestions: [
 					'藤壶为什么粘在礁石上不会掉？',
 					'寄居蟹为什么要一直换壳？',
@@ -527,11 +535,25 @@
 				}
 				return '云端托管 · ' + this.currentModel
 			},
+			wsStatusClass() {
+				if (this.config.engine === 'echo') return 'offline'
+				if (this.config.providerMode === 'custom') return 'fallback'
+				if (this.wsStatus === 'open') return 'open'
+				if (this.wsStatus === 'connecting' || this.wsStatus === 'reconnecting') return 'connecting'
+				return 'fallback'
+			},
+			wsStatusText() {
+				if (this.config.engine === 'echo') return '离线复读引擎'
+				if (this.config.providerMode === 'custom') return 'HTTP 兼容通道'
+				if (this.wsStatus === 'open') return 'TCP 长连接在线 · 实时流式'
+				if (this.wsStatus === 'connecting' || this.wsStatus === 'reconnecting') return '长连接同步中…'
+				return 'HTTP 兼容通道'
+			},
 			typingText() {
 				return this.config.engine === 'llm' ? '正在思考' : '正在复读'
 			},
 			isGenerating() {
-				return this.requesting || !!this.typingId || this.typing
+				return this.requesting || !!this.typingId || this.typing || !!this._currentWsReqId
 			},
 			canSend() {
 				return !!String(this.inputText || '').trim()
@@ -568,6 +590,7 @@
 			this.loadConfig()
 			this.loadModels()
 			this.resetSession()
+			this.initSocket()
 
 			// #ifdef APP-PLUS
 			try {
@@ -600,6 +623,11 @@
 				})
 			}
 		},
+		onShow() {
+			if (!this.socketClient) {
+				this.initSocket()
+			}
+		},
 		onHide() {
 			stopTts()
 		},
@@ -608,8 +636,18 @@
 			this.stopGeneration()
 			if (this.typingTimer) clearInterval(this.typingTimer)
 			if (this.echoTimer) clearTimeout(this.echoTimer)
+			if (this._throttleTimer) clearInterval(this._throttleTimer)
+			if (this._wsFallbackTimer) clearTimeout(this._wsFallbackTimer)
 			this.typingTimer = null
 			this.echoTimer = null
+			this._throttleTimer = null
+			this._wsFallbackTimer = null
+			if (this.socketClient) {
+				try {
+					this.socketClient.destroy()
+				} catch (e) {}
+				this.socketClient = null
+			}
 			this.saveConfig()
 
 			// #ifdef H5
@@ -999,8 +1037,221 @@
 					this.typeReply(this.echo(text), [])
 				}, this.effectiveDelay())
 			},
+			/* ================= SocketTask 持久长连接与流式问答 ================= */
+			initSocket() {
+				if (this.socketClient) {
+					try {
+						this.socketClient.destroy()
+					} catch (e) {}
+					this.socketClient = null
+				}
+				this.socketClient = createChatSocketClient({
+					onStateChange: (state) => {
+						this.wsStatus = state
+					},
+					onMessage: (frame) => {
+						this.handleWsMessage(frame)
+					},
+					onError: () => {
+						// 内部已自动流转为 fallback / closed，并调度指数退避重连
+					}
+				})
+			},
+			handleWsMessage(frame) {
+				if (!frame || typeof frame !== 'object') return
+				const type = frame.type
+
+				if (type === 'welcome') {
+					if (Array.isArray(frame.models) && frame.models.length && (!this.models || !this.models.length)) {
+						this.models = frame.models
+					}
+					return
+				}
+
+				if (frame.reqId && frame.reqId !== this._currentWsReqId) {
+					return
+				}
+
+				if (type === 'refs') {
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						item.refs = this.normalizeRefs(frame.refs)
+						this.scrollToBottom('msg-' + item.id)
+					}
+					return
+				}
+
+				if (type === 'delta') {
+					const delta = frame.content || ''
+					if (!delta) return
+					this._pendingDelta = (this._pendingDelta || '') + delta
+					if (!this._throttleTimer) {
+						this._throttleTimer = setInterval(() => {
+							this.flushDelta()
+						}, 48)
+					}
+					return
+				}
+
+				if (type === 'done') {
+					if (this._throttleTimer) {
+						clearInterval(this._throttleTimer)
+						this._throttleTimer = null
+					}
+					this.flushDelta()
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						if (frame.reply && !item.content) {
+							item.content = frame.reply
+						}
+						if (frame.refs && (!item.refs || !item.refs.length)) {
+							item.refs = this.normalizeRefs(frame.refs)
+						}
+						item.typing = false
+						this.scrollToBottom('msg-' + item.id)
+					}
+					this._currentWsReqId = null
+					this._currentWsTargetMsgId = null
+					this.typingId = 0
+					this.requesting = false
+					this.typing = false
+					return
+				}
+
+				if (type === 'aborted') {
+					if (this._throttleTimer) {
+						clearInterval(this._throttleTimer)
+						this._throttleTimer = null
+					}
+					this.flushDelta()
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						item.typing = false
+						item.stopped = true
+						this.scrollToBottom('msg-' + item.id)
+					}
+					this._currentWsReqId = null
+					this._currentWsTargetMsgId = null
+					this.typingId = 0
+					this.requesting = false
+					this.typing = false
+					return
+				}
+
+				if (type === 'error') {
+					if (this._throttleTimer) {
+						clearInterval(this._throttleTimer)
+						this._throttleTimer = null
+					}
+					const targetId = this._currentWsTargetMsgId
+					const item = this.messageList.find((m) => m.id === targetId)
+					this._currentWsReqId = null
+					this._currentWsTargetMsgId = null
+					this.typingId = 0
+					this.requesting = false
+					this.typing = false
+
+					if (item && item.content) {
+						item.typing = false
+						uni.showToast({ title: frame.message || '回复中断', icon: 'none' })
+					} else {
+						if (targetId) this.removeMessage(targetId)
+						this.replyOnlineHttp(this._currentSendText || '')
+					}
+				}
+			},
+			flushDelta() {
+				if (!this._pendingDelta) return
+				const chunk = this._pendingDelta
+				this._pendingDelta = ''
+				const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+				if (item) {
+					item.content = (item.content || '') + chunk
+					item.typing = true
+					this.scrollToBottom('msg-' + item.id)
+				}
+			},
+			sendViaWebSocket(text) {
+				try {
+					const reqId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+					this._currentWsReqId = reqId
+					this._pendingDelta = ''
+					this.requesting = true
+
+					// 立即挂载 AI 专属气泡，展示思考与流式吐字状态
+					const targetId = this.pushMessage('ai', '', { typing: true, refs: [] })
+					this._currentWsTargetMsgId = targetId
+					this.typingId = targetId
+					this.typing = false
+
+					const payload = {
+						type: 'chat',
+						reqId: reqId,
+						model: this.currentModel,
+						enableRag: !!this.config.enableRag,
+						messages: this.buildHistory(),
+						options: {
+							temperature: this.config.temperature,
+							maxTokens: this.config.maxTokens,
+							systemPrompt: this.config.systemPrompt
+						}
+					}
+
+					const ok = this.socketClient.send(payload)
+					if (!ok) {
+						this.removeMessage(targetId)
+						this._currentWsReqId = null
+						this._currentWsTargetMsgId = null
+						this.typingId = 0
+						this.requesting = false
+						return false
+					}
+
+					// 3.5s 保护性兜底：若超时未收到任何 refs 或 delta 且已中断，无缝切入 HTTP
+					if (this._wsFallbackTimer) clearTimeout(this._wsFallbackTimer)
+					this._wsFallbackTimer = setTimeout(() => {
+						this._wsFallbackTimer = null
+						if (this._currentWsReqId === reqId && !this._pendingDelta) {
+							const current = this.messageList.find((m) => m.id === targetId)
+							if (current && !current.content && (!current.refs || !current.refs.length)) {
+								this.removeMessage(targetId)
+								this._currentWsReqId = null
+								this._currentWsTargetMsgId = null
+								this.typingId = 0
+								this.requesting = false
+								this.replyOnlineHttp(text)
+							}
+						}
+					}, 3500)
+
+					return true
+				} catch (e) {
+					return false
+				}
+			},
 			async replyOnline(text) {
+				this._currentSendText = text
+				const isCustom = this.config.engine === 'llm' && this.config.providerMode === 'custom'
+
+				// 1. 若为自定义供应商模式 (BYOK)，直接经 requestExternal HTTP 走对应 OpenAI / Anthropic 协议
+				if (isCustom) {
+					await this.replyOnlineHttp(text)
+					return
+				}
+
+				// 2. 云端托管模式：若 SocketTask 长连接处于 open 状态，优先走持久长连接流式问答
+				if (this.socketClient && this.socketClient.getState() === 'open') {
+					const sent = this.sendViaWebSocket(text)
+					if (sent) return
+				}
+
+				// 3. 长连接未就绪或发送失败：自动无缝回退 HTTP POST /api/ai/chat
+				await this.replyOnlineHttp(text)
+			},
+			async replyOnlineHttp(text) {
 				this.requesting = true
+				this.typing = true
+				this.scrollToBottom('msg-typing')
 				try {
 					const isCustom = this.config.engine === 'llm' && this.config.providerMode === 'custom'
 					const customProvider = isCustom ? {
@@ -1092,6 +1343,32 @@
 				this.typingId = 0
 			},
 			stopGeneration() {
+				if (this._wsFallbackTimer) {
+					clearTimeout(this._wsFallbackTimer)
+					this._wsFallbackTimer = null
+				}
+				if (this._currentWsReqId && this.socketClient) {
+					try {
+						this.socketClient.send({
+							type: 'abort',
+							reqId: this._currentWsReqId
+						})
+					} catch (e) {}
+				}
+				if (this._throttleTimer) {
+					clearInterval(this._throttleTimer)
+					this._throttleTimer = null
+				}
+				this.flushDelta()
+				if (this._currentWsTargetMsgId) {
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						item.typing = false
+						item.stopped = true
+					}
+					this._currentWsReqId = null
+					this._currentWsTargetMsgId = null
+				}
 				if (this.typingId) {
 					if (this.typingTimer) {
 						clearInterval(this.typingTimer)
@@ -1117,6 +1394,8 @@
 					} catch (e) {}
 					this.currentTask = null
 				}
+				this.requesting = false
+				this.typing = false
 			},
 			retry(item) {
 				const text = item.retryText || ''
@@ -1247,6 +1526,103 @@
 		font-weight: 700;
 		color: #ffffff;
 		letter-spacing: 1px;
+	}
+
+	.header-sub-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		margin-top: 3px;
+		overflow: hidden;
+	}
+
+	.header-sub-sep {
+		color: rgba(255, 255, 255, 0.4);
+		font-size: 11px;
+	}
+
+	.header-sub-text {
+		font-size: 11.5px;
+		color: #A3DFEA;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		max-width: 140px;
+	}
+
+	.ws-status-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 7px;
+		border-radius: 10px;
+		font-size: 10.5px;
+		line-height: 1;
+		background: rgba(255, 255, 255, 0.12);
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+
+	.ws-status-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		flex-shrink: 0;
+	}
+
+	/* open 状态：翠绿呼吸圆点 TCP 长连接在线 */
+	.ws-status-badge.is-open {
+		background: rgba(16, 185, 129, 0.2);
+		color: #6ee7b7;
+		border: 1px solid rgba(16, 185, 129, 0.4);
+	}
+	.ws-status-badge.is-open .ws-status-dot {
+		background-color: #10b981;
+		box-shadow: 0 0 6px #10b981;
+		animation: dot-pulse 2s infinite ease-in-out;
+	}
+
+	/* connecting / reconnecting 状态：琥珀圆点 长连接同步中… */
+	.ws-status-badge.is-connecting {
+		background: rgba(245, 158, 11, 0.2);
+		color: #fcd34d;
+		border: 1px solid rgba(245, 158, 11, 0.4);
+	}
+	.ws-status-badge.is-connecting .ws-status-dot {
+		background-color: #f59e0b;
+		box-shadow: 0 0 5px #f59e0b;
+	}
+
+	/* 回退 / 兼容状态：冰蓝圆点 HTTP 兼容通道 */
+	.ws-status-badge.is-fallback {
+		background: rgba(56, 189, 248, 0.16);
+		color: #bae6fd;
+		border: 1px solid rgba(56, 189, 248, 0.32);
+	}
+	.ws-status-badge.is-fallback .ws-status-dot {
+		background-color: #38bdf8;
+	}
+
+	/* 离线复读状态：灰蓝圆点 离线复读引擎 */
+	.ws-status-badge.is-offline {
+		background: rgba(148, 163, 184, 0.2);
+		color: #cbd5e1;
+		border: 1px solid rgba(148, 163, 184, 0.32);
+	}
+	.ws-status-badge.is-offline .ws-status-dot {
+		background-color: #94a3b8;
+	}
+
+	@keyframes dot-pulse {
+		0%, 100% {
+			transform: scale(1);
+			opacity: 1;
+		}
+		50% {
+			transform: scale(1.35);
+			opacity: 0.65;
+		}
 	}
 
 	.header-sub {

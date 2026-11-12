@@ -1,8 +1,9 @@
-import { request } from '@/utils/request.js'
+import { request, requestExternal, createAiSocketClient } from '@/utils/request.js'
 import { SERVER_ORIGIN } from '@/config/env.js'
 
 /**
- * AI 接口（支持云端托管模型与自定义供应商 BYOK 灵活接入）。
+ * AI 接口（支持持久 TCP SocketTask 长连接流式问答、云端托管与自定义供应商 BYOK 灵活接入）。
+ * 所有网络请求一律经 utils/request.js 统一出口，严禁裸调用 uni.request。
  */
 
 /** 语音播报的文本上限：URL 传参不能太长，超出的部分在朗读端自行裁剪 */
@@ -41,9 +42,17 @@ export function fetchModels() {
 }
 
 /**
- * 前端直连自定义供应商对话（OpenAI / Anthropic 协议回退）。
+ * 创建 AI 问答 SocketTask 独立长连接客户端（单通道、心跳保活、断线重连）。
  */
-function directCustomChat(messages, options = {}) {
+export function createChatSocketClient(callbacks = {}) {
+	return createAiSocketClient(callbacks)
+}
+
+/**
+ * 前端直连自定义供应商对话（OpenAI / Anthropic 协议直连）。
+ * 统一经 requestExternal 出口。
+ */
+async function directCustomChat(messages, options = {}) {
 	const customProvider = options.customProvider || {}
 	const baseUrl = String(customProvider.baseUrl || '').replace(/\/+$/, '')
 	const protocol = customProvider.protocol || 'openai'
@@ -87,46 +96,33 @@ function directCustomChat(messages, options = {}) {
 		}
 	}
 
-	return new Promise((resolve, reject) => {
-		const task = uni.request({
-			url: url,
-			method: 'POST',
-			header: header,
-			data: data,
-			timeout: 70000,
-			success(res) {
-				const status = res.statusCode || 0
-				if (status >= 200 && status < 300) {
-					const resData = res.data
-					let reply = ''
-					if (protocol === 'anthropic') {
-						reply = (resData && resData.content && resData.content[0] && resData.content[0].text) || ''
-					} else {
-						reply = (resData && resData.choices && resData.choices[0] && resData.choices[0].message && resData.choices[0].message.content) || ''
-					}
-					resolve({ reply: reply, refs: [] })
-				} else {
-					const msg = (res.data && res.data.error && (res.data.error.message || res.data.error)) || ('HTTP ' + status)
-					reject(new Error(msg))
-				}
-			},
-			fail(err) {
-				const msg = (err && err.errMsg) || '自定义网关网络异常'
-				if (/abort/i.test(msg)) {
-					const e = new Error('已停止生成')
-					e.aborted = true
-					reject(e)
-					return
-				}
-				reject(new Error(msg))
-			}
-		})
-		if (typeof options.onTask === 'function') options.onTask(task)
+	const res = await requestExternal({
+		url: url,
+		method: 'POST',
+		header: header,
+		data: data,
+		timeout: 70000,
+		onTask: options.onTask
 	})
+
+	const status = res.statusCode || 0
+	if (status >= 200 && status < 300) {
+		const resData = res.data
+		let reply = ''
+		if (protocol === 'anthropic') {
+			reply = (resData && resData.content && resData.content[0] && resData.content[0].text) || ''
+		} else {
+			reply = (resData && resData.choices && resData.choices[0] && resData.choices[0].message && resData.choices[0].message.content) || ''
+		}
+		return { reply: reply, refs: [] }
+	}
+
+	const msg = (res.data && res.data.error && (res.data.error.message || res.data.error)) || ('HTTP ' + status)
+	throw new Error(msg)
 }
 
 /**
- * 对话。
+ * 对话（HTTP 方式，同时作为 WebSocket 不可达时的无缝兜底通道）。
  * @param {Array<{role:string, content:string}>} messages 最近的有效上下文
  * @param {{model?:string, onTask?:Function, enableRag?:boolean, options?:object, customProvider?:object}} options
  */
@@ -160,8 +156,9 @@ export async function chat(messages, options = {}) {
 
 /**
  * 前端直连拉取模型列表回退。
+ * 统一经 requestExternal 出口。
  */
-function directFetchModels({ baseUrl = '', apiKey = '', protocol = 'openai' }) {
+async function directFetchModels({ baseUrl = '', apiKey = '', protocol = 'openai' }) {
 	const cleanBase = String(baseUrl || '').replace(/\/+$/, '')
 	const url = cleanBase + '/models'
 	const header = { 'Content-Type': 'application/json' }
@@ -171,38 +168,32 @@ function directFetchModels({ baseUrl = '', apiKey = '', protocol = 'openai' }) {
 		header['anthropic-version'] = '2023-06-01'
 	}
 
-	return new Promise((resolve, reject) => {
-		uni.request({
-			url: url,
-			method: 'GET',
-			header: header,
-			timeout: 12000,
-			success(res) {
-				const status = res.statusCode || 0
-				if (status >= 200 && status < 300) {
-					const body = res.data
-					let rawList = []
-					if (Array.isArray(body)) {
-						rawList = body
-					} else if (body && Array.isArray(body.data)) {
-						rawList = body.data
-					} else if (body && Array.isArray(body.models)) {
-						rawList = body.models
-					}
-					const list = rawList
-						.map(m => typeof m === 'string' ? m : (m && m.id ? m.id : ''))
-						.filter(Boolean)
-					resolve({ models: list })
-				} else {
-					const msg = (res.data && res.data.error && (res.data.error.message || res.data.error)) || ('HTTP ' + status)
-					reject(new Error(msg))
-				}
-			},
-			fail(err) {
-				reject(new Error((err && err.errMsg) || '拉取模型列表失败'))
-			}
-		})
+	const res = await requestExternal({
+		url: url,
+		method: 'GET',
+		header: header,
+		timeout: 12000
 	})
+
+	const status = res.statusCode || 0
+	if (status >= 200 && status < 300) {
+		const body = res.data
+		let rawList = []
+		if (Array.isArray(body)) {
+			rawList = body
+		} else if (body && Array.isArray(body.data)) {
+			rawList = body.data
+		} else if (body && Array.isArray(body.models)) {
+			rawList = body.models
+		}
+		const list = rawList
+			.map(m => typeof m === 'string' ? m : (m && m.id ? m.id : ''))
+			.filter(Boolean)
+		return { models: list }
+	}
+
+	const msg = (res.data && res.data.error && (res.data.error.message || res.data.error)) || ('HTTP ' + status)
+	throw new Error(msg)
 }
 
 /**
