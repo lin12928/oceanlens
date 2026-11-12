@@ -78,6 +78,7 @@ function videoCard(species) {
 		feedId: 'vid-' + summary.id,
 		cardType: 'video',
 		id: summary.id,
+		speciesId: summary.id,
 		title: summary.name + ' · 生态实录',
 		subtitle: funFact,
 		cover: summary.heroImage,
@@ -96,6 +97,7 @@ function biomeCard(biome) {
 		feedId: 'biome-' + biome.key,
 		cardType: 'biome',
 		key: biome.key,
+		biomeKey: biome.key,
 		title: biome.name,
 		subtitle: biome.subtitle,
 		badge: biome.badge,
@@ -128,13 +130,13 @@ function speciesCard(species) {
 	})
 }
 
-/** 24 个精选视频物种：热门物种 + 每类群代表 + 其余高亮物种 */
+/** 精选视频物种：热门物种 + 类群代表 + 其余有专属视频的物种（最多 36 个，全部必须有专属视频） */
 function representativeVideoSpecies() {
 	const rows = kb.getIndex().rows
 	const picked = []
 	const seen = new Set()
 	const add = (species) => {
-		if (!species || seen.has(species.id)) return
+		if (!species || seen.has(species.id) || !kb.pickVideo(species)) return
 		seen.add(species.id)
 		picked.push(species)
 	}
@@ -149,10 +151,10 @@ function representativeVideoSpecies() {
 	}
 
 	for (const species of rows) {
-		if (picked.length >= 24) break
-		if (species.local || kb.pickVideo(species)) add(species)
+		if (picked.length >= 36) break
+		add(species)
 	}
-	return picked.slice(0, 24)
+	return picked.slice(0, 36)
 }
 
 /** 按类群交错：先取每个类群第 1 个，再第 2 个，保证同类群不扎堆 */
@@ -213,7 +215,7 @@ function buildFeedPool(tab, seed) {
 	if (tab === 'local') {
 		const pool = []
 		for (const species of rows.filter((item) => item.local)) {
-			pool.push(videoCard(species))
+			if (kb.pickVideo(species)) pool.push(videoCard(species))
 			pool.push(speciesCard(species))
 		}
 		return shuffleList(pool, 'local:' + seed)

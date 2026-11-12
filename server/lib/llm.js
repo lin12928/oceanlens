@@ -78,6 +78,63 @@ async function requestText(url, options, timeoutMs, signal) {
 	}
 }
 
+/* ==================== 自动重试与热备 ==================== */
+
+const RETRY_STATUS = new Set([429, 502, 503, 504])
+const RETRY_DELAYS = [450, 950]
+
+function isFallbackConfigured() {
+	return !!(config.LLM_FALLBACK_BASE_URL && config.LLM_FALLBACK_API_KEY)
+}
+
+function isClientAbort(error, signal) {
+	if (error && error.code === 'CLIENT_ABORT') return true
+	return !!(signal && signal.aborted)
+}
+
+/** 网络类失败（连接重置/超时/fetch failed）才重试；4xx 参数错误不重试 */
+function isRetryableNetworkError(error) {
+	if (!error) return false
+	if (error.code === 'CLIENT_ABORT') return false
+	if (error.code === CODES.UPSTREAM || error.code === CODES.UPSTREAM_TIMEOUT) return true
+	const message = String(error.message || '')
+	return /ECONNRESET|ETIMEDOUT|fetch failed|socket|连接超时|网络/i.test(message)
+}
+
+function sleep(ms) {
+	return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * 网络异常与 429/502/503/504 自动退避重试（最多 2 次，间隔 450ms / 950ms）。
+ * 客户端主动取消时立即停止，不浪费上游额度。
+ */
+async function requestWithRetry(url, options, timeoutMs, signal, maxRetries = 2) {
+	let attempt = 0
+	while (true) {
+		if (signal && signal.aborted) throw abortError()
+		try {
+			const result = await requestText(url, options, timeoutMs, signal)
+			if (!result.ok && RETRY_STATUS.has(result.status) && attempt < maxRetries) {
+				console.log('[llm] retry ' + (attempt + 1) + '/' + maxRetries + ' after HTTP ' + result.status)
+				await sleep(RETRY_DELAYS[attempt] || 950)
+				attempt += 1
+				continue
+			}
+			return result
+		} catch (error) {
+			if (isClientAbort(error, signal)) throw abortError()
+			if (attempt < maxRetries && isRetryableNetworkError(error)) {
+				console.log('[llm] retry ' + (attempt + 1) + '/' + maxRetries + ' after ' + String(error.message || error).slice(0, 120))
+				await sleep(RETRY_DELAYS[attempt] || 950)
+				attempt += 1
+				continue
+			}
+			throw error
+		}
+	}
+}
+
 function upstreamDetail(body) {
 	if (!body) return ''
 	const inner = body.error || body
@@ -236,13 +293,10 @@ async function customChat({ provider, messages, model, systemPrompt, temperature
 	return { reply: reply.trim(), model: body.model || model }
 }
 
-/* ==================== 默认网关 ==================== */
+/* ==================== 默认网关 / 热备网关 ==================== */
 
-async function defaultChat({ sessionSeed, messages, model, signal, systemPrompt, temperature, maxTokens, allowEmptyReply }) {
-	if (!config.LLM_API_KEY) {
-		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
-	}
-
+async function primaryChat({ sessionSeed, messages, model, signal, systemPrompt, temperature, maxTokens, allowEmptyReply }) {
+	const timeout = isFallbackConfigured() ? Math.min(config.LLM_TIMEOUT, 18000) : config.LLM_TIMEOUT
 	const payload = {
 		model,
 		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
@@ -251,7 +305,7 @@ async function defaultChat({ sessionSeed, messages, model, signal, systemPrompt,
 	}
 	if (temperature !== undefined) payload.temperature = temperature
 
-	const result = await requestText(endpoint(), {
+	const result = await requestWithRetry(endpoint(), {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
@@ -260,7 +314,7 @@ async function defaultChat({ sessionSeed, messages, model, signal, systemPrompt,
 			'User-Agent': USER_AGENT
 		},
 		body: JSON.stringify(payload)
-	}, config.LLM_TIMEOUT, signal)
+	}, timeout, signal)
 
 	const body = parseJson(result.text)
 	if (!result.ok) {
@@ -273,13 +327,85 @@ async function defaultChat({ sessionSeed, messages, model, signal, systemPrompt,
 	if (!body) {
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回的不是 JSON', 502)
 	}
-	const choice = body.choices && body.choices[0]
-	const content = choice && choice.message && choice.message.content
-	if (typeof content !== 'string' || !content.trim()) {
+	const reply = parseReply('openai', body)
+	if (!reply.trim()) {
 		if (allowEmptyReply) return { reply: '', model: body.model || model }
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-	return { reply: content.trim(), model: body.model || model }
+	return { reply: reply.trim(), model: body.model || model }
+}
+
+/** 国内热备网关：OpenAI 兼容 /chat/completions，关闭 thinking 加速返回 */
+async function fallbackChat({ sessionSeed, messages, signal, systemPrompt, temperature, maxTokens, allowEmptyReply }) {
+	const payload = {
+		model: config.LLM_FALLBACK_MODEL,
+		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
+		max_tokens: Number(maxTokens) || config.LLM_MAX_TOKENS,
+		stream: false,
+		enable_thinking: false
+	}
+	if (temperature !== undefined) payload.temperature = temperature
+
+	const result = await requestWithRetry(apiUrl(config.LLM_FALLBACK_BASE_URL, '/chat/completions'), {
+		method: 'POST',
+		headers: {
+			'Content-Type': 'application/json',
+			Authorization: 'Bearer ' + config.LLM_FALLBACK_API_KEY,
+			'x-opencode-session': sessionId(sessionSeed || 'fallback'),
+			'User-Agent': USER_AGENT
+		},
+		body: JSON.stringify(payload)
+	}, config.LLM_TIMEOUT, signal, 1)
+
+	const body = parseJson(result.text)
+	if (!result.ok) {
+		throw new HttpError(
+			CODES.UPSTREAM,
+			'热备网关返回错误（HTTP ' + result.status + '）' + upstreamDetail(body),
+			502
+		)
+	}
+	if (!body) {
+		throw new HttpError(CODES.UPSTREAM, '热备网关返回的不是 JSON', 502)
+	}
+	const reply = parseReply('openai', body)
+	if (!reply.trim()) {
+		if (allowEmptyReply) return { reply: '', model: body.model || config.LLM_FALLBACK_MODEL }
+		throw new HttpError(CODES.UPSTREAM, '热备网关返回了空内容', 502)
+	}
+	return { reply: reply.trim(), model: body.model || config.LLM_FALLBACK_MODEL }
+}
+
+async function defaultChat(options) {
+	const signal = options.signal
+	let primaryError = null
+
+	if (config.LLM_API_KEY) {
+		try {
+			return await primaryChat(options)
+		} catch (error) {
+			if (isClientAbort(error, signal)) throw error
+			primaryError = error
+			console.log(
+				'[llm] primary gateway failed: ' + String(error.message || error).slice(0, 160) +
+				(isFallbackConfigured() ? '，切换热备网关' : '')
+			)
+		}
+	}
+
+	if (isFallbackConfigured() && !(signal && signal.aborted)) {
+		try {
+			return await fallbackChat(options)
+		} catch (error) {
+			if (isClientAbort(error, signal)) throw error
+			console.log('[llm] fallback gateway failed: ' + String(error.message || error).slice(0, 160))
+			if (primaryError) throw primaryError
+			throw error
+		}
+	}
+
+	if (primaryError) throw primaryError
+	throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
 }
 
 /**
@@ -370,7 +496,7 @@ async function testProvider({ baseUrl, apiKey, protocol, model, sessionSeed }) {
 			messages: [{ role: 'user', content: 'ping' }],
 			model: model && isModelAllowed(model) ? model : config.LLM_MODEL,
 			systemPrompt: resolveSystemPrompt(''),
-			maxTokens: 8,
+			maxTokens: 24,
 			allowEmptyReply: true
 		})
 		return {
@@ -406,7 +532,7 @@ async function testProvider({ baseUrl, apiKey, protocol, model, sessionSeed }) {
 		messages: [{ role: 'user', content: 'ping' }],
 		model: testModel,
 		systemPrompt: resolveSystemPrompt(''),
-		maxTokens: 8,
+		maxTokens: 24,
 		allowEmptyReply: true
 	})
 	return {

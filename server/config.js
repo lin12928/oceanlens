@@ -83,7 +83,17 @@ module.exports = {
 		process.env.LLM_SYSTEM_PROMPT ||
 		'你是「海洋生物知识助手」，用简洁友好的中文回答海洋生物相关问题。',
 	LLM_TIMEOUT: Number(process.env.LLM_TIMEOUT) || 60000,
-	LLM_MAX_TOKENS: Number(process.env.LLM_MAX_TOKENS) || 800,
+	LLM_MAX_TOKENS: Number(process.env.LLM_MAX_TOKENS) || 1600,
+	// 备用大模型网关（热备容灾）：主网关超时/5xx/网络重置时自动无缝切换
+	LLM_FALLBACK_BASE_URL: String(process.env.LLM_FALLBACK_BASE_URL || '').trim().replace(/\/+$/, ''),
+	LLM_FALLBACK_API_KEY: String(process.env.LLM_FALLBACK_API_KEY || '').trim(),
+	LLM_FALLBACK_MODEL: String(process.env.LLM_FALLBACK_MODEL || 'qwen3.6-plus').trim(),
+	// 多模态视觉识图增强（百炼 VL / OpenAI Vision 兼容）；未单独配置时复用备用网关
+	VISION_BASE_URL: String(process.env.VISION_BASE_URL || process.env.LLM_FALLBACK_BASE_URL || '')
+		.trim()
+		.replace(/\/+$/, ''),
+	VISION_API_KEY: String(process.env.VISION_API_KEY || process.env.LLM_FALLBACK_API_KEY || '').trim(),
+	VISION_MODEL: String(process.env.VISION_MODEL || 'qwen3.6-plus').trim(),
 	// 游客（未登录）AI 调用的全站每日总上限，防刷
 	AI_GUEST_DAILY_LIMIT: Number(process.env.AI_GUEST_DAILY_LIMIT) || 300,
 	VERSION: '1.0.0'
