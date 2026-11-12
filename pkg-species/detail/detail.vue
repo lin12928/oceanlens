@@ -23,26 +23,26 @@
 			<view class="theater">
 				<view class="theater-stage">
 					<!-- 视频模式 -->
-					<video v-if="videoReady && mediaMode === 'video' && !videoFailed" class="hero-video" :src="detail.videoUrl"
+					<video v-if="hasVideo && mediaMode === 'video'" class="hero-video" :src="detail.videoUrl"
 						:poster="detail.bigImage || detail.image" controls autoplay loop muted show-mute-btn object-fit="cover"
 						@play="onVideoPlay" @error="onVideoError"></video>
 
 					<!-- 图集模式 -->
 					<swiper v-else class="gallery-swiper" :current="currentImage" circular @change="onSwiperChange">
 						<swiper-item v-for="(img, index) in galleryImages" :key="index">
-							<image class="hero-img" :src="img.url" mode="aspectFill" @error="onGalleryError(index)"
-								@click="previewGallery(index)"></image>
+							<image class="hero-img" :class="{ 'ken-burns': index === currentImage }" :src="img.url" mode="aspectFill"
+								@error="onGalleryError(index)" @click="previewGallery(index)"></image>
 						</swiper-item>
 					</swiper>
 
 					<!-- 图集模式下的流光播放按钮 -->
-					<view v-if="videoReady && mediaMode !== 'video' && detail.videoUrl" class="flow-play" @click="switchMode('video')">
+					<view v-if="hasVideo && mediaMode !== 'video'" class="flow-play" @click="switchMode('video')">
 						<text class="flow-play-icon">▶</text>
 						<text class="flow-play-text">播放生态视频</text>
 					</view>
 
-					<!-- 毛玻璃切换胶囊 -->
-					<view class="mode-capsule">
+					<!-- 毛玻璃切换胶囊：只有存在专属短片时才露出「生态视频」 -->
+					<view class="mode-capsule" v-if="hasVideo">
 						<view class="mode-pill" :class="{ active: mediaMode === 'video' }" @click="switchMode('video')">
 							🎬 生态视频
 						</view>
@@ -116,7 +116,49 @@
 				</view>
 			</view>
 
-			<!-- 4. 野外观察与接触安全提示 -->
+			<!-- 4. 核心体征巨字焦点带（首屏黄金位置） -->
+			<view class="kpi-board" v-if="kpiItems.length">
+				<view class="kpi-grid">
+					<view class="kpi-cell" v-for="item in kpiItems" :key="item.label">
+						<text class="kpi-icon">{{ item.icon }}</text>
+						<text class="kpi-value">{{ item.value }}</text>
+						<text class="kpi-label">{{ item.label }}</text>
+					</view>
+				</view>
+				<view class="kpi-quick" v-if="quickFacts.length">
+					<view class="quick-item" v-for="item in quickFacts" :key="item.label">
+						<text class="quick-icon">{{ item.icon }}</text>
+						<text class="quick-label">{{ item.label }}</text>
+						<text class="quick-value">{{ item.value }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 5. 博物志一句话高光导读 -->
+			<view class="spotlight" v-if="detail.summary">
+				<text class="spotlight-quote">❝</text>
+				<text class="spotlight-text">{{ detail.summary }}</text>
+			</view>
+
+			<!-- 6. 3 秒野外辨认焦点卡（从长文区提权到首屏） -->
+			<view class="section focus-section" v-if="identifyTips.length">
+				<view class="section-title">
+					<text class="section-bar"></text>
+					<text>3 秒野外辨认</text>
+					<text class="focus-hint">看这几处就够了</text>
+				</view>
+				<view class="tip-compare">
+					<view class="tip-card" v-for="(tip, index) in identifyTips" :key="index">
+						<view class="tip-head">
+							<text class="tip-badge">辨认点 {{ pad(index + 1) }}</text>
+							<text class="tip-tag">{{ index === 0 ? '最容易注意到' : '进一步确认' }}</text>
+						</view>
+						<text class="tip-text">{{ tip }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 7. 野外观察与接触安全提示 -->
 			<view class="safety-banner" v-if="safety" :style="{ backgroundColor: safety.bg, borderColor: safety.color }">
 				<view class="safety-head">
 					<view class="safety-mark" :style="{ backgroundColor: safety.color }">
@@ -212,22 +254,6 @@
 				</scroll-view>
 			</view>
 
-			<!-- 9. 野外辨认特征对比卡 -->
-			<view class="section" v-if="identifyTips.length">
-				<view class="section-title">
-					<text class="section-bar"></text>
-					<text>野外辨认特征</text>
-				</view>
-				<view class="tip-compare">
-					<view class="tip-card" v-for="(tip, index) in identifyTips" :key="index">
-						<view class="tip-head">
-							<text class="tip-index">{{ pad(index + 1) }}</text>
-							<text class="tip-tag">{{ index === 0 ? '最容易注意到' : '进一步确认' }}</text>
-						</view>
-						<text class="tip-text">{{ tip }}</text>
-					</view>
-				</view>
-			</view>
 
 			<!-- 10. 详细介绍等文字段 -->
 			<view class="section" v-if="introText || detail.descriptionNodes">
@@ -273,7 +299,7 @@
 					<text>趣味冷知识</text>
 				</view>
 				<view class="fact-card" v-for="(fact, index) in funFacts" :key="index">
-					<text class="fact-index">{{ pad(index + 1) }}</text>
+					<text class="fact-badge">💡 NO.{{ index + 1 }}</text>
 					<text class="fact-text">{{ fact }}</text>
 				</view>
 			</view>
@@ -311,6 +337,53 @@
 
 			<view class="page-sign">内容用于课程演示 · 生物信息以野外观察为准</view>
 		</template>
+
+		<!-- 物种科普名片分享弹层 -->
+		<view class="share-mask" v-if="shareVisible" @click="closeShare">
+			<view class="share-sheet" @click.stop>
+				<view class="share-head">
+					<text class="share-title">物种科普名片</text>
+					<text class="share-close" @click="closeShare">✕</text>
+				</view>
+
+				<!-- 名片预览 -->
+				<view class="card-preview">
+					<image class="card-cover" :src="detail.bigImage || detail.image" mode="aspectFill"
+						@error="onCardCoverError"></image>
+					<view class="card-mask"></view>
+					<view class="card-top">
+						<view class="card-brand">观海识物</view>
+						<IucnBadge :code="detail.iucn && detail.iucn.code" :label="detail.iucn && detail.iucn.label"
+							size="sm"></IucnBadge>
+					</view>
+					<view class="card-info">
+						<text class="card-name">{{ detail.name }}</text>
+						<text class="card-latin">{{ detail.latinName }}</text>
+						<view class="card-pills">
+							<text class="card-pill" v-if="detail.habitatZone">{{ detail.habitatZone.name }}</text>
+							<text class="card-pill" v-if="cardLength">体长 {{ cardLength }}</text>
+							<text class="card-pill" v-if="cardDepth">水深 {{ cardDepth }}</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="card-fact" v-if="shareFact">
+					<text class="fact-mark">💡</text>
+					<text class="fact-line">{{ shareFact }}</text>
+				</view>
+
+				<view class="card-sign">观海识物 · 潮间带至深海 AI 生态图鉴</view>
+
+				<view class="share-actions">
+					<view class="share-btn ghost" @click="copyShareCard">
+						<text>📋 复制精美科普文案</text>
+					</view>
+					<view class="share-btn primary" @click="nativeShare">
+						<text>📤 系统原生分享</text>
+					</view>
+				</view>
+			</view>
+		</view>
 	</view>
 </template>
 
@@ -326,12 +399,6 @@
 	import { toast } from '@/utils/toast.js'
 	import { stop } from '@/utils/tts.js'
 
-	/**
-	 * 生态视频资源是否已就绪（WP9d 会在 server/seed/media/videos 下生成分类视频）。
-	 * 还没产出时不要渲染 <video>：否则每次进详情页都会打一条 404，
-	 * 现在改成"点了视频按钮给友好提示、留在图集"，等视频落地后把这里改 true 即可。
-	 */
-	const VIDEO_READY = true
 
 	/** IUCN 七个等级（从轻到重），用于横向游标尺 */
 	const IUCN_SCALE = [
@@ -367,14 +434,66 @@
 				favorited: false,
 				// 双模剧场：默认图集；有视频时用户可以切过去，视频报错自动退回
 				mediaMode: 'gallery',
-				videoReady: VIDEO_READY,
 				videoFailed: false,
+				shareVisible: false,
 				scrolled: false,
 				iucnScale: IUCN_SCALE,
 				depthBands: DEPTH_BANDS
 			}
 		},
 		computed: {
+			/** 有没有这个物种自己的短片：有才露出视频能力，没有就纯图集 */
+			hasVideo() {
+				return Boolean(this.detail && this.detail.videoUrl && !this.videoFailed)
+			},
+			/** 首屏四宫格硬指标：过滤空值与"资料暂缺" */
+			kpiItems() {
+				const stats = (this.detail && this.detail.stats) || {}
+				const legacy = (this.detail && this.detail.legacyStats) || {}
+				const pick = (value, legacyKey) => {
+					if (value && String(value).trim() && String(value).trim() !== '资料暂缺') return String(value).trim()
+					const fallback = legacyKey && legacy[legacyKey] ? String(legacy[legacyKey]).trim() : ''
+					return fallback === '资料暂缺' ? '' : fallback
+				}
+				const items = [
+					{ icon: '📏', label: '体长规格', value: pick(stats.length, '体长') },
+					{ icon: '⚖️', label: '体重范围', value: pick(stats.weight, '体重') },
+					{ icon: '🌊', label: '栖息深度', value: pick(stats.depth, '深度') },
+					{ icon: '⏳', label: '自然寿命', value: pick(stats.lifespan, '寿命') }
+				]
+				return items.filter((item) => item.value)
+			},
+			/** 分布与食性速览条 */
+			quickFacts() {
+				const stats = (this.detail && this.detail.stats) || {}
+				const legacy = (this.detail && this.detail.legacyStats) || {}
+				const pick = (value, legacyKey) => {
+					if (value && String(value).trim() && String(value).trim() !== '资料暂缺') return String(value).trim()
+					const fallback = legacyKey && legacy[legacyKey] ? String(legacy[legacyKey]).trim() : ''
+					return fallback === '资料暂缺' ? '' : fallback
+				}
+				const items = [
+					{ icon: '🧭', label: '分布海域', value: pick(stats.habitat || stats.distribution, '分布') },
+					{ icon: '🍽️', label: '食性特征', value: pick(stats.diet, '食性') }
+				]
+				return items.filter((item) => item.value)
+			},
+			/** 名片里的体长/水深亮点 */
+			cardLength() {
+				const stats = (this.detail && this.detail.stats) || {}
+				return (stats.length && String(stats.length).trim()) || ''
+			},
+			cardDepth() {
+				const stats = (this.detail && this.detail.stats) || {}
+				return (stats.depth && String(stats.depth).trim()) || ''
+			},
+			/** 名片与分享文案里的一条精选冷知识 */
+			shareFact() {
+				const detail = this.detail
+				if (!detail) return ''
+				if (Array.isArray(detail.funFacts) && detail.funFacts.length) return detail.funFacts[0]
+				return ''
+			},
 			aliases() {
 				return (this.detail && Array.isArray(this.detail.aliases) ? this.detail.aliases : []).slice(0, 4)
 			},
@@ -550,8 +669,9 @@
 				try {
 					this.detail = await fetchSpeciesDetail(id)
 					this.currentImage = 0
-					this.mediaMode = 'gallery'
 					this.videoFailed = false
+					// 有专属短片才默认进视频模式，否则安静地展示图集
+					this.mediaMode = this.detail && this.detail.videoUrl ? 'video' : 'gallery'
 					this.syncFavorite()
 				} catch (e) {
 					this.detail = null
@@ -563,17 +683,17 @@
 			/** 切换「生态视频 / 高清图集」；视频不可用时给出提示并留在图集 */
 			switchMode(mode) {
 				if (mode === 'video') {
-					if (!this.videoReady || !this.detail || !this.detail.videoUrl) {
-						uni.showToast({ title: '该物种的生态视频还在制作中', icon: 'none' })
-						return
-					}
-					if (this.videoFailed) {
-						uni.showToast({ title: '视频加载失败，已切回图集', icon: 'none' })
+					if (!this.hasVideo) {
+						uni.showToast({ title: '该物种暂无专属短片', icon: 'none' })
 						return
 					}
 					stop()
 				}
 				this.mediaMode = mode
+			},
+			onCardCoverError() {
+				// 名片封面失败时退回占位图，不影响分享
+				if (this.detail) this.detail = Object.assign({}, this.detail, { bigImage: '/static/species/placeholder-1.png' })
 			},
 			/** 视频开播：自动停掉正在朗读的语音，避免两路声音打架 */
 			onVideoPlay() {
@@ -623,46 +743,90 @@
 				if (!item || !item.id) return
 				go(ROUTES.DETAIL + '?id=' + item.id)
 			},
+			/** 打开物种科普名片弹层（不再直接调 uni.shareWithSystem，避免 HTML5+ share 模块报错） */
 			shareSpecies() {
 				if (!this.detail) return
-				const name = this.detail.name
-				const category = this.detail.groupName || this.detail.category || ''
-				const text = name + '（' + category + '）— ' + APP_INFO.name
+				stop()
+				this.shareVisible = true
+			},
+			closeShare() {
+				this.shareVisible = false
+			},
+			/** 名片正文：排版整齐，粘贴到微信/QQ 也能直接看 */
+			buildShareText() {
+				const detail = this.detail
+				if (!detail) return ''
+				const lines = []
+				lines.push('【观海识物 · 物种科普名片】')
+				lines.push(detail.name + (detail.latinName ? '（' + detail.latinName + '）' : ''))
+				if (detail.groupName) lines.push('分类：' + detail.groupName)
+				if (detail.habitatZone) lines.push('生境：' + detail.habitatZone.name)
+				if (detail.iucn && detail.iucn.code) lines.push('保护等级：' + detail.iucn.code + ' · ' + detail.iucn.label)
+				const stats = detail.stats || {}
+				if (stats.length) lines.push('体长：' + stats.length)
+				if (stats.weight) lines.push('体重：' + stats.weight)
+				if (stats.depth) lines.push('栖息深度：' + stats.depth)
+				if (stats.lifespan) lines.push('寿命：' + stats.lifespan)
+				if (this.shareFact) lines.push('冷知识：' + this.shareFact)
+				if (detail.summary) lines.push('简介：' + detail.summary)
+				lines.push('—— 观海识物 · 潮间带至深海 AI 生态图鉴')
+				return lines.join('\n')
+			},
+			/** 按钮一：复制名片全文 */
+			copyShareCard() {
+				uni.setClipboardData({
+					data: this.buildShareText(),
+					success: () => toast('已复制物种名片，快去粘贴分享吧'),
+					fail: () => toast('复制失败，可长按名片文字手动选择')
+				})
+			},
+			/**
+			 * 按钮二：系统原生分享。
+			 * App 端直接走 plus.android 的 Intent.ACTION_SEND，绕开 HTML5+ Share 模块校验；
+			 * 任何异常都静默回退到剪贴板，绝不把原生报错弹给用户。
+			 */
+			nativeShare() {
 				// #ifdef APP-PLUS
-				this.shareWithSystem(text)
+				const ok = this.shareByAndroidIntent(this.buildShareText())
+				if (!ok) this.copyShareCard()
 				// #endif
 				// #ifdef H5
-				this.shareInBrowser(text)
+				this.shareInBrowser()
 				// #endif
 				// #ifndef APP-PLUS || H5
-				this.copyShareText(text)
+				this.copyShareCard()
 				// #endif
 			},
 			// #ifdef APP-PLUS
-			/** App：调系统分享面板，失败退回复制（N2） */
-			shareWithSystem(text) {
-				uni.shareWithSystem({
-					type: 'text',
-					summary: text,
-					success: () => {},
-					fail: () => this.copyShareText(text)
-				})
+			/** Android 系统分享面板；返回 false 表示没成功，由调用方回退 */
+			shareByAndroidIntent(text) {
+				try {
+					if (typeof plus === 'undefined' || !plus.android) return false
+					const main = plus.android.runtimeMainActivity()
+					const Intent = plus.android.importClass('android.content.Intent')
+					const intent = new Intent()
+					intent.setAction(Intent.ACTION_SEND)
+					intent.setType('text/plain')
+					intent.putExtra(Intent.EXTRA_TEXT, text)
+					const chooser = Intent.createChooser(intent, '分享物种科普名片')
+					main.startActivity(chooser)
+					return true
+				} catch (e) {
+					return false
+				}
 			},
 			// #endif
 			// #ifdef H5
-			/** H5：浏览器支持 navigator.share 就用系统分享，否则复制 */
-			shareInBrowser(text) {
+			/** 浏览器：支持 navigator.share 调起系统分享，否则复制名片 */
+			shareInBrowser() {
+				const text = this.buildShareText()
 				if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-					navigator.share({ title: APP_INFO.name, text: text }).catch(() => this.copyShareText(text))
+					navigator.share({ title: this.detail.name, text: text }).catch(() => this.copyShareCard())
 					return
 				}
-				this.copyShareText(text)
+				this.copyShareCard()
 			},
 			// #endif
-			/** 所有端的兜底：复制分享文案（setClipboardData 自带已复制提示） */
-			copyShareText(text) {
-				uni.setClipboardData({ data: text })
-			},
 			/** 展示图全屏预览：多图可左右切换，从点击的那张开始 */
 			previewGallery(index) {
 				const urls = this.galleryImages.map((item) => item.url).filter(Boolean)
@@ -741,6 +905,21 @@
 	.hero-img {
 		width: 100%;
 		height: 520rpx;
+	}
+
+	/* 纪录片式微缩放：让静态大图也有呼吸感 */
+	.hero-img.ken-burns {
+		animation: kenBurns 12s ease-in-out infinite alternate;
+	}
+
+	@keyframes kenBurns {
+		from {
+			transform: scale(1);
+		}
+
+		to {
+			transform: scale(1.06);
+		}
 	}
 
 	.mode-capsule {
@@ -1059,11 +1238,12 @@
 
 	/* 通用区块 */
 	.section {
-		margin: 20rpx 20rpx 0;
-		padding: 24rpx;
-		background-color: #FFFFFF;
-		border-radius: 20rpx;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		margin: 28rpx 22rpx 0;
+		padding: 26rpx;
+		border-radius: 22rpx;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
+		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 	}
 
 	.section-title {
@@ -1472,5 +1652,324 @@
 		text-align: center;
 		font-size: 20rpx;
 		color: #B0C0CE;
+	}
+	/* ================= 核心体征巨字焦点带 ================= */
+	.kpi-board {
+		margin: 22rpx 22rpx 0;
+		padding: 24rpx 22rpx 20rpx;
+		border-radius: 22rpx;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.97) 0%, rgba(228, 246, 251, 0.95) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.18);
+		box-shadow: 0 14rpx 32rpx rgba(7, 42, 64, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+	}
+
+	.kpi-grid {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 14rpx;
+	}
+
+	.kpi-cell {
+		display: flex;
+		flex-direction: column;
+		gap: 4rpx;
+		padding: 18rpx 16rpx;
+		border-radius: 16rpx;
+		background: rgba(255, 255, 255, 0.72);
+		border: 1rpx solid rgba(14, 140, 158, 0.12);
+	}
+
+	.kpi-icon {
+		font-size: 26rpx;
+	}
+
+	.kpi-value {
+		font-size: 34rpx;
+		font-weight: 700;
+		line-height: 1.3;
+		color: #086778;
+		word-break: break-all;
+	}
+
+	.kpi-label {
+		font-size: 20rpx;
+		color: #7C93A5;
+	}
+
+	.kpi-quick {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 20rpx;
+		margin-top: 16rpx;
+		padding-top: 16rpx;
+		border-top: 1rpx dashed rgba(14, 140, 158, 0.24);
+	}
+
+	.quick-item {
+		display: flex;
+		align-items: baseline;
+		gap: 6rpx;
+		min-width: 0;
+	}
+
+	.quick-icon {
+		font-size: 22rpx;
+	}
+
+	.quick-label {
+		font-size: 20rpx;
+		color: #7C93A5;
+		flex-shrink: 0;
+	}
+
+	.quick-value {
+		font-size: 22rpx;
+		font-weight: 600;
+		color: #17505E;
+	}
+
+	/* ================= 一句话高光导读 ================= */
+	.spotlight {
+		position: relative;
+		margin: 22rpx 22rpx 0;
+		padding: 26rpx 26rpx 26rpx 34rpx;
+		border-radius: 20rpx;
+		overflow: hidden;
+		background: linear-gradient(150deg, rgba(226, 246, 251, 0.96) 0%, rgba(243, 252, 254, 0.96) 100%);
+		border: 1rpx solid rgba(14, 140, 158, 0.14);
+		box-shadow: 0 10rpx 26rpx rgba(7, 42, 64, 0.06);
+	}
+
+	/* 左侧青蓝渐变竖条 */
+	.spotlight::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: 6rpx;
+		background: linear-gradient(180deg, #0E8C9E 0%, #6FD3E3 100%);
+	}
+
+	.spotlight-quote {
+		font-size: 44rpx;
+		line-height: 1;
+		color: rgba(14, 140, 158, 0.32);
+	}
+
+	.spotlight-text {
+		display: block;
+		margin-top: 6rpx;
+		font-size: 30rpx;
+		font-weight: 600;
+		line-height: 1.72;
+		color: #0B3D48;
+	}
+
+	/* ================= 3 秒辨认焦点卡 ================= */
+	.focus-section .focus-hint {
+		margin-left: auto;
+		font-size: 20rpx;
+		font-weight: 500;
+		color: #0E8C9E;
+		background-color: rgba(14, 140, 158, 0.1);
+		padding: 4rpx 14rpx;
+		border-radius: 999rpx;
+	}
+
+	.tip-badge {
+		font-size: 21rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+		padding: 5rpx 16rpx;
+		border-radius: 999rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #17606E 100%);
+		box-shadow: 0 6rpx 14rpx rgba(14, 140, 158, 0.28);
+	}
+
+	/* 冷知识徽章 */
+	.fact-badge {
+		font-size: 20rpx;
+		font-weight: 700;
+		color: #08202F;
+		background-color: rgba(111, 211, 227, 0.92);
+		padding: 4rpx 14rpx;
+		border-radius: 999rpx;
+		margin-right: 14rpx;
+		flex-shrink: 0;
+	}
+
+	/* ================= 科普名片分享弹层 ================= */
+	.share-mask {
+		position: fixed;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 999;
+		display: flex;
+		align-items: flex-end;
+		background-color: rgba(3, 14, 22, 0.62);
+	}
+
+	.share-sheet {
+		width: 100%;
+		padding: 24rpx 26rpx 34rpx;
+		border-radius: 28rpx 28rpx 0 0;
+		background: linear-gradient(170deg, #F7FCFD 0%, #E5F5F9 100%);
+	}
+
+	.share-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 18rpx;
+	}
+
+	.share-title {
+		font-size: 30rpx;
+		font-weight: 700;
+		color: #0A2438;
+	}
+
+	.share-close {
+		font-size: 28rpx;
+		color: #7C93A5;
+		padding: 0 8rpx;
+	}
+
+	.card-preview {
+		position: relative;
+		height: 320rpx;
+		border-radius: 20rpx;
+		overflow: hidden;
+		background-color: #0C4A60;
+	}
+
+	.card-cover {
+		width: 100%;
+		height: 320rpx;
+	}
+
+	.card-mask {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background: linear-gradient(180deg, rgba(7, 30, 46, 0.15) 0%, rgba(7, 30, 46, 0.88) 100%);
+	}
+
+	.card-top {
+		position: absolute;
+		left: 20rpx;
+		right: 20rpx;
+		top: 18rpx;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.card-brand {
+		font-size: 20rpx;
+		letter-spacing: 3rpx;
+		color: rgba(255, 255, 255, 0.92);
+		background-color: rgba(7, 30, 46, 0.4);
+		padding: 4rpx 14rpx;
+		border-radius: 999rpx;
+	}
+
+	.card-info {
+		position: absolute;
+		left: 22rpx;
+		right: 22rpx;
+		bottom: 20rpx;
+		display: flex;
+		flex-direction: column;
+		gap: 4rpx;
+	}
+
+	.card-name {
+		font-size: 40rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+	}
+
+	.card-latin {
+		font-size: 21rpx;
+		font-style: italic;
+		color: rgba(255, 255, 255, 0.8);
+	}
+
+	.card-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10rpx;
+		margin-top: 6rpx;
+	}
+
+	.card-pill {
+		font-size: 18rpx;
+		color: #EAF9FC;
+		background-color: rgba(255, 255, 255, 0.18);
+		padding: 3rpx 12rpx;
+		border-radius: 999rpx;
+	}
+
+	.card-fact {
+		display: flex;
+		gap: 10rpx;
+		margin-top: 16rpx;
+		padding: 16rpx 18rpx;
+		border-radius: 16rpx;
+		background-color: rgba(255, 255, 255, 0.78);
+		border: 1rpx solid rgba(14, 140, 158, 0.14);
+	}
+
+	.fact-mark {
+		font-size: 22rpx;
+	}
+
+	.fact-line {
+		flex: 1;
+		font-size: 22rpx;
+		line-height: 1.6;
+		color: #3E6B78;
+	}
+
+	.card-sign {
+		margin-top: 14rpx;
+		text-align: center;
+		font-size: 19rpx;
+		color: #8FA6B6;
+	}
+
+	.share-actions {
+		display: flex;
+		gap: 16rpx;
+		margin-top: 22rpx;
+	}
+
+	.share-btn {
+		flex: 1;
+		height: 86rpx;
+		border-radius: 999rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 24rpx;
+		font-weight: 600;
+	}
+
+	.share-btn.ghost {
+		color: #0E8C9E;
+		background-color: rgba(255, 255, 255, 0.9);
+		border: 1rpx solid rgba(14, 140, 158, 0.28);
+	}
+
+	.share-btn.primary {
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 10rpx 24rpx rgba(14, 140, 158, 0.3);
 	}
 </style>

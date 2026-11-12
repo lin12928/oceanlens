@@ -272,28 +272,84 @@ export function resolveMediaUrl(url, fallbackId) {
 }
 
 /**
- * 视频地址归一。
+ * 类群通用视频黑名单。
  *
- * 后端暂时只有图片、没有 videoUrl（WP9a 之后才会有 /media/videos/<group>.mp4），
- * 所以这里做两件事：
- *   1. 有 videoUrl 就按 resolveMediaUrl 同一套规则补服务端来源；
- *   2. 没有就按物种类群拼一个默认分类视频地址（cetacean.mp4 / fish.mp4 …），
- *      再由详情页的 <video @error> 决定是否切回图集——文件没生成时不会黑屏。
+ * 素材库里的 /media/videos/<group>.mp4 是"按类群拍的通用短片"（cetacean.mp4 就是海豚在游），
+ * 它是群系页可用的环境影像，但绝不能当成某个物种的专属视频——否则会出现
+ * 「蓝鲸详情页放海豚视频」这种挂羊头卖狗肉的问题（真机反馈 6.jpg）。
  */
-export function resolveVideoUrl(rawUrl, group, id) {
-	const key = String(group || '').trim() || 'ocean-default'
-	const fallback = '/media/videos/' + key + '.mp4'
-	if (!rawUrl) return resolveMediaUrl(fallback, id)
+const GROUP_VIDEO_NAMES = [
+	'cetacean.mp4',
+	'pinniped.mp4',
+	'shark_ray.mp4',
+	'fish.mp4',
+	'reptile.mp4',
+	'seabird.mp4',
+	'cephalopod.mp4',
+	'mollusc.mp4',
+	'crustacean.mp4',
+	'cnidarian.mp4',
+	'echinoderm.mp4',
+	'other.mp4',
+	'ocean-default.mp4'
+]
+
+/** 取路径末端的文件名（去掉 query），用于判断是不是类群通用片 */
+function videoFileName(rawUrl) {
+	const text = String(rawUrl || '').split('?')[0].split('#')[0]
+	const index = text.lastIndexOf('/')
+	return index >= 0 ? text.slice(index + 1) : text
+}
+
+function isGroupVideo(rawUrl) {
+	const name = videoFileName(rawUrl).toLowerCase()
+	return GROUP_VIDEO_NAMES.indexOf(name) >= 0
+}
+
+/**
+ * 物种专属视频解析。
+ *
+ * 只有真的存在「某个物种自己的短片」时才返回可播地址：
+ *   - 没有 rawUrl → 返回 ''（**不再拼 /media/videos/<group>.mp4 兜底**）；
+ *   - rawUrl 指向类群通用片 → 返回 ''（脏缓存里带进来的也要挡掉）；
+ *   - 其余情况按 resolveMediaUrl 的规则补齐服务端来源。
+ */
+export function resolveSpeciesVideoUrl(rawUrl, id) {
+	if (!rawUrl) return ''
+	if (isGroupVideo(rawUrl)) return ''
 	const text = String(rawUrl)
 	if (/^https?:\/\//i.test(text)) return text
 	if (text.indexOf('/media/') === 0) return resolveMediaUrl(text, id)
-	// 形如 'cetacean.mp4' 的裸文件名，按分类视频目录处理
+	// 形如 '2.mp4' 的裸文件名：物种视频也放 /media/videos 下
 	if (/^[A-Za-z0-9._-]+\.(mp4|m4v|webm|mov)$/i.test(text)) return resolveMediaUrl('/media/videos/' + text, id)
 	return text
 }
 
+/**
+ * 群系影像解析。
+ *
+ * 群系专题页允许（也应该）用类群通用短片当环境影像，所以这里保留
+ * 「没有就按 videoGroup 拼 /media/videos/<group>.mp4」的兜底逻辑。
+ */
+export function resolveBiomeVideoUrl(rawUrl, videoGroup, id) {
+	const key = String(videoGroup || '').trim() || 'ocean-default'
+	const fallback = '/media/videos/' + key + '.mp4'
+	const source = rawUrl && !isGroupVideo(rawUrl) ? rawUrl : fallback
+	return resolveMediaUrl(String(source), id)
+}
+
+/**
+ * 兼容旧签名的导出：`resolveVideoUrl(rawUrl, group, id)`。
+ * 历史上物种与群系共用它，正是"物种挂类群视频"的根源；
+ * 现在统一转给群系口径，**物种侧请改用 resolveSpeciesVideoUrl**。
+ */
+export function resolveVideoUrl(rawUrl, group, id) {
+	return resolveBiomeVideoUrl(rawUrl, group, id)
+}
+
 /** '无危 LC' / '国家二级保护' → { code, label } */
-function parseIucn(raw) {	const text = String(raw || '')
+function parseIucn(raw) {
+	const text = String(raw || '')
 	const hit = text.match(/\b(EX|EW|CR|EN|VU|NT|LC|DD|NE)\b/i)
 	if (hit) {
 		const code = hit[1].toUpperCase()
@@ -492,7 +548,7 @@ function normalizeSpecies(raw, fallbackId) {
 		image: resolveMediaUrl(raw.image || raw.thumb || (mediaImages[0] && mediaImages[0].thumb), id),
 		thumb: resolveMediaUrl(raw.thumb || raw.image || (mediaImages[0] && mediaImages[0].thumb), id),
 		bigImage: resolveMediaUrl(raw.bigImage || raw.heroImage || raw.image || (mediaImages[0] && mediaImages[0].large), id),
-		videoUrl: resolveVideoUrl(raw.videoUrl || raw.video, group, id),
+		videoUrl: resolveSpeciesVideoUrl(raw.videoUrl || raw.video, id),
 		images: mediaImages.length ? legacyImages : toArray(raw.images),
 		mediaImages: mediaImages,
 		sources: toArray(raw.sources),
@@ -1595,7 +1651,7 @@ function biomeCard(profile, speciesCount) {
 		subtitle: profile.subtitle,
 		badge: profile.badge,
 		coverImage: resolveMediaUrl(profile.coverImage),
-		videoUrl: resolveVideoUrl('', profile.videoGroup),
+		videoUrl: resolveBiomeVideoUrl('', profile.videoGroup),
 		depthLabel: profile.depthLabel,
 		intro: profile.intro,
 		ttsText: profile.ttsText,
@@ -1628,7 +1684,7 @@ export async function fetchBiomes() {
 					subtitle: item.subtitle || local.subtitle,
 					badge: item.badge || local.badge,
 					coverImage: item.coverImage ? resolveMediaUrl(item.coverImage) : resolveMediaUrl(local.coverImage),
-					videoUrl: item.videoUrl ? resolveVideoUrl(item.videoUrl, local.videoGroup) : resolveVideoUrl('', local.videoGroup),
+					videoUrl: resolveBiomeVideoUrl(item.videoUrl, local.videoGroup),
 					intro: item.intro || local.intro,
 					ttsText: item.ttsText || local.ttsText,
 					envMetrics: toArray(item.envMetrics).length ? toArray(item.envMetrics) : toArray(local.envMetrics),
@@ -1643,7 +1699,7 @@ export async function fetchBiomes() {
 				subtitle: item.subtitle || '',
 				badge: item.badge || '',
 				coverImage: item.coverImage ? resolveMediaUrl(item.coverImage) : '/static/zones/zone-intertidal.jpg',
-				videoUrl: resolveVideoUrl(item.videoUrl, item.videoGroup || 'cetacean'),
+				videoUrl: resolveBiomeVideoUrl(item.videoUrl, item.videoGroup),
 				depthLabel: item.depthLabel || (item.envMetrics && item.envMetrics[0] ? item.envMetrics[0].value : ''),
 				intro: item.intro || '',
 				ttsText: item.ttsText || item.intro || '',
@@ -1683,7 +1739,7 @@ export async function fetchBiomeDetail(key, options = {}) {
 			intro: remote.intro || profile.intro,
 			ttsText: remote.ttsText || profile.ttsText,
 			coverImage: remote.coverImage ? resolveMediaUrl(remote.coverImage) : resolveMediaUrl(profile.coverImage),
-			videoUrl: remote.videoUrl ? resolveVideoUrl(remote.videoUrl, profile.videoGroup) : resolveVideoUrl('', profile.videoGroup),
+			videoUrl: resolveBiomeVideoUrl(remote.videoUrl, profile.videoGroup),
 			envMetrics: toArray(remote.envMetrics).length ? toArray(remote.envMetrics) : toArray(profile.envMetrics),
 			foodChain: toArray(remote.foodChain).length ? toArray(remote.foodChain) : toArray(profile.foodChain),
 			observationTips: toArray(remote.observationTips).length ? toArray(remote.observationTips) : toArray(profile.observationTips),
@@ -1727,7 +1783,7 @@ export async function fetchBiomeDetail(key, options = {}) {
 			intro: remote.intro || detail.intro,
 			ttsText: remote.ttsText || detail.ttsText,
 			coverImage: remote.coverImage ? resolveMediaUrl(remote.coverImage) : detail.coverImage,
-			videoUrl: remote.videoUrl ? resolveVideoUrl(remote.videoUrl, profile.videoGroup) : detail.videoUrl,
+			videoUrl: remote.videoUrl ? resolveBiomeVideoUrl(remote.videoUrl, profile.videoGroup) : detail.videoUrl,
 			envMetrics: toArray(remote.envMetrics).length ? toArray(remote.envMetrics) : detail.envMetrics,
 			foodChain: toArray(remote.foodChain).length ? toArray(remote.foodChain) : detail.foodChain,
 			observationTips: toArray(remote.observationTips).length ? toArray(remote.observationTips) : detail.observationTips
@@ -1796,7 +1852,14 @@ function shuffleWith(list, random) {
 	return copy
 }
 
-/** 生态影像卡：五群系各一条 + 若干类群短片 */
+/**
+ * 生态影像卡。
+ *
+ * 只产出两类卡：
+ *   1. 五大群系的环境影像（biomeKey 非空、speciesId 为 0，允许用类群通用短片）；
+ *   2. 真的拥有专属短片（pool 里 videoUrl 非空）的物种。
+ * 绝不给没有专属视频的物种配一条类群短片来"凑数"——那正是蓝鲸放海豚视频的来源。
+ */
 function buildVideoCards(pool) {
 	const cards = BIOME_PROFILES.map((profile, index) => ({
 		cardType: 'video',
@@ -1804,7 +1867,7 @@ function buildVideoCards(pool) {
 		title: profile.name + '生态影像',
 		subtitle: profile.subtitle,
 		cover: profile.coverImage,
-		videoUrl: resolveVideoUrl('', profile.videoGroup),
+		videoUrl: resolveBiomeVideoUrl('', profile.videoGroup),
 		duration: '00:05',
 		biomeKey: profile.key,
 		speciesId: 0,
@@ -1812,26 +1875,19 @@ function buildVideoCards(pool) {
 		sortKey: index
 	}))
 
-	const groups = [
-		{ key: 'cetacean', name: '鲸豚', group: 'cetacean' },
-		{ key: 'shark_ray', name: '鲨鳐', group: 'shark_ray' },
-		{ key: 'cnidarian', name: '水母珊瑚', group: 'cnidarian' },
-		{ key: 'seabird', name: '海鸟', group: 'seabird' },
-		{ key: 'cephalopod', name: '头足类', group: 'cephalopod' }
-	]
-	groups.forEach((item, index) => {
-		const sample = pool.filter((s) => s.group === item.key && s.thumb && s.thumb.indexOf('placeholder') < 0)[0]
+	const withVideo = pool.filter((item) => item && item.videoUrl)
+	withVideo.forEach((item, index) => {
 		cards.push({
 			cardType: 'video',
-			id: 'video-group-' + item.key,
-			title: item.name + '水下实录',
-			subtitle: sample ? sample.name + ' · ' + (sample.summary || '近距离观察它的运动与取食') : '近距离观察这一类群的典型行为',
-			cover: sample ? sample.thumb : BIOME_PROFILES[index % BIOME_PROFILES.length].coverImage,
-			videoUrl: resolveVideoUrl('', item.group),
+			id: 'video-species-' + item.id,
+			title: item.name + '实拍短片',
+			subtitle: item.summary || '',
+			cover: item.thumb || item.image || '',
+			videoUrl: item.videoUrl,
 			duration: '00:05',
 			biomeKey: '',
-			speciesId: sample ? sample.id : 0,
-			groupName: item.name,
+			speciesId: item.id,
+			groupName: item.groupName || '',
 			sortKey: 100 + index
 		})
 	})
@@ -1900,7 +1956,7 @@ function normalizeRemoteFeedCard(item) {
 			title: item.title || item.name || '',
 			subtitle: item.subtitle || item.funFact || item.summary || '',
 			cover: resolveMediaUrl(item.cover || item.heroImage || item.thumb, item.id),
-			videoUrl: item.videoUrl ? resolveVideoUrl(item.videoUrl, item.group || item.videoGroup || 'cetacean', item.id) : '',
+			videoUrl: resolveSpeciesVideoUrl(item.videoUrl, item.id),
 			duration: item.duration || item.durationText || '00:05',
 			groupName: item.groupName || '',
 			viewsText: item.viewsText || ''

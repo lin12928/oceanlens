@@ -15,7 +15,7 @@
 
 				<view class="hero-mask"></view>
 
-				<view class="hero-back" @click="goBack">
+				<view class="hero-back" :style="{ top: (statusBarHeight + 12) + 'px' }" @click="goBack">
 					<text class="hero-back-icon">‹</text>
 				</view>
 
@@ -176,6 +176,8 @@
 		data() {
 			return {
 				biomeKey: 'intertidal',
+				// 自定义导航下的安全区高度
+				statusBarHeight: 0,
 				biome: null,
 				loading: true,
 				playVideo: false,
@@ -190,6 +192,7 @@
 			}
 		},
 		onLoad(options) {
+			this.statusBarHeight = (uni.getSystemInfoSync().statusBarHeight || 0)
 			const key = (options && options.key) || 'intertidal'
 			this.biomeKey = String(key)
 			this.loadBiome()
@@ -337,7 +340,6 @@
 	.hero-back {
 		position: absolute;
 		left: 20rpx;
-		top: 60rpx;
 		width: 64rpx;
 		height: 64rpx;
 		border-radius: 50%;
@@ -428,11 +430,12 @@
 	}
 
 	.panel {
-		margin: 22rpx 22rpx 0;
-		padding: 26rpx;
+		margin: 28rpx 22rpx 0;
+		padding: 28rpx;
 		border-radius: 24rpx;
-		background-color: #FFFFFF;
-		box-shadow: 0 8rpx 24rpx rgba(7, 30, 46, 0.06);
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
+		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 	}
 
 	.panel-title {
@@ -475,12 +478,13 @@
 	}
 
 	.metric-card {
-		padding: 20rpx;
+		padding: 22rpx;
 		border-radius: 18rpx;
-		background: linear-gradient(150deg, #F4F9FB 0%, #E9F3F6 100%);
 		display: flex;
 		flex-direction: column;
 		gap: 6rpx;
+		background: linear-gradient(150deg, rgba(255, 255, 255, 0.94) 0%, rgba(224, 244, 249, 0.9) 100%);
+		border: 1rpx solid rgba(14, 140, 158, 0.14);
 	}
 
 	.metric-icon {
@@ -683,7 +687,8 @@
 	.species-card {
 		border-radius: 18rpx;
 		overflow: hidden;
-		background-color: #F7FAFC;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(230, 246, 250, 0.94) 100%);
+		border: 1rpx solid rgba(14, 140, 158, 0.14);
 	}
 
 	.species-img {

@@ -106,7 +106,7 @@
 
 	/** 群系专题馆路径：WP10c 会在 routes 里登记 BIOME，这里做一次兜底拼接 */
 	function biomeRoute(key) {
-		const base = ROUTES.BIOME || '/pkg-species/biome/biome'
+		const base = ROUTES.BIOME
 		return base + '?key=' + encodeURIComponent(key)
 	}
 
@@ -282,14 +282,28 @@
 		padding: 24rpx 22rpx 0;
 		display: flex;
 		flex-direction: column;
-		gap: 26rpx;
+		gap: 28rpx;
 	}
 
 	.biome-card {
+		position: relative;
 		border-radius: 26rpx;
-		background-color: #FFFFFF;
-		box-shadow: 0 12rpx 30rpx rgba(7, 30, 46, 0.1);
 		overflow: hidden;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
+		box-shadow: 0 14rpx 34rpx rgba(7, 42, 64, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+	}
+
+	/* 珍珠细描边高光 */
+	.biome-card::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		height: 2rpx;
+		background: linear-gradient(90deg, rgba(14, 140, 158, 0) 0%, rgba(111, 211, 227, 0.9) 40%, rgba(14, 140, 158, 0) 100%);
+		pointer-events: none;
 	}
 
 	.card-cover-wrap {
@@ -402,9 +416,10 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 4rpx;
-		padding: 12rpx 6rpx;
+		padding: 14rpx 6rpx;
 		border-radius: 14rpx;
-		background-color: #F4F9FB;
+		background: linear-gradient(160deg, rgba(255, 255, 255, 0.9) 0%, rgba(226, 245, 249, 0.88) 100%);
+		border: 1rpx solid rgba(14, 140, 158, 0.12);
 	}
 
 	.metric-icon {
