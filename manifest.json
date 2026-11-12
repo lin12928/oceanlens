@@ -2,8 +2,14 @@
     "name" : "观海识物",
     "appid" : "__UNI__3EED047",
     "description" : "观海识物 —— 从海岸潮间带、滨海飞鸟到蔚蓝深海的 AI 生物识别与科普图鉴",
-    "versionName" : "2.1.0",
-    "versionCode" : "210",
+    "versionName" : "2.2.0",
+    "versionCode" : "220",
+    "networkTimeout" : {
+        "request" : 60000,
+        "connectSocket" : 20000,
+        "uploadFile" : 60000,
+        "downloadFile" : 60000
+    },
     "transformPx" : false,
     /* 5+App特有相关 */
     "app-plus" : {
@@ -37,6 +43,10 @@
             "Camera" : {},
             "VideoPlayer" : {},
             "Share" : {}
+        },
+        /* 分包代码优化 */
+        "optimization" : {
+            "subPackages" : true
         },
         /* 应用发布信息 */
         "distribute" : {
@@ -106,7 +116,8 @@
                 },
                 "/api/ai/" : {
                     "target" : "http://127.0.0.1:3100",
-                    "changeOrigin" : true
+                    "changeOrigin" : true,
+                    "ws" : true
                 },
                 "/api/species/" : {
                     "target" : "http://127.0.0.1:3100",

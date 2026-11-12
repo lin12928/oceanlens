@@ -180,6 +180,14 @@
 			"network": "all",
 			"packages": ["pkg-species", "pkg-identify", "pkg-chat"]
 		},
+		"pages/biome/biome": {
+			"network": "all",
+			"packages": ["pkg-species"]
+		},
+		"pages/discover/discover": {
+			"network": "all",
+			"packages": ["pkg-identify", "pkg-chat", "pkg-species"]
+		},
 		"pages/list/list": {
 			"network": "all",
 			"packages": ["pkg-species"]
