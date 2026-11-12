@@ -1,0 +1,711 @@
+<template>
+	<view class="discover-page">
+		<!-- 1. 顶部巨幕：AI 多通道生物识别舱 -->
+		<view class="hero-section">
+			<view class="viewfinder-card">
+				<view class="corner tl"></view>
+				<view class="corner tr"></view>
+				<view class="corner bl"></view>
+				<view class="corner br"></view>
+
+				<view class="hero-badge">
+					<text class="badge-dot"></text>
+					<text class="badge-text">AI 仿生双通道感知引擎已就绪</text>
+				</view>
+
+				<view class="hero-title">智能识别 · 探索蓝色疆域</view>
+				<view class="hero-desc">融合高精度多通道图像识别与海洋生态知识库大模型</view>
+
+				<!-- 核心操作双主舱 -->
+				<view class="action-grid">
+					<view class="action-card identify-card" @click="handleGoIdentify">
+						<view class="card-icon">📸</view>
+						<view class="card-info">
+							<view class="card-title">拍照 / 选图识物</view>
+							<view class="card-sub">秒级锁定科属分类与图鉴</view>
+						</view>
+						<text class="card-arrow">›</text>
+					</view>
+
+					<view class="action-card chat-card" @click="handleGoChat">
+						<view class="card-icon">💬</view>
+						<view class="card-info">
+							<view class="card-title">AI 生态助手</view>
+							<view class="card-sub">深度对话与科普互动问答</view>
+						</view>
+						<text class="card-arrow">›</text>
+					</view>
+				</view>
+
+				<!-- 四大识别能力徽章 -->
+				<view class="capability-row">
+					<view class="cap-item" v-for="(cap, idx) in capabilities" :key="idx">
+						<text class="cap-emoji">{{ cap.emoji }}</text>
+						<text class="cap-label">{{ cap.name }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="content-body">
+			<!-- 2. 赶海与海边高危生物避坑速查 -->
+			<view class="section-card danger-section">
+				<view class="section-header">
+					<view class="section-title-wrap">
+						<text class="section-icon">🛡️</text>
+						<text class="section-title">赶海避坑 · 高危生物速查</text>
+					</view>
+					<text class="section-tag">接触安全预警</text>
+				</view>
+				<view class="section-subtitle">礁石滩涂探索必读，辨别剧毒与锐刺生物，文明赶海不踩坑</view>
+
+				<!-- 危险类别切换 -->
+				<view class="pill-tabs">
+					<view class="pill-tab" :class="{ 'is-active': activeDangerTab === 'toxic' }" @click="activeDangerTab = 'toxic'">
+						☠️ 剧毒严禁触碰
+					</view>
+					<view class="pill-tab" :class="{ 'is-active': activeDangerTab === 'sharp' }" @click="activeDangerTab = 'sharp'">
+						⚠️ 锐壳夹刺防伤
+					</view>
+				</view>
+
+				<!-- 高危生物卡片列表 -->
+				<view class="danger-list">
+					<view class="danger-item" v-for="item in currentDangerList" :key="item.id" @click="goSpecies(item.id)">
+						<view class="danger-item-head">
+							<view class="danger-name-row">
+								<text class="danger-name">{{ item.name }}</text>
+								<text class="danger-latin">{{ item.latin }}</text>
+							</view>
+							<text class="danger-badge" :class="item.levelClass">{{ item.level }}</text>
+						</view>
+						<view class="danger-rule">
+							<text class="rule-label">防范口诀：</text>
+							<text class="rule-text">{{ item.rule }}</text>
+						</view>
+						<view class="danger-aid">
+							<text class="aid-label">急救处置：</text>
+							<text class="aid-text">{{ item.aid }}</text>
+						</view>
+						<view class="danger-foot">
+							<text class="foot-hint">点击查看 150 种百科详细特征 ›</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 3. 海洋有声科普电台 -->
+			<view class="section-card radio-section">
+				<view class="section-header">
+					<view class="section-title-wrap">
+						<text class="section-icon">🎙️</text>
+						<text class="section-title">海洋有声电台 · 听见深蓝</text>
+					</view>
+					<text class="section-tag">自然语音讲解</text>
+				</view>
+				<view class="section-subtitle">一分钟微科普，随时聆听来自海岸潮间带与深洋的生命物语</view>
+
+				<view class="radio-list">
+					<view class="radio-item" v-for="(track, idx) in radioTracks" :key="idx">
+						<view class="radio-main">
+							<view class="radio-title">{{ track.title }}</view>
+							<view class="radio-summary">{{ track.summary }}</view>
+						</view>
+						<view class="radio-action">
+							<TtsButton compact :tts-id="'radio-track-' + idx" :text="track.text" label="听解说"></TtsButton>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<!-- 4. 一键向 AI 提问灵感墙 -->
+			<view class="section-card prompt-section">
+				<view class="section-header">
+					<view class="section-title-wrap">
+						<text class="section-icon">💡</text>
+						<text class="section-title">探索灵感墙 · 一键问 AI</text>
+					</view>
+					<text class="section-tag">点击直问</text>
+				</view>
+				<view class="section-subtitle">基于知识库 RAG 增强，直击常见海洋冷知识与生态解密</view>
+
+				<view class="prompt-grid">
+					<view class="prompt-chip" v-for="(q, idx) in promptQuestions" :key="idx" @click="askAI(q)">
+						<text class="prompt-icon">💭</text>
+						<text class="prompt-text">{{ q }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script>
+	import { ROUTES } from '@/config/routes.js'
+	import { go } from '@/utils/router.js'
+	import { stop as stopTts } from '@/utils/tts.js'
+
+	export default {
+		name: 'DiscoverPage',
+		data() {
+			return {
+				activeDangerTab: 'toxic',
+				capabilities: [
+					{ emoji: '🐟', name: '海鱼与鲸豚' },
+					{ emoji: '🦀', name: '潮间带节肢' },
+					{ emoji: '🪸', name: '珊瑚刺胞类' },
+					{ emoji: '🪶', name: '滨海湿地鸟' }
+				],
+				dangerSpecies: {
+					toxic: [
+						{
+							id: 6,
+							name: '刺胞水母类（如僧帽水母/霞水母）',
+							latin: 'Scyphozoa',
+							level: '极危剧毒',
+							levelClass: 'is-severe',
+							rule: '漂浮透明若气囊，触手极长切莫摸；死触碰亦放毒素。',
+							aid: '严禁淡水冲洗，立即用镊子去触手，大量海水或食醋浸洗并尽快送医。'
+						},
+						{
+							id: 11,
+							name: '红鳍东方鲀（河鲀）',
+							latin: 'Takifugu rubripes',
+							level: '剧毒严禁食用',
+							levelClass: 'is-severe',
+							rule: '鼓气刺球甚可爱，内脏卵巢含剧毒；非专业人员严禁烹食。',
+							aid: '河鲀毒素耐高温，误食可致神经麻痹呼吸衰竭，须立即催吐并紧急呼叫 120。'
+						},
+						{
+							id: 19,
+							name: '海蛇类（如青环海蛇/扁尾海蛇）',
+							latin: 'Hydrophiinae',
+							level: '神经强毒',
+							levelClass: 'is-severe',
+							rule: '尾部侧扁如浆片，性情温和亦具毒牙；礁石隙中勿乱掏。',
+							aid: '如不慎被咬，立即绑扎近心端减缓毒液扩散，保持平静并火速送医注射抗毒血清。'
+						},
+						{
+							id: 3,
+							name: '赤魟与毒鲐类',
+							latin: 'Dasyatidae',
+							level: '尾刺剧毒',
+							levelClass: 'is-warning',
+							rule: '扁平潜沙伏浅底，尾部带锯齿毒棘；赶海涉水拖脚走。',
+							aid: '被刺后立即拔刺排毒，使用 45°C 热水持续浸泡患处以破坏蛋白毒素。'
+						}
+					],
+					sharp: [
+						{
+							id: 13,
+							name: '紫海胆 / 刺冠海胆',
+							latin: 'Anthocidaris crassispina',
+							level: '刺伤化脓',
+							levelClass: 'is-warning',
+							rule: '浑身漆黑长锐刺，隐于礁隙与潮池；涉水赶海穿厚靴。',
+							aid: '长刺脆易断于肉中，切勿暴力挤压，用消毒细针挑除碎刺并碘伏消毒。'
+						},
+						{
+							id: 10,
+							name: '藤壶密集群落',
+							latin: 'Balanomorpha',
+							level: '划伤割裂',
+							levelClass: 'is-caution',
+							rule: '白石附着如火山口，钙质壳缘锋如刀；攀爬礁石戴厚套。',
+							aid: '藤壶边缘常附着海洋细菌，划伤后务必彻底清创消炎，谨防海洋弧菌感染。'
+						},
+						{
+							id: 15,
+							name: '野生中国鲎 / 斑尾鲎',
+							latin: 'Tachypleus tridentatus',
+							level: '国家保护 / 尾剑锐利',
+							levelClass: 'is-caution',
+							rule: '形似铁盔拖长剑，国家二级保护动物；严禁捕杀与私自食用。',
+							aid: '圆尾鲎含河鲀毒素严禁食用；赶海偶遇应就地放归大海，避免抓握尾剑划伤。'
+						}
+					]
+				},
+				radioTracks: [
+					{
+						title: '为什么中华白海豚成年后是粉色的？',
+						summary: '神奇的体温调节血管网造就了独特的粉红身躯。',
+						text: '中华白海豚出生时是深灰色，青年期变为灰白杂色，成年后皮肤变为独特的粉白色。这抹迷人的粉色并非色素，而是皮下毛细血管为了在亚热带温暖海水中散热而极度充血发育的结果。'
+					},
+					{
+						title: '小小的藤壶如何把自己“焊”在鲸鱼背上？',
+						summary: '海洋生物界最强天然胶水的秘密机制。',
+						text: '藤壶分泌的藤壶胶是自然界最强效的水下粘合剂之一，耐酸碱、抗极寒酷热。它通过头部特化的触角腺分泌胶质，牢牢将自己锚定在潮间带礁石或巨鲸的表皮上，伴随终生。'
+					},
+					{
+						title: '深海百年的鲸落，如何孕育庞大的深渊生态？',
+						summary: '一鲸落，万物生。深海生命荒漠中的璀璨绿洲。',
+						text: '当鲸鱼在远洋中自然老去沉入千米深海，庞大的躯体会依次经历移动清道夫阶段、伺机者阶段、化能自养阶段和礁石阶段，为数以百计的深海特有生物提供长达百年的养分滋养。'
+					},
+					{
+						title: '黑脸琵鹭的大勺子嘴是如何在滩涂捕鱼的？',
+						summary: '湿地鸟类精准感知水波震动的神奇触觉。',
+						text: '黑脸琵鹭长着标志性的琵琶形扁平长嘴，嘴尖密布高度敏感的触觉神经末梢。在潮间带浅水漫步时，它们将嘴半张微探入水，左右扫动，一旦碰触虾蟹小鱼便能在毫秒间闭合捕获。'
+					}
+				],
+				promptQuestions: [
+					'藤壶为什么粘在礁石上不会掉？',
+					'寄居蟹为什么要一直换壳？',
+					'海葵和珊瑚是亲戚吗？',
+					'如何分辨海蛇和海鳗？',
+					'被海蜇水母蛰伤后第一步该做什么？',
+					'为什么深海生物长得都很奇特？'
+				]
+			}
+		},
+		computed: {
+			currentDangerList() {
+				return this.dangerSpecies[this.activeDangerTab] || []
+			}
+		},
+		onHide() {
+			stopTts()
+		},
+		onUnload() {
+			stopTts()
+		},
+		methods: {
+			handleGoIdentify() {
+				go(ROUTES.IDENTIFY)
+			},
+			handleGoChat() {
+				go(ROUTES.CHAT)
+			},
+			goSpecies(id) {
+				if (!id) return
+				go(ROUTES.DETAIL + '?id=' + id)
+			},
+			askAI(question) {
+				if (!question) return
+				go(ROUTES.CHAT + '?ask=' + encodeURIComponent(question))
+			}
+		}
+	}
+</script>
+
+<style scoped>
+	.discover-page {
+		min-height: 100vh;
+		background-color: #071E2E;
+		padding-bottom: calc(env(safe-area-inset-bottom) + 60rpx);
+		box-sizing: border-box;
+	}
+
+	/* 1. 顶部巨幕取景舱 */
+	.hero-section {
+		padding: 24rpx 28rpx 0;
+	}
+
+	.viewfinder-card {
+		position: relative;
+		padding: 36rpx 28rpx 30rpx;
+		background: linear-gradient(145deg, rgba(14, 140, 158, 0.22) 0%, rgba(7, 30, 46, 0.95) 100%);
+		border: 1rpx solid rgba(14, 140, 158, 0.35);
+		border-radius: 28rpx;
+		box-shadow: 0 16rpx 48rpx rgba(0, 0, 0, 0.45);
+		overflow: hidden;
+	}
+
+	/* 取景框四角 */
+	.corner {
+		position: absolute;
+		width: 20rpx;
+		height: 20rpx;
+		border-color: #2AD1D8;
+		border-style: solid;
+		pointer-events: none;
+	}
+	.corner.tl { top: 12rpx; left: 12rpx; border-width: 4rpx 0 0 4rpx; }
+	.corner.tr { top: 12rpx; right: 12rpx; border-width: 4rpx 4rpx 0 0; }
+	.corner.bl { bottom: 12rpx; left: 12rpx; border-width: 0 0 4rpx 4rpx; }
+	.corner.br { bottom: 12rpx; right: 12rpx; border-width: 0 4rpx 4rpx 0; }
+
+	.hero-badge {
+		display: inline-flex;
+		align-items: center;
+		padding: 6rpx 18rpx;
+		background-color: rgba(14, 140, 158, 0.25);
+		border: 1rpx solid rgba(42, 209, 216, 0.4);
+		border-radius: 999rpx;
+		margin-bottom: 16rpx;
+	}
+
+	.badge-dot {
+		width: 12rpx;
+		height: 12rpx;
+		background-color: #2AD1D8;
+		border-radius: 50%;
+		margin-right: 12rpx;
+		box-shadow: 0 0 10rpx #2AD1D8;
+	}
+
+	.badge-text {
+		font-size: 20rpx;
+		color: #A5F0F5;
+		font-weight: 600;
+		letter-spacing: 1rpx;
+	}
+
+	.hero-title {
+		font-size: 38rpx;
+		font-weight: 800;
+		color: #FFFFFF;
+		letter-spacing: 1rpx;
+		line-height: 1.3;
+	}
+
+	.hero-desc {
+		margin-top: 8rpx;
+		font-size: 22rpx;
+		color: #89B3C2;
+		line-height: 1.5;
+	}
+
+	/* 核心操作主卡片 */
+	.action-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 16rpx;
+		margin-top: 28rpx;
+	}
+
+	.action-card {
+		display: flex;
+		align-items: center;
+		padding: 22rpx 24rpx;
+		border-radius: 20rpx;
+		transition: all 0.2s ease;
+	}
+
+	.action-card:active {
+		transform: scale(0.98);
+	}
+
+	.identify-card {
+		background: linear-gradient(135deg, #0E8C9E 0%, #156277 100%);
+		border: 1rpx solid rgba(163, 223, 234, 0.4);
+		box-shadow: 0 10rpx 28rpx rgba(14, 140, 158, 0.35);
+	}
+
+	.chat-card {
+		background: linear-gradient(135deg, #1C4D63 0%, #0F3142 100%);
+		border: 1rpx solid rgba(142, 197, 214, 0.25);
+		box-shadow: 0 8rpx 20rpx rgba(7, 30, 46, 0.4);
+	}
+
+	.card-icon {
+		font-size: 42rpx;
+		margin-right: 18rpx;
+	}
+
+	.card-info {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.card-title {
+		font-size: 29rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+	}
+
+	.card-sub {
+		margin-top: 4rpx;
+		font-size: 21rpx;
+		color: #C0EBF2;
+	}
+
+	.card-arrow {
+		font-size: 34rpx;
+		color: #A5F0F5;
+		margin-left: 10rpx;
+	}
+
+	.capability-row {
+		display: flex;
+		justify-content: space-between;
+		margin-top: 24rpx;
+		padding-top: 20rpx;
+		border-top: 1rpx dashed rgba(14, 140, 158, 0.25);
+	}
+
+	.cap-item {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+
+	.cap-emoji {
+		font-size: 32rpx;
+		margin-bottom: 6rpx;
+	}
+
+	.cap-label {
+		font-size: 19rpx;
+		color: #89B3C2;
+	}
+
+	/* 内容主体通用容器 */
+	.content-body {
+		padding: 24rpx 28rpx 0;
+		display: flex;
+		flex-direction: column;
+		gap: 24rpx;
+	}
+
+	.section-card {
+		background: #0B2538;
+		border: 1rpx solid rgba(26, 75, 92, 0.4);
+		border-radius: 24rpx;
+		padding: 28rpx 24rpx;
+		box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.25);
+	}
+
+	.section-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.section-title-wrap {
+		display: flex;
+		align-items: center;
+	}
+
+	.section-icon {
+		font-size: 30rpx;
+		margin-right: 12rpx;
+	}
+
+	.section-title {
+		font-size: 29rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+		letter-spacing: 0.5rpx;
+	}
+
+	.section-tag {
+		font-size: 19rpx;
+		font-weight: 600;
+		color: #2AD1D8;
+		background: rgba(14, 140, 158, 0.2);
+		padding: 4rpx 14rpx;
+		border-radius: 8rpx;
+	}
+
+	.section-subtitle {
+		margin-top: 8rpx;
+		font-size: 21rpx;
+		color: #79A3B5;
+		line-height: 1.4;
+	}
+
+	/* 2. 赶海避坑交互区 */
+	.pill-tabs {
+		display: flex;
+		gap: 14rpx;
+		margin: 20rpx 0 16rpx;
+	}
+
+	.pill-tab {
+		flex: 1;
+		padding: 14rpx 0;
+		font-size: 22rpx;
+		font-weight: 600;
+		color: #89B3C2;
+		background-color: rgba(7, 30, 46, 0.6);
+		border: 1rpx solid rgba(26, 75, 92, 0.5);
+		border-radius: 12rpx;
+		text-align: center;
+		transition: all 0.2s ease;
+	}
+
+	.pill-tab.is-active {
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #0E8C9E 0%, #156277 100%);
+		border-color: #2AD1D8;
+		box-shadow: 0 4rpx 14rpx rgba(14, 140, 158, 0.3);
+	}
+
+	.danger-list {
+		display: flex;
+		flex-direction: column;
+		gap: 16rpx;
+	}
+
+	.danger-item {
+		padding: 20rpx;
+		background: rgba(7, 30, 46, 0.65);
+		border: 1rpx solid rgba(34, 85, 105, 0.4);
+		border-radius: 16rpx;
+		transition: transform 0.15s ease;
+	}
+
+	.danger-item:active {
+		transform: scale(0.99);
+	}
+
+	.danger-item-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 10rpx;
+	}
+
+	.danger-name-row {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.danger-name {
+		font-size: 26rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+	}
+
+	.danger-latin {
+		font-size: 19rpx;
+		font-style: italic;
+		color: #89B3C2;
+		margin-top: 2rpx;
+	}
+
+	.danger-badge {
+		font-size: 19rpx;
+		font-weight: 700;
+		padding: 4rpx 14rpx;
+		border-radius: 8rpx;
+	}
+
+	.danger-badge.is-severe {
+		background-color: rgba(230, 90, 75, 0.25);
+		color: #FF8577;
+		border: 1rpx solid rgba(230, 90, 75, 0.5);
+	}
+
+	.danger-badge.is-warning {
+		background-color: rgba(243, 156, 18, 0.25);
+		color: #F8C471;
+		border: 1rpx solid rgba(243, 156, 18, 0.5);
+	}
+
+	.danger-badge.is-caution {
+		background-color: rgba(52, 152, 219, 0.25);
+		color: #85C1E9;
+		border: 1rpx solid rgba(52, 152, 219, 0.5);
+	}
+
+	.danger-rule, .danger-aid {
+		font-size: 21rpx;
+		line-height: 1.5;
+		margin-top: 6rpx;
+	}
+
+	.rule-label, .aid-label {
+		color: #2AD1D8;
+		font-weight: 600;
+	}
+
+	.rule-text {
+		color: #D6ECF2;
+	}
+
+	.aid-text {
+		color: #A3CAD6;
+	}
+
+	.danger-foot {
+		margin-top: 10rpx;
+		padding-top: 8rpx;
+		border-top: 1rpx dashed rgba(26, 75, 92, 0.35);
+		text-align: right;
+	}
+
+	.foot-hint {
+		font-size: 20rpx;
+		color: #0E8C9E;
+		font-weight: 500;
+	}
+
+	/* 3. 海洋有声电台 */
+	.radio-list {
+		display: flex;
+		flex-direction: column;
+		gap: 14rpx;
+		margin-top: 18rpx;
+	}
+
+	.radio-item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 18rpx 20rpx;
+		background: rgba(7, 30, 46, 0.65);
+		border: 1rpx solid rgba(26, 75, 92, 0.4);
+		border-radius: 16rpx;
+		gap: 16rpx;
+	}
+
+	.radio-main {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.radio-title {
+		font-size: 24rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.radio-summary {
+		margin-top: 4rpx;
+		font-size: 20rpx;
+		color: #89B3C2;
+		line-height: 1.4;
+	}
+
+	.radio-action {
+		flex-shrink: 0;
+	}
+
+	/* 4. AI 灵感墙 */
+	.prompt-grid {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14rpx;
+		margin-top: 18rpx;
+	}
+
+	.prompt-chip {
+		display: inline-flex;
+		align-items: center;
+		padding: 12rpx 22rpx;
+		background: rgba(14, 140, 158, 0.18);
+		border: 1rpx solid rgba(42, 209, 216, 0.3);
+		border-radius: 999rpx;
+		transition: all 0.2s ease;
+	}
+
+	.prompt-chip:active {
+		background: rgba(14, 140, 158, 0.4);
+		transform: scale(0.97);
+	}
+
+	.prompt-icon {
+		font-size: 20rpx;
+		margin-right: 8rpx;
+	}
+
+	.prompt-text {
+		font-size: 21rpx;
+		color: #C6EDF4;
+		font-weight: 500;
+	}
+</style>

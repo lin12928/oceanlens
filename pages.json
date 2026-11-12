@@ -3,8 +3,26 @@
 		{
 			"path": "pages/index/index",
 			"style": {
-				"navigationBarTitleText": "海洋生物识别APP",
+				"navigationBarTitleText": "观海识物",
 				"navigationBarBackgroundColor": "#1A4B5C",
+				"navigationBarTextStyle": "white",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/biome/biome",
+			"style": {
+				"navigationBarTitleText": "生态群系",
+				"navigationBarBackgroundColor": "#071E2E",
+				"navigationBarTextStyle": "white",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/discover/discover",
+			"style": {
+				"navigationBarTitleText": "AI 识物与探索",
+				"navigationBarBackgroundColor": "#071E2E",
 				"navigationBarTextStyle": "white"
 			}
 		},
@@ -43,6 +61,14 @@
 						"navigationStyle": "default",
 						"navigationBarTitleText": "海洋科普专栏",
 						"navigationBarBackgroundColor": "#0B293B",
+						"navigationBarTextStyle": "white"
+					}
+				},
+				{
+					"path": "biome/biome",
+					"style": {
+						"navigationBarTitleText": "生物群系专题馆",
+						"navigationBarBackgroundColor": "#071E2E",
 						"navigationBarTextStyle": "white"
 					}
 				}
@@ -171,6 +197,18 @@
 				"selectedIconPath": "static/tabbar/home-active.png"
 			},
 			{
+				"pagePath": "pages/biome/biome",
+				"text": "群系",
+				"iconPath": "static/tabbar/biome.png",
+				"selectedIconPath": "static/tabbar/biome-active.png"
+			},
+			{
+				"pagePath": "pages/discover/discover",
+				"text": "识物",
+				"iconPath": "static/tabbar/discover.png",
+				"selectedIconPath": "static/tabbar/discover-active.png"
+			},
+			{
 				"pagePath": "pages/list/list",
 				"text": "百科",
 				"iconPath": "static/tabbar/list.png",
@@ -186,7 +224,7 @@
 	},
 	"globalStyle": {
 		"navigationBarTextStyle": "black",
-		"navigationBarTitleText": "海洋生物识别APP",
+		"navigationBarTitleText": "观海识物",
 		"navigationBarBackgroundColor": "#F8F8F8",
 		"backgroundColor": "#F8F8F8"
 	}

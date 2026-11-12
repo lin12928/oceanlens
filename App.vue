@@ -1,9 +1,13 @@
 <script>
 	import { useUserStore } from '@/stores/user.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 	import { logWarn, logError } from '@/utils/logger.js'
 
 	export default {
 		onLaunch: function() {
+			const settingsStore = useSettingsStore()
+			settingsStore.load()
+
 			const userStore = useUserStore()
 			// 启动就恢复登录态：个人中心、首页入口都能立即拿到用户
 			userStore.restore().catch((e) => {
@@ -14,7 +18,9 @@
 				uni.$on('auth:expired', () => userStore.clearSession())
 			}
 		},
-		onShow: function() {},
+		onShow: function() {
+			useSettingsStore().applyToDom()
+		},
 		onHide: function() {},
 		onError: function(err) {
 			logError('[App] 未捕获错误', err)
@@ -35,11 +41,68 @@
 		--c-sub: #5B7280;
 		--c-muted: #9AABB3;
 		--c-line: rgba(26, 75, 92, 0.10);
+		--cxk-font-scale: 1.12;
+
+		/* 默认深海流光焦散背景波纹 */
+		background-color: #F4F7F9;
+		background-image: radial-gradient(circle at 10% 10%, rgba(14, 140, 158, 0.08) 0%, transparent 45%), radial-gradient(circle at 90% 90%, rgba(42, 209, 216, 0.06) 0%, transparent 50%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='24' viewBox='0 0 80 24'%3E%3Cpath d='M0 12 Q20 4 40 12 T80 12' fill='none' stroke='%230E8C9E' stroke-opacity='0.05' stroke-width='1.5'/%3E%3C/svg%3E");
+		background-attachment: fixed;
+		min-height: 100vh;
 	}
 
 	view,
 	text,
 	input {
 		box-sizing: border-box;
+	}
+
+	/* #ifdef H5 */
+	/* 1. 全局字号三档无畸变缩放体系 */
+	html[data-font-size="md"] body {
+		zoom: 1.0;
+	}
+	html[data-font-size="lg"] body {
+		zoom: 1.08; /* 舒适大字 */
+	}
+	html[data-font-size="xl"] body {
+		zoom: 1.16; /* 关怀特大 */
+	}
+
+	/* 2. 三种深海波纹光影纹理主题 */
+	/* 默认：深海流光 */
+	html[data-texture="caustics"] page,
+	html[data-texture="caustics"] uni-page-body {
+		background-color: #F4F7F9;
+		background-image: radial-gradient(circle at 12% 10%, rgba(14, 140, 158, 0.09) 0%, transparent 45%), radial-gradient(circle at 88% 88%, rgba(42, 209, 216, 0.07) 0%, transparent 50%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='24' viewBox='0 0 80 24'%3E%3Cpath d='M0 12 Q20 4 40 12 T80 12' fill='none' stroke='%230E8C9E' stroke-opacity='0.05' stroke-width='1.5'/%3E%3C/svg%3E");
+	}
+
+	/* 珍珠浅海：温润浅调 */
+	html[data-texture="pearl"] page,
+	html[data-texture="pearl"] uni-page-body {
+		background-color: #FAFBFD;
+		background-image: radial-gradient(circle at 20% 15%, rgba(255, 235, 220, 0.20) 0%, transparent 45%), radial-gradient(circle at 80% 85%, rgba(180, 225, 235, 0.15) 0%, transparent 50%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='20' viewBox='0 0 60 20'%3E%3Cpath d='M0 10 Q15 4 30 10 T60 10' fill='none' stroke='%234A8A9E' stroke-opacity='0.04' stroke-width='1'/%3E%3C/svg%3E");
+	}
+
+	/* 静谧深渊：深邃海沟黑蓝调 */
+	html[data-texture="abyss"] page,
+	html[data-texture="abyss"] uni-page-body {
+		background-color: #071E2E;
+		background-image: radial-gradient(circle at 20% 10%, rgba(14, 140, 158, 0.18) 0%, transparent 45%), radial-gradient(circle at 80% 90%, rgba(7, 30, 46, 0.8) 0%, transparent 55%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='24' viewBox='0 0 80 24'%3E%3Cpath d='M0 12 Q20 6 40 12 T80 12' fill='none' stroke='%232AD1D8' stroke-opacity='0.08' stroke-width='1.2'/%3E%3C/svg%3E");
+	}
+	/* #endif */
+
+	/* 3. 全局高光微弹性按钮与卡片交互美化 */
+	.btn-primary,
+	.foot-btn.primary,
+	.submit-btn,
+	.action-card {
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8rpx 20rpx rgba(14, 140, 158, 0.22);
+		transition: transform 0.15s ease, filter 0.15s ease;
+	}
+	.btn-primary:active,
+	.foot-btn.primary:active,
+	.submit-btn:active,
+	.action-card:active {
+		transform: scale(0.98);
 	}
 </style>
