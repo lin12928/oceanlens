@@ -1392,12 +1392,10 @@ export async function fetchArticleDetail(id) {
 /* ============================ 五大生物群系 ============================ */
 
 /**
- * 后端群系与信息流接口（/api/species/biomes、/biomes/:key、/feed）由 WP10a 提供，
- * 本分支开发时尚未合并，请求只会拿到 404 并在控制台留痕。
- * 所以先关掉：用内置档案 + 本地 150 种池混排，保证功能完整、控制台干净。
- * WP10a 合并后改成 true 即可优先用服务端数据，不需要动页面。
+ * 后端群系与信息流接口（/api/species/biomes、/biomes/:key、/feed）已与 WP10a 联调开通，
+ * 优先请求服务端数据；断网或异常时静默回退到内置档案与本地物种池。
  */
-const BIOME_API_READY = false
+const BIOME_API_READY = true
 
 /**
  * 群系/信息流用的静默请求：失败只返回 null，**不触发全局熔断**。
@@ -1619,20 +1617,34 @@ function biomeSpecies(biomeKey, list) {
 export async function fetchBiomes() {
 	const remote = await getOptionalRemote('/species/biomes')
 	const remoteList = pickList(remote)
-	const pool = await fetchZonePool()
 	if (remoteList.length) {
 		return remoteList.map((item) => {
 			const key = item.key || item.id || ''
 			const local = BIOME_BY_KEY[key]
-			const count = Number(item.speciesCount) || biomeSpecies(key, pool).length
-			return local ? Object.assign(biomeCard(local, count), { name: item.name || local.name }) : {
+			const count = Number(item.speciesCount) || 0
+			if (local) {
+				return Object.assign(biomeCard(local, count), {
+					name: item.name || local.name,
+					subtitle: item.subtitle || local.subtitle,
+					badge: item.badge || local.badge,
+					coverImage: item.coverImage ? resolveMediaUrl(item.coverImage) : resolveMediaUrl(local.coverImage),
+					videoUrl: item.videoUrl ? resolveVideoUrl(item.videoUrl, local.videoGroup) : resolveVideoUrl('', local.videoGroup),
+					intro: item.intro || local.intro,
+					ttsText: item.ttsText || local.ttsText,
+					envMetrics: toArray(item.envMetrics).length ? toArray(item.envMetrics) : toArray(local.envMetrics),
+					foodChain: toArray(item.foodChain).length ? toArray(item.foodChain) : toArray(local.foodChain),
+					observationTips: toArray(item.observationTips).length ? toArray(item.observationTips) : toArray(local.observationTips),
+					speciesCount: count
+				})
+			}
+			return {
 				key: key,
 				name: item.name || key,
 				subtitle: item.subtitle || '',
 				badge: item.badge || '',
 				coverImage: item.coverImage ? resolveMediaUrl(item.coverImage) : '/static/zones/zone-intertidal.jpg',
 				videoUrl: resolveVideoUrl(item.videoUrl, item.videoGroup || 'cetacean'),
-				depthLabel: item.depthLabel || '',
+				depthLabel: item.depthLabel || (item.envMetrics && item.envMetrics[0] ? item.envMetrics[0].value : ''),
 				intro: item.intro || '',
 				ttsText: item.ttsText || item.intro || '',
 				envMetrics: toArray(item.envMetrics),
@@ -1642,6 +1654,7 @@ export async function fetchBiomes() {
 			}
 		})
 	}
+	const pool = await fetchZonePool()
 	return BIOME_PROFILES.map((profile) => biomeCard(profile, biomeSpecies(profile.key, pool).length))
 }
 
@@ -1653,10 +1666,59 @@ export async function fetchBiomeDetail(key, options = {}) {
 	const pageSize = Math.max(1, Number(opts.pageSize) || 12)
 	const iucn = String(opts.iucn || '').trim().toUpperCase()
 
-	const remote = await getOptionalRemote('/species/biomes/' + encodeURIComponent(biomeKey))
-	const pool = await fetchZonePool()
+	const remote = await getOptionalRemote('/species/biomes/' + encodeURIComponent(biomeKey), {
+		page: page,
+		pageSize: pageSize,
+		iucn: iucn
+	})
 	const profile = BIOME_BY_KEY[biomeKey] || BIOME_BY_KEY.intertidal
 
+	if (remote && remote.name && Array.isArray(remote.speciesList)) {
+		const count = Number(remote.speciesCount) || Number(remote.total) || remote.speciesList.length
+		const detail = Object.assign({}, biomeCard(profile, count), {
+			key: remote.key || biomeKey,
+			name: remote.name || profile.name,
+			subtitle: remote.subtitle || profile.subtitle,
+			badge: remote.badge || profile.badge,
+			intro: remote.intro || profile.intro,
+			ttsText: remote.ttsText || profile.ttsText,
+			coverImage: remote.coverImage ? resolveMediaUrl(remote.coverImage) : resolveMediaUrl(profile.coverImage),
+			videoUrl: remote.videoUrl ? resolveVideoUrl(remote.videoUrl, profile.videoGroup) : resolveVideoUrl('', profile.videoGroup),
+			envMetrics: toArray(remote.envMetrics).length ? toArray(remote.envMetrics) : toArray(profile.envMetrics),
+			foodChain: toArray(remote.foodChain).length ? toArray(remote.foodChain) : toArray(profile.foodChain),
+			observationTips: toArray(remote.observationTips).length ? toArray(remote.observationTips) : toArray(profile.observationTips),
+			speciesCount: count
+		})
+		const remoteArticles = toArray(remote.articles).map((item) => ({
+			id: item.id,
+			title: item.title,
+			summary: item.summary || '',
+			category: item.category || '海洋科普',
+			minutes: Number(item.minutes || item.readMinutes) || 5,
+			cover: resolveMediaUrl(item.cover || item.coverImage)
+		}))
+		const list = remote.speciesList.map((s) => toCard(normalizeSpecies(s, s.id)))
+		const total = Number(remote.total) || list.length
+		return Object.assign({}, detail, {
+			species: {
+				list: list,
+				total: total,
+				page: Number(remote.page) || page,
+				pageSize: Number(remote.pageSize) || pageSize,
+				hasMore: remote.hasMore === true
+			},
+			articles: remoteArticles.length ? remoteArticles : LOCAL_ARTICLES.slice(0, 2).map((item) => ({
+				id: item.id,
+				title: item.title,
+				summary: item.summary,
+				category: item.category,
+				minutes: item.minutes,
+				cover: item.cover
+			}))
+		})
+	}
+
+	const pool = await fetchZonePool()
 	let detail = biomeCard(profile, biomeSpecies(biomeKey, pool).length)
 	if (remote && remote.name) {
 		detail = Object.assign({}, detail, {
@@ -1825,6 +1887,65 @@ function buildSpeciesCards(pool) {
 	}))
 }
 
+/** 归一化后端 /api/species/feed 返回的四类卡片字段，对齐首页瀑布流模板契约 */
+function normalizeRemoteFeedCard(item) {
+	if (!item || typeof item !== 'object') return null
+	const type = item.cardType || 'species'
+	if (type === 'video') {
+		return {
+			cardType: 'video',
+			id: item.feedId || ('vid-' + item.id),
+			speciesId: Number(item.speciesId !== undefined ? item.speciesId : item.id) || 0,
+			biomeKey: item.biomeKey || (item.habitatZone && item.habitatZone.key) || '',
+			title: item.title || item.name || '',
+			subtitle: item.subtitle || item.funFact || item.summary || '',
+			cover: resolveMediaUrl(item.cover || item.heroImage || item.thumb, item.id),
+			videoUrl: item.videoUrl ? resolveVideoUrl(item.videoUrl, item.group || item.videoGroup || 'cetacean', item.id) : '',
+			duration: item.duration || item.durationText || '00:05',
+			groupName: item.groupName || '',
+			viewsText: item.viewsText || ''
+		}
+	}
+	if (type === 'biome') {
+		const bKey = item.biomeKey || item.key || 'intertidal'
+		const localBiome = BIOME_BY_KEY[bKey]
+		return {
+			cardType: 'biome',
+			id: item.feedId || ('biome-' + bKey),
+			biomeKey: bKey,
+			title: item.title || item.name || '',
+			subtitle: item.subtitle || '',
+			badge: item.badge || (localBiome && localBiome.badge) || '群系专题',
+			cover: resolveMediaUrl(item.cover || item.coverImage || (localBiome && localBiome.coverImage)),
+			depthLabel: item.depthLabel || (localBiome && localBiome.depthLabel) || item.metricPreview || '',
+			speciesCount: Number(item.speciesCount) || 0
+		}
+	}
+	if (type === 'article') {
+		const mins = Number(item.readMinutes || item.minutes) || 5
+		return {
+			cardType: 'article',
+			id: item.id,
+			title: item.title || '',
+			subtitle: item.subtitle || item.summary || '',
+			category: item.category || '海洋科普',
+			badge: item.badge || ('约 ' + mins + ' 分钟'),
+			cover: resolveMediaUrl(item.cover || item.coverImage)
+		}
+	}
+	return {
+		cardType: 'species',
+		id: item.id,
+		title: item.title || item.name || '',
+		subtitle: item.subtitle || item.funFact || item.summary || '',
+		latinName: item.latinName || '',
+		cover: resolveMediaUrl(item.cover || item.thumb || item.heroImage || item.image, item.id),
+		iucn: item.iucn || parseIucn(''),
+		local: item.local === true,
+		groupName: item.groupName || ''
+	}
+}
+
 /**
  * 首页混合信息流。
  * tab: all | video | biome | article | local
@@ -1837,19 +1958,15 @@ export async function fetchHomeFeed(options = {}) {
 	const pageSize = Math.max(1, Number(opts.pageSize) || 12)
 	const seed = Number(opts.seed) || 0
 
-	if (page === 1) {
-		const remote = await getOptionalRemote('/species/feed', { tab: tab, page: page, pageSize: pageSize, seed: seed })
-		const remoteList = pickList(remote)
-		if (remoteList.length) {
-			return {
-				list: remoteList.map((item) => Object.assign({}, item, {
-					cover: item.cover ? resolveMediaUrl(item.cover) : item.cover,
-					videoUrl: item.videoUrl ? resolveVideoUrl(item.videoUrl, item.videoGroup || 'cetacean') : ''
-				})),
-				page: page,
-				total: Number(remote && remote.total) || remoteList.length,
-				hasMore: remote && remote.hasMore !== undefined ? remote.hasMore === true : remoteList.length === pageSize
-			}
+	const remote = await getOptionalRemote('/species/feed', { tab: tab, page: page, pageSize: pageSize, seed: seed })
+	if (remote && Array.isArray(remote.list || remote.data)) {
+		const rawList = pickList(remote)
+		const normalized = rawList.map(normalizeRemoteFeedCard).filter(Boolean)
+		return {
+			list: normalized,
+			page: Number(remote.page) || page,
+			total: Number(remote.total) || normalized.length,
+			hasMore: remote.hasMore !== undefined ? remote.hasMore === true : normalized.length === pageSize
 		}
 	}
 
