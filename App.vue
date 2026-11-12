@@ -56,42 +56,95 @@
 		box-sizing: border-box;
 	}
 
-	/* #ifdef H5 */
-	/* 1. 全局字号三档无畸变缩放体系 */
-	html[data-font-size="md"] body {
-		zoom: 1.0;
+	/* 1. 全局字号三档无畸变缩放体系（基于 CSS 变量与温和字号放大，严禁对 body / uni-tabbar / .chat-page 施加全局 zoom） */
+	[data-font-size="md"] {
+		--cxk-font-scale: 1.0;
 	}
-	html[data-font-size="lg"] body {
-		zoom: 1.08; /* 舒适大字 */
+	[data-font-size="lg"] {
+		--cxk-font-scale: 1.12;
 	}
-	html[data-font-size="xl"] body {
-		zoom: 1.16; /* 关怀特大 */
+	[data-font-size="xl"] {
+		--cxk-font-scale: 1.25;
 	}
 
-	/* 2. 三种深海波纹光影纹理主题 */
+	/* #ifdef H5 */
+	html[data-font-size="lg"]:not(:has(.chat-page)) uni-page-body {
+		font-size: 106%;
+	}
+	html[data-font-size="xl"]:not(:has(.chat-page)) uni-page-body {
+		font-size: 114%;
+	}
+	/* #endif */
+
+	/* 2. 三种深海波纹光影纹理主题（双端通用） */
 	/* 默认：深海流光 */
-	html[data-texture="caustics"] page,
-	html[data-texture="caustics"] uni-page-body {
+	[data-texture="caustics"] page,
+	[data-texture="caustics"] uni-page-body {
 		background-color: #F4F7F9;
 		background-image: radial-gradient(circle at 12% 10%, rgba(14, 140, 158, 0.09) 0%, transparent 45%), radial-gradient(circle at 88% 88%, rgba(42, 209, 216, 0.07) 0%, transparent 50%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='24' viewBox='0 0 80 24'%3E%3Cpath d='M0 12 Q20 4 40 12 T80 12' fill='none' stroke='%230E8C9E' stroke-opacity='0.05' stroke-width='1.5'/%3E%3C/svg%3E");
 	}
 
 	/* 珍珠浅海：温润浅调 */
-	html[data-texture="pearl"] page,
-	html[data-texture="pearl"] uni-page-body {
+	[data-texture="pearl"] page,
+	[data-texture="pearl"] uni-page-body {
 		background-color: #FAFBFD;
 		background-image: radial-gradient(circle at 20% 15%, rgba(255, 235, 220, 0.20) 0%, transparent 45%), radial-gradient(circle at 80% 85%, rgba(180, 225, 235, 0.15) 0%, transparent 50%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='20' viewBox='0 0 60 20'%3E%3Cpath d='M0 10 Q15 4 30 10 T60 10' fill='none' stroke='%234A8A9E' stroke-opacity='0.04' stroke-width='1'/%3E%3C/svg%3E");
 	}
 
 	/* 静谧深渊：深邃海沟黑蓝调 */
-	html[data-texture="abyss"] page,
-	html[data-texture="abyss"] uni-page-body {
+	[data-texture="abyss"] page,
+	[data-texture="abyss"] uni-page-body {
 		background-color: #071E2E;
 		background-image: radial-gradient(circle at 20% 10%, rgba(14, 140, 158, 0.18) 0%, transparent 45%), radial-gradient(circle at 80% 90%, rgba(7, 30, 46, 0.8) 0%, transparent 55%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='24' viewBox='0 0 80 24'%3E%3Cpath d='M0 12 Q20 6 40 12 T80 12' fill='none' stroke='%232AD1D8' stroke-opacity='0.08' stroke-width='1.2'/%3E%3C/svg%3E");
 	}
+
+	/* #ifdef H5 */
+	/* 3. 手机浏览器动态地址栏与底部横条安全区适配 */
+	uni-page-body {
+		min-height: 100vh;
+		min-height: 100dvh;
+	}
+
+	uni-tabbar .uni-tabbar {
+		padding-bottom: env(safe-area-inset-bottom);
+		backdrop-filter: blur(16px);
+		-webkit-backdrop-filter: blur(16px);
+	}
+
+	html, body {
+		overflow-x: hidden;
+		overscroll-behavior-y: none;
+		-webkit-text-size-adjust: 100%;
+	}
+
+	/* 宽屏浏览器（电脑/平板横屏 min-width: 768px）精致手机视口居中壳（答辩投影利器！） */
+	@media screen and (min-width: 768px) {
+		html, body {
+			background-color: #061826 !important;
+			background-image: radial-gradient(circle at 50% 30%, rgba(14, 140, 158, 0.22) 0%, transparent 65%) !important;
+		}
+
+		#app {
+			max-width: 430px;
+			margin: 0 auto;
+			min-height: 100vh;
+			min-height: 100dvh;
+			position: relative;
+			box-shadow: 0 0 60px rgba(0, 0, 0, 0.45);
+			overflow-x: hidden;
+		}
+
+		uni-tabbar .uni-tabbar,
+		uni-page-head .uni-page-head {
+			max-width: 430px;
+			left: 50% !important;
+			right: auto !important;
+			transform: translateX(-50%);
+		}
+	}
 	/* #endif */
 
-	/* 3. 全局高光微弹性按钮与卡片交互美化 */
+	/* 4. 全局高光微弹性按钮与卡片交互美化 */
 	.btn-primary,
 	.foot-btn.primary,
 	.submit-btn,

@@ -3,6 +3,7 @@
 		{
 			"path": "pages/index/index",
 			"style": {
+				"navigationStyle": "custom",
 				"navigationBarTitleText": "观海识物",
 				"navigationBarBackgroundColor": "#1A4B5C",
 				"navigationBarTextStyle": "white",
@@ -67,6 +68,7 @@
 				{
 					"path": "biome/biome",
 					"style": {
+						"navigationStyle": "custom",
 						"navigationBarTitleText": "生物群系专题馆",
 						"navigationBarBackgroundColor": "#071E2E",
 						"navigationBarTextStyle": "white"
@@ -95,7 +97,10 @@
 					"style": {
 						"navigationStyle": "custom",
 						"navigationBarTitleText": "AI问答",
-						"backgroundColor": "#f6fafb"
+						"backgroundColor": "#f6fafb",
+						"app-plus": {
+							"softinputMode": "adjustResize"
+						}
 					}
 				}
 			]
