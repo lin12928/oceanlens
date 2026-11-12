@@ -1072,6 +1072,11 @@
 					return
 				}
 
+				if (this._wsFallbackTimer) {
+					clearTimeout(this._wsFallbackTimer)
+					this._wsFallbackTimer = null
+				}
+
 				if (type === 'refs') {
 					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
 					if (item) {
@@ -1156,7 +1161,13 @@
 						uni.showToast({ title: frame.message || '回复中断', icon: 'none' })
 					} else {
 						if (targetId) this.removeMessage(targetId)
-						this.replyOnlineHttp(this._currentSendText || '')
+						const errCode = Number(frame.code) || 0
+						// 参数校验与限流错误直接展示提示气泡，避免回退 HTTP 造成二次限流累加
+						if (errCode > 0 && errCode < 1010) {
+							this.pushError({ code: errCode, message: frame.message || '请求未通过校验' }, this._currentSendText || '')
+						} else {
+							this.replyOnlineHttp(this._currentSendText || '')
+						}
 					}
 				}
 			},
@@ -1207,27 +1218,41 @@
 						return false
 					}
 
-					// 3.5s 保护性兜底：若超时未收到任何 refs 或 delta 且已中断，无缝切入 HTTP
+					// 4.5s 假死保护：若连服务端首帧 refs 确认都未收到，主动 abort 并无缝回退 HTTP
 					if (this._wsFallbackTimer) clearTimeout(this._wsFallbackTimer)
 					this._wsFallbackTimer = setTimeout(() => {
 						this._wsFallbackTimer = null
 						if (this._currentWsReqId === reqId && !this._pendingDelta) {
-							const current = this.messageList.find((m) => m.id === targetId)
-							if (current && !current.content && (!current.refs || !current.refs.length)) {
-								this.removeMessage(targetId)
-								this._currentWsReqId = null
-								this._currentWsTargetMsgId = null
-								this.typingId = 0
-								this.requesting = false
-								this.replyOnlineHttp(text)
-							}
+							try {
+								if (this.socketClient) this.socketClient.send({ type: 'abort', reqId: reqId })
+							} catch (e) {}
+							this.removeMessage(targetId)
+							this._currentWsReqId = null
+							this._currentWsTargetMsgId = null
+							this.typingId = 0
+							this.requesting = false
+							this.replyOnlineHttp(text)
 						}
-					}, 3500)
+					}, 4500)
 
 					return true
 				} catch (e) {
 					return false
 				}
+			},
+			async waitForSocketReady(maxWaitMs = 1500) {
+				if (!this.socketClient) return false
+				if (this.socketClient.getState() === 'open') return true
+				if (this.socketClient.getState() !== 'connecting') return false
+				const deadline = Date.now() + maxWaitMs
+				while (Date.now() < deadline) {
+					await this.sleep(60)
+					if (!this.socketClient) return false
+					const st = this.socketClient.getState()
+					if (st === 'open') return true
+					if (st !== 'connecting') return false
+				}
+				return this.socketClient && this.socketClient.getState() === 'open'
 			},
 			async replyOnline(text) {
 				this._currentSendText = text
@@ -1239,8 +1264,9 @@
 					return
 				}
 
-				// 2. 云端托管模式：若 SocketTask 长连接处于 open 状态，优先走持久长连接流式问答
-				if (this.socketClient && this.socketClient.getState() === 'open') {
+				// 2. 云端托管模式：若刚从详情页「问问 AI」跳入仍在握手中，短暂等待握手完成以优先走持久流式通道
+				const wsReady = await this.waitForSocketReady(1500)
+				if (wsReady) {
 					const sent = this.sendViaWebSocket(text)
 					if (sent) return
 				}
