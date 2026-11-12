@@ -462,9 +462,10 @@
 		align-items: center;
 		margin-top: -64rpx;
 		padding: 34rpx 0;
-		background-color: #FFFFFF;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
 		border-radius: 28rpx;
-		box-shadow: 0 12rpx 32rpx rgba(20, 48, 74, 0.10);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 12rpx 32rpx rgba(14, 140, 158, 0.10);
 	}
 
 	.stat {
@@ -493,11 +494,12 @@
 	}
 
 	.menu-card {
-		margin-top: 24rpx;
+		margin-top: 28rpx;
 		padding: 0 28rpx;
-		background-color: #FFFFFF;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
 		border-radius: 28rpx;
-		box-shadow: 0 8rpx 24rpx rgba(20, 48, 74, 0.05);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8rpx 24rpx rgba(14, 140, 158, 0.08);
 	}
 
 	.menu-row {
@@ -611,11 +613,12 @@
 	}
 
 	.display-settings-card {
-		margin-top: 24rpx;
-		background-color: #FFFFFF;
+		margin-top: 28rpx;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
 		border-radius: 28rpx;
 		padding: 24rpx 28rpx;
-		box-shadow: 0 4rpx 18rpx rgba(20, 48, 74, 0.05);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8rpx 24rpx rgba(14, 140, 158, 0.08);
 	}
 
 	.setting-block {

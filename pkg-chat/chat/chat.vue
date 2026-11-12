@@ -1,7 +1,7 @@
 <template>
 	<view class="chat-page">
 		<!-- ================= 手机：整屏；电脑：居中卡片 ================= -->
-		<view class="chat-shell">
+		<view class="chat-shell" :style="shellDynamicStyle">
 			<!-- 顶部：返回 + 标题 + 新建会话 / 设置 -->
 			<view class="chat-header">
 				<view class="header-side" @click="goBack"><text class="back-icon">‹</text></view>
@@ -77,7 +77,7 @@
 			<!-- 底部输入栏：flex-shrink:0 钉底；adjust-position 让键盘弹出时上推 -->
 			<view class="input-bar">
 				<input ref="chatInput" class="chat-input" type="text" v-model="inputText" :placeholder="placeholder"
-					confirm-type="send" :maxlength="500" :adjust-position="true" cursor-spacing="16"
+					confirm-type="send" :maxlength="500" :adjust-position="false" cursor-spacing="16"
 					@confirm="handleSendOrStop" @focus="onInputFocus" @blur="onInputBlur" />
 				<view class="send-btn" :class="{ 'is-stop': isGenerating, 'is-disabled': !isGenerating && !canSend }" @click="handleSendOrStop">
 					{{ isGenerating ? '停止' : '发送' }}
@@ -199,17 +199,17 @@
 							<!-- 模型选择 -->
 							<view class="field">
 								<view class="field-label">
-									当前模型 <text class="field-value">{{ config.model || config.customModelInput || '默认' }}</text>
+									当前模型 <text class="field-value">{{ currentModel }}</text>
 								</view>
 								<view class="style-row" v-if="currentModelList.length">
 									<view class="style-chip" v-for="m in currentModelList" :key="m"
-										:class="{ 'is-active': config.model === m }"
+										:class="{ 'is-active': currentModel === m }"
 										@click="selectModel(m)">
 										{{ m }}
 									</view>
 								</view>
-								<!-- 手写输入自定义模型名 -->
-								<view class="custom-model-input-wrap">
+								<!-- 手写输入自定义模型名（仅自定义供应商模式显示） -->
+								<view class="custom-model-input-wrap" v-if="config.providerMode === 'custom'">
 									<input class="cfg-input custom-model-input" type="text"
 										v-model="config.customModelInput"
 										placeholder="手写输入自定义模型名（如 deepseek-chat）"
@@ -377,6 +377,9 @@
 		}
 	]
 
+	// 云端官方托管白名单模型
+	const HOSTED_WHITELIST = ['glm-5.3', 'glm-5.3-flash', 'kimi-k3', 'deepseek-v4.1-flash']
+
 	const DEFAULT_SYSTEM_PROMPT = '你是「观海识物」的海洋与滨海生态知识助手，精通从海岸潮间带、滨海湿地飞鸟、珊瑚礁群落到远洋深海的各类生物科普，用准确、生动、友好的中文回答问题。'
 
 	// 打字机节奏：每 28ms 上屏 2 个字符，长回复也能在几秒内读完
@@ -395,7 +398,8 @@
 			protocol: 'openai', // 'openai' | 'anthropic'
 			baseUrl: 'https://api.deepseek.com/v1'
 		},
-		model: '',
+		hostedModel: 'glm-5.3',
+		customModel: 'deepseek-chat',
 		customModelInput: '',
 		enableRag: true,
 		temperature: 0.7,
@@ -416,7 +420,23 @@
 			if (saved.customProvider.baseUrl !== undefined) base.customProvider.baseUrl = String(saved.customProvider.baseUrl)
 		}
 
-		if (saved.model !== undefined) base.model = String(saved.model)
+		// 彻底隔离 hostedModel 与 customModel，杜绝 deepseek-chat 污染云端托管
+		if (saved.hostedModel) {
+			base.hostedModel = HOSTED_WHITELIST.includes(saved.hostedModel) ? saved.hostedModel : 'glm-5.3'
+		} else if (saved.model && HOSTED_WHITELIST.includes(saved.model)) {
+			base.hostedModel = saved.model
+		} else {
+			base.hostedModel = 'glm-5.3'
+		}
+
+		if (saved.customModel) {
+			base.customModel = String(saved.customModel)
+		} else if (saved.customModelInput) {
+			base.customModel = String(saved.customModelInput)
+		} else if (saved.model && !HOSTED_WHITELIST.includes(saved.model)) {
+			base.customModel = String(saved.model)
+		}
+
 		if (saved.customModelInput !== undefined) base.customModelInput = String(saved.customModelInput)
 		if (typeof saved.enableRag === 'boolean') base.enableRag = saved.enableRag
 		if (typeof saved.temperature === 'number') base.temperature = Math.max(0, Math.min(1.5, saved.temperature))
@@ -457,6 +477,9 @@
 				testingConnection: false,
 				testResult: null,
 				modelError: '',
+				viewportHeight: 0,
+				kbBottomPad: 0,
+				initialWinHeight: 0,
 				styles: STYLES,
 				suggestions: [
 					'藤壶为什么粘在礁石上不会掉？',
@@ -468,18 +491,21 @@
 			}
 		},
 		computed: {
-			engineLabel() {
-				if (this.config.engine === 'echo') {
-					const style = STYLES.find((s) => s.id === this.config.echo.style)
-					return '本地复读 · ' + (style ? style.name : '原样复读')
+			shellDynamicStyle() {
+				const style = {}
+				if (this.viewportHeight > 0) {
+					style.height = this.viewportHeight + 'px'
 				}
-				const curModel = this.config.model || this.config.customModelInput || '默认'
+				if (this.kbBottomPad > 0) {
+					style.paddingBottom = this.kbBottomPad + 'px'
+				}
+				return style
+			},
+			currentModel() {
 				if (this.config.providerMode === 'custom') {
-					const p = PRESET_PROVIDERS.find(item => item.id === this.config.providerPreset)
-					const name = p ? p.name : '自定义'
-					return '自定义 · ' + name + ' (' + curModel + ')'
+					return this.config.customModelInput || this.config.customModel || 'deepseek-chat'
 				}
-				return '云端托管 · ' + curModel
+				return this.config.hostedModel || 'glm-5.3'
 			},
 			currentModelList() {
 				if (this.config.providerMode === 'custom') {
@@ -487,7 +513,19 @@
 					const p = PRESET_PROVIDERS.find(item => item.id === this.config.providerPreset)
 					return (p && p.models) || []
 				}
-				return this.models
+				return (this.models && this.models.length) ? this.models : HOSTED_WHITELIST
+			},
+			engineLabel() {
+				if (this.config.engine === 'echo') {
+					const style = STYLES.find((s) => s.id === this.config.echo.style)
+					return '本地复读 · ' + (style ? style.name : '原样复读')
+				}
+				if (this.config.providerMode === 'custom') {
+					const p = PRESET_PROVIDERS.find(item => item.id === this.config.providerPreset)
+					const name = p ? p.name : '自定义'
+					return '自定义 · ' + name + ' (' + this.currentModel + ')'
+				}
+				return '云端托管 · ' + this.currentModel
 			},
 			typingText() {
 				return this.config.engine === 'llm' ? '正在思考' : '正在复读'
@@ -505,10 +543,55 @@
 				return this.echo(String(this.inputText).trim() || '我是一条消息')
 			}
 		},
+		mounted() {
+			// #ifdef H5
+			if (typeof window !== 'undefined' && window.visualViewport) {
+				this.onVisualViewportChange = () => {
+					const vv = window.visualViewport
+					if (!vv) return
+					const h = Math.round(vv.height)
+					const winH = window.innerHeight
+					if (winH - h > 100) {
+						this.viewportHeight = h
+						window.scrollTo(0, 0)
+						this.scrollToBottom('msg-typing')
+					} else {
+						this.viewportHeight = 0
+					}
+				}
+				window.visualViewport.addEventListener('resize', this.onVisualViewportChange)
+				window.visualViewport.addEventListener('scroll', this.onVisualViewportChange)
+			}
+			// #endif
+		},
 		onLoad(options) {
 			this.loadConfig()
 			this.loadModels()
 			this.resetSession()
+
+			// #ifdef APP-PLUS
+			try {
+				this.initialWinHeight = uni.getSystemInfoSync().windowHeight
+				this.onKbHeightChange = (res) => {
+					const kh = (res && res.height) || 0
+					const winHeight = uni.getSystemInfoSync().windowHeight
+					const initial = this.initialWinHeight || winHeight
+					if (kh > 0) {
+						if (initial - winHeight > 80) {
+							this.kbBottomPad = 0
+						} else {
+							this.kbBottomPad = kh
+						}
+						setTimeout(() => {
+							this.scrollToBottom('msg-typing')
+						}, 80)
+					} else {
+						this.kbBottomPad = 0
+					}
+				}
+				uni.onKeyboardHeightChange(this.onKbHeightChange)
+			} catch (e) {}
+			// #endif
 
 			const ask = options && options.ask ? this.safeDecode(options.ask) : ''
 			if (ask) {
@@ -528,6 +611,23 @@
 			this.typingTimer = null
 			this.echoTimer = null
 			this.saveConfig()
+
+			// #ifdef H5
+			if (typeof window !== 'undefined' && window.visualViewport && this.onVisualViewportChange) {
+				window.visualViewport.removeEventListener('resize', this.onVisualViewportChange)
+				window.visualViewport.removeEventListener('scroll', this.onVisualViewportChange)
+				this.onVisualViewportChange = null
+			}
+			// #endif
+
+			// #ifdef APP-PLUS
+			if (this.onKbHeightChange) {
+				try {
+					uni.offKeyboardHeightChange(this.onKbHeightChange)
+				} catch (e) {}
+				this.onKbHeightChange = null
+			}
+			// #endif
 		},
 		methods: {
 			/* ================= 配置 ================= */
@@ -573,15 +673,14 @@
 				} else if (mode === 'hosted') {
 					this.config.engine = 'llm'
 					this.config.providerMode = 'hosted'
-					if (this.models && this.models.length && !this.models.includes(this.config.model)) {
-						this.config.model = this.models[0]
-						this.config.customModelInput = ''
+					if (this.models && this.models.length && !this.models.includes(this.config.hostedModel)) {
+						this.config.hostedModel = this.models[0]
 					}
 				} else if (mode === 'custom') {
 					this.config.engine = 'llm'
 					this.config.providerMode = 'custom'
-					if (this.providerModels && this.providerModels.length && !this.providerModels.includes(this.config.model)) {
-						this.config.model = this.providerModels[0]
+					if (this.providerModels && this.providerModels.length && !this.providerModels.includes(this.config.customModel)) {
+						this.config.customModel = this.providerModels[0]
 						this.config.customModelInput = ''
 					}
 				}
@@ -598,7 +697,7 @@
 				}
 				this.providerModels = [...p.models]
 				if (p.models && p.models.length > 0) {
-					this.config.model = p.models[0]
+					this.config.customModel = p.models[0]
 					this.config.customModelInput = ''
 				}
 				this.testResult = null
@@ -621,8 +720,8 @@
 					const list = (res && res.models) || []
 					if (list.length > 0) {
 						this.providerModels = list
-						if (!this.config.model) {
-							this.config.model = list[0]
+						if (!this.config.customModel) {
+							this.config.customModel = list[0]
 						}
 						uni.showToast({ title: '已拉取 ' + list.length + ' 个可用模型', icon: 'success' })
 						this.saveConfig()
@@ -645,7 +744,7 @@
 						baseUrl: isCustom ? this.config.customProvider.baseUrl : '',
 						apiKey: isCustom ? this.rawApiKey : '',
 						protocol: isCustom ? this.config.customProvider.protocol : 'openai',
-						model: this.config.model || this.config.customModelInput
+						model: this.currentModel
 					})
 					if (res && res.ok) {
 						this.testResult = {
@@ -668,13 +767,18 @@
 				}
 			},
 			selectModel(model) {
-				this.config.model = model
-				this.config.customModelInput = ''
+				if (this.config.providerMode === 'custom') {
+					this.config.customModel = model
+					this.config.customModelInput = ''
+				} else {
+					this.config.hostedModel = model
+				}
 				this.saveConfig()
 			},
 			onCustomModelInput(e) {
 				const val = (e && e.detail && e.detail.value) !== undefined ? e.detail.value : this.config.customModelInput
-				this.config.model = val
+				this.config.customModelInput = val
+				this.config.customModel = val
 				this.saveConfig()
 			},
 			onTempChanging(e) {
@@ -719,8 +823,8 @@
 				try {
 					const data = await fetchModels()
 					this.models = (data && data.models) || []
-					if (!this.config.model && this.config.providerMode === 'hosted') {
-						this.config.model = (data && data.default) || (this.models[0] || '')
+					if (!this.config.hostedModel) {
+						this.config.hostedModel = (data && data.default) || (this.models[0] || 'glm-5.3')
 						this.saveConfig()
 					}
 					if (this.messageList.length === 1 && this.messageList[0].welcome) this.resetSession()
@@ -857,6 +961,18 @@
 					uni.showToast({ title: '先输入点内容吧', icon: 'none' })
 					return
 				}
+
+				// 校验：自定义模式下必须填写 API Key，避免无 Key 发往云端报错
+				if (this.config.engine === 'llm' && this.config.providerMode === 'custom' && !String(this.rawApiKey || '').trim()) {
+					uni.showToast({
+						title: '请先填写自定义 API Key，或切回「云端托管」免密模式',
+						icon: 'none',
+						duration: 2500
+					})
+					this.openConfig()
+					return
+				}
+
 				this.inputText = ''
 				// #ifdef H5
 				const nativeInput = this.$refs.chatInput
@@ -886,14 +1002,15 @@
 			async replyOnline(text) {
 				this.requesting = true
 				try {
-					const customProvider = (this.config.engine === 'llm' && this.config.providerMode === 'custom') ? {
+					const isCustom = this.config.engine === 'llm' && this.config.providerMode === 'custom'
+					const customProvider = isCustom ? {
 						protocol: this.config.customProvider.protocol || 'openai',
 						baseUrl: this.config.customProvider.baseUrl || '',
 						apiKey: this.rawApiKey || ''
 					} : null
 
 					const data = await requestChat(this.buildHistory(), {
-						model: this.config.model || this.config.customModelInput || '',
+						model: this.currentModel,
 						enableRag: this.config.enableRag,
 						options: {
 							temperature: this.config.temperature,
@@ -1081,8 +1198,11 @@
 		flex-shrink: 0;
 		display: flex;
 		align-items: center;
-		padding: calc(env(safe-area-inset-top) + 12px) 14px 12px;
+		padding: calc(var(--status-bar-height, 0px) + 12px) 14px 12px;
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		position: sticky;
+		top: 0;
+		z-index: 10;
 	}
 
 	.header-side {

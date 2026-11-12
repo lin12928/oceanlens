@@ -83,6 +83,23 @@ export const useSettingsStore = defineStore('settings', {
 				document.documentElement.style.setProperty('--cxk-font-scale', scaleVal)
 			}
 			// #endif
+
+			// #ifdef APP-PLUS
+			try {
+				const pages = (typeof plus !== 'undefined' && plus.webview && plus.webview.all) ? plus.webview.all() : []
+				const script = `
+					if (typeof document !== 'undefined' && document.documentElement) {
+						document.documentElement.dataset.fontSize = '${this.fontSize}';
+						document.documentElement.dataset.texture = '${this.themeTexture}';
+					}
+				`
+				pages.forEach((p) => {
+					try {
+						p.evalJS(script)
+					} catch (e) {}
+				})
+			} catch (e) {}
+			// #endif
 		}
 	}
 })

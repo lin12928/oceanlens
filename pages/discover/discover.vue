@@ -290,7 +290,7 @@
 <style scoped>
 	.discover-page {
 		min-height: 100vh;
-		background-color: #071E2E;
+		background-color: #F4F7F9;
 		padding-bottom: calc(env(safe-area-inset-bottom) + 60rpx);
 		box-sizing: border-box;
 	}
@@ -458,11 +458,11 @@
 	}
 
 	.section-card {
-		background: #0B2538;
-		border: 1rpx solid rgba(26, 75, 92, 0.4);
-		border-radius: 24rpx;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
+		border-radius: 28rpx;
 		padding: 28rpx 24rpx;
-		box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.25);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 10rpx 28rpx rgba(14, 140, 158, 0.10);
 	}
 
 	.section-header {
@@ -484,7 +484,7 @@
 	.section-title {
 		font-size: 29rpx;
 		font-weight: 700;
-		color: #FFFFFF;
+		color: #14304A;
 		letter-spacing: 0.5rpx;
 	}
 
@@ -500,7 +500,7 @@
 	.section-subtitle {
 		margin-top: 8rpx;
 		font-size: 21rpx;
-		color: #79A3B5;
+		color: #486581;
 		line-height: 1.4;
 	}
 
@@ -516,9 +516,9 @@
 		padding: 14rpx 0;
 		font-size: 22rpx;
 		font-weight: 600;
-		color: #89B3C2;
-		background-color: rgba(7, 30, 46, 0.6);
-		border: 1rpx solid rgba(26, 75, 92, 0.5);
+		color: #556E7D;
+		background-color: #F2F6F8;
+		border: 1rpx solid rgba(26, 75, 92, 0.1);
 		border-radius: 12rpx;
 		text-align: center;
 		transition: all 0.2s ease;
@@ -539,8 +539,8 @@
 
 	.danger-item {
 		padding: 20rpx;
-		background: rgba(7, 30, 46, 0.65);
-		border: 1rpx solid rgba(34, 85, 105, 0.4);
+		background: rgba(255, 255, 255, 0.88);
+		border: 1rpx solid rgba(14, 140, 158, 0.16);
 		border-radius: 16rpx;
 		transition: transform 0.15s ease;
 	}
@@ -564,13 +564,13 @@
 	.danger-name {
 		font-size: 26rpx;
 		font-weight: 700;
-		color: #FFFFFF;
+		color: #14304A;
 	}
 
 	.danger-latin {
 		font-size: 19rpx;
 		font-style: italic;
-		color: #89B3C2;
+		color: #627D98;
 		margin-top: 2rpx;
 	}
 
@@ -611,11 +611,11 @@
 	}
 
 	.rule-text {
-		color: #D6ECF2;
+		color: #334E68;
 	}
 
 	.aid-text {
-		color: #A3CAD6;
+		color: #486581;
 	}
 
 	.danger-foot {
@@ -644,8 +644,8 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 18rpx 20rpx;
-		background: rgba(7, 30, 46, 0.65);
-		border: 1rpx solid rgba(26, 75, 92, 0.4);
+		background: rgba(255, 255, 255, 0.88);
+		border: 1rpx solid rgba(14, 140, 158, 0.16);
 		border-radius: 16rpx;
 		gap: 16rpx;
 	}
@@ -658,7 +658,7 @@
 	.radio-title {
 		font-size: 24rpx;
 		font-weight: 700;
-		color: #FFFFFF;
+		color: #14304A;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
@@ -667,7 +667,7 @@
 	.radio-summary {
 		margin-top: 4rpx;
 		font-size: 20rpx;
-		color: #89B3C2;
+		color: #627D98;
 		line-height: 1.4;
 	}
 
@@ -687,8 +687,8 @@
 		display: inline-flex;
 		align-items: center;
 		padding: 12rpx 22rpx;
-		background: rgba(14, 140, 158, 0.18);
-		border: 1rpx solid rgba(42, 209, 216, 0.3);
+		background: rgba(255, 255, 255, 0.88);
+		border: 1rpx solid rgba(14, 140, 158, 0.22);
 		border-radius: 999rpx;
 		transition: all 0.2s ease;
 	}
@@ -705,7 +705,55 @@
 
 	.prompt-text {
 		font-size: 21rpx;
-		color: #C6EDF4;
+		color: #102A43;
 		font-weight: 500;
 	}
+
+	/* 静谧深渊暗色模式适配 */
+	[data-texture="abyss"] .discover-page {
+		background-color: #071E2E;
+	}
+	[data-texture="abyss"] .section-card {
+		background: linear-gradient(165deg, rgba(11, 37, 56, 0.94) 0%, rgba(8, 28, 42, 0.96) 100%);
+		border-color: rgba(14, 140, 158, 0.35);
+		box-shadow: 0 10rpx 28rpx rgba(0, 0, 0, 0.45);
+	}
+	[data-texture="abyss"] .section-title,
+	[data-texture="abyss"] .danger-name,
+	[data-texture="abyss"] .radio-title {
+		color: #FFFFFF;
+	}
+	[data-texture="abyss"] .section-subtitle {
+		color: #79A3B5;
+	}
+	[data-texture="abyss"] .pill-tab {
+		color: #89B3C2;
+		background-color: rgba(7, 30, 46, 0.6);
+		border-color: rgba(26, 75, 92, 0.5);
+	}
+	[data-texture="abyss"] .danger-item,
+	[data-texture="abyss"] .radio-item {
+		background: rgba(7, 30, 46, 0.65);
+		border-color: rgba(26, 75, 92, 0.4);
+	}
+	[data-texture="abyss"] .danger-latin {
+		color: #89B3C2;
+	}
+	[data-texture="abyss"] .rule-text {
+		color: #D6ECF2;
+	}
+	[data-texture="abyss"] .aid-text {
+		color: #A3CAD6;
+	}
+	[data-texture="abyss"] .radio-summary {
+		color: #89B3C2;
+	}
+	[data-texture="abyss"] .prompt-chip {
+		background: rgba(14, 140, 158, 0.18);
+		border-color: rgba(42, 209, 216, 0.3);
+	}
+	[data-texture="abyss"] .prompt-text {
+		color: #C6EDF4;
+	}
+
 </style>
