@@ -32,7 +32,7 @@
 
 				<view v-else class="record-list">
 					<view class="record-item" v-for="item in historyList" :key="'h-' + item.id">
-						<image v-if="getImageSrc(item)" class="record-img" :src="getImageSrc(item)" mode="aspectFill"
+						<image lazy-load v-if="getImageSrc(item)" class="record-img" :src="getImageSrc(item)" mode="aspectFill"
 							@click="previewImage(item)" @error="onImageError(item)"></image>
 						<view v-else class="record-img record-img--empty">
 							<text class="empty-thumb">🖼️</text>
