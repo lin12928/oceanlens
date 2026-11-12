@@ -139,10 +139,6 @@
 				loaded: false,
 				// 已收藏的物种 id 集合，用来在卡片上打 ♥
 				favoriteMap: {},
-				// 输入防抖句柄，onHide / onUnload 里 cancel
-				searchTask: null,
-				// 请求序号：快速切换筛选时只认最后一次响应，避免旧结果覆盖新列表
-				reqSeq: 0
 			}
 		},
 		computed: {
@@ -172,6 +168,11 @@
 				return this.keyword ? '试试其他名称，或换个类群看看' : '换个筛选条件看看'
 			}
 		},
+		created() {
+			// 防抖句柄与请求序号只服务内部控制，不放进 data()，避免每次赋值都触发视图层同步
+			this._searchTask = null
+			this._reqSeq = 0
+		},
 		onLoad(options) {
 			const query = options || {}
 			if (query.keyword) {
@@ -183,7 +184,7 @@
 				this.searchText = this.keyword
 			}
 			// 停止输入 300ms 后才发起搜索，回车和按钮仍然立即搜
-			this.searchTask = debounce(() => {
+			this._searchTask = debounce(() => {
 				this.applyKeyword(this.searchText.trim())
 			}, 300)
 			this.refreshFavorites()
@@ -214,11 +215,11 @@
 			}
 		},
 		onHide() {
-			if (this.searchTask) this.searchTask.cancel()
+			if (this._searchTask) this._searchTask.cancel()
 		},
 		onUnload() {
-			if (this.searchTask) this.searchTask.cancel()
-			this.searchTask = null
+			if (this._searchTask) this._searchTask.cancel()
+			this._searchTask = null
 		},
 		async onPullDownRefresh() {
 			try {
@@ -251,15 +252,15 @@
 			/** 输入即搜：防抖 300ms */
 			onSearchInput(event) {
 				this.searchText = event && event.detail ? event.detail.value : this.searchText
-				if (this.searchTask) this.searchTask()
+				if (this._searchTask) this._searchTask()
 			},
 			/** 回车 / 点按钮：取消等待中的防抖，立即搜 */
 			handleSearch() {
-				if (this.searchTask) this.searchTask.cancel()
+				if (this._searchTask) this._searchTask.cancel()
 				this.applyKeyword(this.searchText.trim())
 			},
 			clearSearch() {
-				if (this.searchTask) this.searchTask.cancel()
+				if (this._searchTask) this._searchTask.cancel()
 				this.searchText = ''
 				this.applyKeyword('')
 			},
@@ -301,7 +302,7 @@
 				this.reload()
 			},
 			resetFilter() {
-				if (this.searchTask) this.searchTask.cancel()
+				if (this._searchTask) this._searchTask.cancel()
 				this.searchText = ''
 				this.keyword = ''
 				this.activeGroup = ''
@@ -338,7 +339,7 @@
 				if (this.isLoading) return
 				this.isLoading = true
 				// 每次请求领一个序号；回来时序号变了说明用户又切了筛选，这条结果直接丢弃
-				const seq = ++this.reqSeq
+				const seq = ++this._reqSeq
 				try {
 					const res = await fetchSpeciesList({
 						page: this.page,
@@ -349,17 +350,17 @@
 						iucn: this.activeIucn,
 						zone: this.activeZone
 					})
-					if (seq !== this.reqSeq) return
+					if (seq !== this._reqSeq) return
 					this.list = this.list.concat(this.decorate(res.data))
 					this.total = res.total
 					this.hasMore = res.hasMore
 					if (this.hasMore) this.page++
 				} catch (error) {
-					if (seq !== this.reqSeq) return
+					if (seq !== this._reqSeq) return
 					uni.showToast({ title: '加载失败，请下拉重试', icon: 'none' })
 				} finally {
 					// 只有最新那次请求才允许解锁，否则旧请求会把新请求的加载态放掉
-					if (seq === this.reqSeq) this.isLoading = false
+					if (seq === this._reqSeq) this.isLoading = false
 				}
 			}
 		}

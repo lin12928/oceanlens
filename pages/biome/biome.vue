@@ -31,7 +31,7 @@
 		<view class="biome-list">
 			<view class="biome-card" v-for="(item, index) in biomes" :key="item.key">
 				<view class="card-cover-wrap" @click="goDetail(item)">
-					<image class="card-cover" :src="item.coverImage" mode="aspectFill" @error="onCoverError(item)"></image>
+					<image lazy-load class="card-cover" :src="item.coverImage" mode="aspectFill" @error="onCoverError(item)"></image>
 					<view class="card-mask"></view>
 					<view class="card-index">{{ pad(index + 1) }}</view>
 					<view class="card-head">

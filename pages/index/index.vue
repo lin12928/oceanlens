@@ -11,7 +11,7 @@
 		<!-- 顶部：沉浸式状态栏安全区 + 通栏毛玻璃搜索 -->
 		<view class="top-shell" :style="{ paddingTop: statusBarHeight ? statusBarHeight + 'px' : '20rpx' }">
 			<view class="search-capsule">
-				<image class="search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
+				<image lazy-load class="search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
 				<input class="search-input" type="text" placeholder="搜 300+ 海洋与潮间带生灵、俗称、群系…"
 					placeholder-class="search-ph" v-model="searchText" confirm-type="search" @confirm="handleSearch" />
 				<view class="shoot-btn" @click="goIdentify">
@@ -37,7 +37,7 @@
 				indicator-color="rgba(255,255,255,0.4)" indicator-active-color="#FFFFFF">
 				<swiper-item v-for="item in bannerList" :key="item.id" @click="onBannerClick(item)">
 					<view class="banner-card">
-						<image v-if="item.image" class="banner-img" :src="item.image" mode="aspectFill"
+						<image lazy-load v-if="item.image" class="banner-img" :src="item.image" mode="aspectFill"
 							@error="onBannerImageError(item)"></image>
 						<view class="banner-shade"></view>
 						<view class="banner-text">
@@ -54,7 +54,7 @@
 			</view>
 			<scroll-view class="biome-scroll" scroll-x enable-flex :show-scrollbar="false">
 				<view class="biome-entry" v-for="item in biomes" :key="item.key" @click="goBiome(item)">
-					<image class="biome-entry-img" :src="item.coverImage" mode="aspectFill" @error="onBiomeImgError(item)"></image>
+					<image lazy-load class="biome-entry-img" :src="item.coverImage" mode="aspectFill" @error="onBiomeImgError(item)"></image>
 					<view class="biome-entry-shade"></view>
 					<view class="biome-entry-info">
 						<text class="biome-entry-badge">{{ item.badge }}</text>
@@ -65,7 +65,7 @@
 			</scroll-view>
 
 			<view class="daily-card" v-if="daily" @click="goDetail(daily)">
-				<image class="daily-img" :src="daily.thumb || daily.image" mode="aspectFill" @error="onDailyImgError"></image>
+				<image lazy-load class="daily-img" :src="daily.thumb || daily.image" mode="aspectFill" @error="onDailyImgError"></image>
 				<view class="daily-shade"></view>
 				<view class="daily-badge">
 					<IucnBadge :code="daily.iucn && daily.iucn.code" :label="daily.iucn && daily.iucn.label" size="sm"></IucnBadge>
@@ -97,7 +97,7 @@
 					:key="item.cardType + '-' + item.id" @click="onCardClick(item)">
 					<block v-if="item.cardType === 'video'">
 						<view class="video-cover">
-							<image class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
 							<view class="cover-shade"></view>
 							<view class="play-btn">▶</view>
 							<text class="video-tag">🎬 生态影像</text>
@@ -111,7 +111,7 @@
 
 					<block v-else-if="item.cardType === 'biome'">
 						<view class="biome-cover">
-							<image class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
 							<view class="cover-shade"></view>
 							<text class="biome-card-badge">🌊 群系专题</text>
 							<text class="biome-card-name">{{ item.title }}</text>
@@ -127,7 +127,7 @@
 
 					<block v-else-if="item.cardType === 'article'">
 						<view class="article-cover">
-							<image class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
 							<text class="article-tag">📖 {{ item.category }} · {{ item.badge }}</text>
 						</view>
 						<view class="card-body">
@@ -138,7 +138,7 @@
 
 					<block v-else>
 						<view class="species-cover">
-							<image class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
 							<view class="species-badge">
 								<IucnBadge :code="item.iucn && item.iucn.code" :label="item.iucn && item.iucn.label" size="sm"></IucnBadge>
 							</view>
@@ -236,8 +236,7 @@
 				hasMore: true,
 				loading: true,
 				loadingMore: false,
-				activeVideo: null,
-				reqSeq: 0
+				activeVideo: null
 			}
 		},
 		computed: {
@@ -270,6 +269,10 @@
 				})
 				return [left, right]
 			}
+		},
+		created() {
+			// 请求序号只是内部并发控制，不参与渲染，放在 data 里会让每次自增都触发一次视图层同步
+			this._reqSeq = 0
 		},
 		onLoad() {
 			this.statusBarHeight = (uni.getSystemInfoSync().statusBarHeight || 0)
@@ -313,31 +316,31 @@
 			},
 			/** 拉第一页（切频道 / 洗牌 / 下拉都会走这里） */
 			async reloadFeed() {
-				const seq = ++this.reqSeq
+				const seq = ++this._reqSeq
 				this.loading = true
 				this.page = 1
 				this.hasMore = true
 				try {
 					const res = await fetchHomeFeed({ tab: this.tab, page: 1, pageSize: this.pageSize, seed: this.seed })
-					if (seq !== this.reqSeq) return
+					if (seq !== this._reqSeq) return
 					this.feed = Array.isArray(res.list) ? res.list : []
 					this.hasMore = res.hasMore !== false
 					this.page = 1
 				} catch (e) {
-					if (seq === this.reqSeq) this.feed = []
+					if (seq === this._reqSeq) this.feed = []
 				} finally {
-					if (seq === this.reqSeq) this.loading = false
+					if (seq === this._reqSeq) this.loading = false
 				}
 			},
 			/** 触底追加 */
 			async loadMore() {
 				if (this.loadingMore || !this.hasMore) return
 				this.loadingMore = true
-				const seq = this.reqSeq
+				const seq = this._reqSeq
 				try {
 					const nextPage = this.page + 1
 					const res = await fetchHomeFeed({ tab: this.tab, page: nextPage, pageSize: this.pageSize, seed: this.seed })
-					if (seq !== this.reqSeq) return
+					if (seq !== this._reqSeq) return
 					const list = Array.isArray(res.list) ? res.list : []
 					if (!list.length) {
 						this.hasMore = false

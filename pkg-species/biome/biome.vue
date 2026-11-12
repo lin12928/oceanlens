@@ -101,7 +101,7 @@
 					<text>群系关联科普</text>
 				</view>
 				<view class="article-item" v-for="item in biome.articles" :key="item.id" @click="goArticle(item)">
-					<image class="article-cover" :src="item.cover" mode="aspectFill" @error="onArticleCoverError(item)"></image>
+					<image lazy-load class="article-cover" :src="item.cover" mode="aspectFill" @error="onArticleCoverError(item)"></image>
 					<view class="article-body">
 						<view class="article-meta">
 							<text class="article-tag">{{ item.category }}</text>
@@ -132,7 +132,7 @@
 
 				<view class="species-grid" v-if="speciesList.length">
 					<view class="species-card" v-for="item in speciesList" :key="item.id" @click="goSpecies(item)">
-						<image class="species-img" :src="item.thumb || item.image" mode="aspectFill"
+						<image lazy-load class="species-img" :src="item.thumb || item.image" mode="aspectFill"
 							@error="onSpeciesImgError(item)"></image>
 						<view class="species-info">
 							<view class="species-name-row">

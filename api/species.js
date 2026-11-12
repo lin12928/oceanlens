@@ -785,33 +785,46 @@ function toCard(detail) {
 
 /** 同组相似物种：详情页没有后端 similar 时用来兜底 */
 function localSimilar(detail, limit = 3) {
-	return LOCAL_CARDS
+	return getLocalCards()
 		.filter((item) => item.id !== detail.id && item.group && item.group === detail.group)
 		.slice(0, limit)
 		.map((item) => ({ id: item.id, name: item.name, latinName: item.latinName, thumb: item.thumb, iucn: item.iucn }))
 }
 
-const LOCAL_CARDS = speciesList.map((item) => toCard(buildLocalDetail(item.id))).concat(
-	LOCAL_ONLY.map((item) => toCard(normalizeSpecies(item, item.id)))
-)
+/**
+ * 离线兜底卡片（惰性单例）。
+ *
+ * 以前这里是顶层常量，模块一被 import 就要把 25 个物种的富文本详情全部构建一遍——
+ * 哪怕这次访问走的是在线接口、一次都用不到。改成第一次真正需要兜底时才计算，
+ * 之后复用同一份结果，首屏解析阶段就不用为离线数据买单。
+ */
+let localCardsCache = null
+
+function getLocalCards() {
+	if (localCardsCache) return localCardsCache
+	localCardsCache = speciesList.map((item) => toCard(buildLocalDetail(item.id))).concat(
+		LOCAL_ONLY.map((item) => toCard(normalizeSpecies(item, item.id)))
+	)
+	return localCardsCache
+}
 
 function localHome() {
-	const localCards = LOCAL_CARDS.filter((item) => item.local)
+	const localCards = getLocalCards().filter((item) => item.local)
 	// "每日一物种"按日期取模，同一天进来看到的是同一个，跨天会换
-	const dayIndex = Math.floor(Date.now() / 86400000) % LOCAL_CARDS.length
+	const dayIndex = Math.floor(Date.now() / 86400000) % getLocalCards().length
 	return {
 		banners: bannerList.slice(),
-		dailySpecies: LOCAL_CARDS[dayIndex] ? buildLocalDetail(LOCAL_CARDS[dayIndex].id) : null,
-		hotSpecies: LOCAL_CARDS.filter((item) => item.isHot).slice(0, 6),
+		dailySpecies: getLocalCards()[dayIndex] ? buildLocalDetail(getLocalCards()[dayIndex].id) : null,
+		hotSpecies: getLocalCards().filter((item) => item.isHot).slice(0, 6),
 		localSpecies: localCards.slice(0, 4),
-		totalSpecies: LOCAL_CARDS.length,
+		totalSpecies: getLocalCards().length,
 		localTotal: localCards.length
 	}
 }
 
 function localGroups() {
 	const counts = {}
-	LOCAL_CARDS.forEach((item) => {
+	getLocalCards().forEach((item) => {
 		if (item.group) counts[item.group] = (counts[item.group] || 0) + 1
 	})
 	return GROUP_DEFS.map((item) => Object.assign({}, item, { count: counts[item.key] || 0 }))
@@ -827,7 +840,7 @@ function localList(options) {
 	const local = opts.local === true
 	const zone = String(opts.zone || '').trim()
 
-	const filtered = LOCAL_CARDS.filter((item) => {
+	const filtered = getLocalCards().filter((item) => {
 		if (local && !item.local) return false
 		if (group && item.group !== group) return false
 		if (iucn && (!item.iucn || item.iucn.code !== iucn)) return false
@@ -852,7 +865,7 @@ function localList(options) {
 
 function localPickByIds(ids) {
 	return toArray(ids)
-		.map((id) => LOCAL_CARDS.find((item) => String(item.id) === String(id)))
+		.map((id) => getLocalCards().find((item) => String(item.id) === String(id)))
 		.filter(Boolean)
 }
 
@@ -894,7 +907,7 @@ async function getRemote(path, data) {
 /* ============================ 对外接口 ============================ */
 
 /** 首页聚合数据：轮播 + 每日一物种 + 热门 + 福建沿海 + 总数 */
-export async function fetchHomeData() {
+async function fetchHomeDataRaw() {
 	const remote = await getRemote('/species/home')
 	if (remote && (remote.dailySpecies || remote.hotSpecies || remote.localSpecies || remote.banners)) {
 		const fallback = localHome()
@@ -903,8 +916,8 @@ export async function fetchHomeData() {
 			dailySpecies: normalizeSpecies(remote.dailySpecies, remote.dailySpecies && remote.dailySpecies.id),
 			hotSpecies: pickList(remote.hotSpecies).map((item) => normalizeSpecies(item, item.id)).filter(Boolean),
 			localSpecies: pickList(remote.localSpecies).map((item) => normalizeSpecies(item, item.id)).filter(Boolean),
-			totalSpecies: Number(remote.totalSpecies) || LOCAL_CARDS.length,
-			localTotal: Number(remote.localTotal) || LOCAL_CARDS.filter((item) => item.local).length
+			totalSpecies: Number(remote.totalSpecies) || getLocalCards().length,
+			localTotal: Number(remote.localTotal) || getLocalCards().filter((item) => item.local).length
 		}
 	}
 	return localHome()
@@ -919,7 +932,7 @@ export async function fetchBanners() {
 /** 兼容 WP2 的旧调用点 */
 export async function fetchHotSpecies(limit = 6) {
 	const home = await fetchHomeData()
-	const list = home.hotSpecies.length ? home.hotSpecies : LOCAL_CARDS.filter((item) => item.isHot)
+	const list = home.hotSpecies.length ? home.hotSpecies : getLocalCards().filter((item) => item.isHot)
 	return list.slice(0, limit)
 }
 
@@ -962,7 +975,7 @@ function matchLocalFilters(item, opts) {
 }
 
 /** 12 个类群及其物种数 */
-export async function fetchSpeciesGroups() {
+async function fetchSpeciesGroupsRaw() {
 	const remote = await getRemote('/species/groups')
 	const list = pickList(remote)
 	if (list.length) {
@@ -1047,7 +1060,7 @@ export async function fetchSpeciesList(pageOrOptions = {}, pageSizeArg, keywordA
 }
 
 /** 物种详情：后端没有或字段不全时用本地同 id 兜底 */
-export async function fetchSpeciesDetail(id) {
+async function fetchSpeciesDetailRaw(id) {
 	const remote = await getRemote('/species/' + encodeURIComponent(id))
 	const normalized = normalizeSpecies(remote, id)
 	if (normalized && (normalized.summary || normalized.intro || normalized.latinName || normalized.mediaImages.length)) {
@@ -1056,7 +1069,7 @@ export async function fetchSpeciesDetail(id) {
 	}
 
 	const numericId = Number(id)
-	const localCard = LOCAL_CARDS.find((item) => Number(item.id) === numericId)
+	const localCard = getLocalCards().find((item) => Number(item.id) === numericId)
 	if (localCard) {
 		const detail = buildLocalDetail(numericId)
 		detail.similar = localSimilar(detail)
@@ -1094,7 +1107,7 @@ export function findLocalSpeciesByName(name) {
 	if (!key) return null
 	const lower = key.toLowerCase()
 
-	const hit = LOCAL_CARDS.find((item) => {
+	const hit = getLocalCards().find((item) => {
 		const names = [item.name, item.latinName].concat(item.aliases || [])
 		return names.some((value) => {
 			if (!value) return false
@@ -1380,7 +1393,7 @@ const LOCAL_ARTICLES = [
 const ARTICLES_API_READY = true
 
 /** 专栏列表：优先后端，失败回退内置 6 篇 */
-export async function fetchArticles() {
+async function fetchArticlesRaw() {
 	const remote = ARTICLES_API_READY ? await getRemote('/species/articles') : null
 	const list = remote && Array.isArray(remote.list) ? remote.list : pickList(remote)
 	if (list.length) {
@@ -1404,7 +1417,7 @@ export async function fetchArticles() {
 }
 
 /** 专栏详情：优先后端，失败回退内置正文 */
-export async function fetchArticleDetail(id) {
+async function fetchArticleDetailRaw(id) {
 	const key = String(id || '')
 	if (!key) return null
 	const slugIdx = LOCAL_ARTICLES.findIndex((item) => String(item.id) === key)
@@ -1670,7 +1683,7 @@ function biomeSpecies(biomeKey, list) {
 }
 
 /** 五大群系总览：后端优先，404/断网回退内置档案 */
-export async function fetchBiomes() {
+async function fetchBiomesRaw() {
 	const remote = await getOptionalRemote('/species/biomes')
 	const remoteList = pickList(remote)
 	if (remoteList.length) {
@@ -1715,7 +1728,7 @@ export async function fetchBiomes() {
 }
 
 /** 群系深度专题：档案 + 该群系物种分页 + 关联专栏 */
-export async function fetchBiomeDetail(key, options = {}) {
+async function fetchBiomeDetailRaw(key, options = {}) {
 	const opts = options || {}
 	const biomeKey = String(key || 'intertidal')
 	const page = Math.max(1, Number(opts.page) || 1)
@@ -2007,7 +2020,7 @@ function normalizeRemoteFeedCard(item) {
  * tab: all | video | biome | article | local
  * 后端 /species/feed 优先，404 或断网时用本地池按 seed 洗牌混排并分页。
  */
-export async function fetchHomeFeed(options = {}) {
+async function fetchHomeFeedRaw(options = {}) {
 	const opts = options || {}
 	const tab = String(opts.tab || 'all')
 	const page = Math.max(1, Number(opts.page) || 1)
@@ -2081,4 +2094,115 @@ export async function fetchHomeFeed(options = {}) {
 		total: ordered.length,
 		hasMore: start + list.length < ordered.length
 	}
+}
+
+/* ============================ 只读请求缓存层（SWR + 并发合并） ============================ */
+
+/**
+ * 新鲜期：60 秒内再次打开同一个页面直接用内存里的结果，不发请求。
+ * 选 60s 是因为项目数据是"图鉴"类近乎静态的内容，一分钟内变化可忽略，
+ * 又能保证用户下拉刷新/换一批之后不会看到过时数据太久。
+ */
+const CACHE_TTL = 60 * 1000
+
+/** 缓存条目上限：超了就淘汰最早写入的一条，防止长时间使用内存一直涨 */
+const CACHE_LIMIT = 120
+
+const cacheStore = new Map()
+const inflightMap = new Map()
+
+function cacheGet(key) {
+	const hit = cacheStore.get(key)
+	if (!hit) return undefined
+	if (Date.now() - hit.time > CACHE_TTL) {
+		cacheStore.delete(key)
+		return undefined
+	}
+	// 命中后移到队尾，实现最简单的 LRU
+	cacheStore.delete(key)
+	cacheStore.set(key, hit)
+	return hit.value
+}
+
+function cacheSet(key, value) {
+	if (cacheStore.size >= CACHE_LIMIT) {
+		const oldest = cacheStore.keys().next().value
+		cacheStore.delete(oldest)
+	}
+	cacheStore.set(key, { time: Date.now(), value: value })
+}
+
+/**
+ * 带缓存的请求。
+ *
+ * - 命中新鲜缓存：立刻返回，0 网络耗时；
+ * - 同一个 key 已有请求在飞：直接复用那个 Promise（首屏多个组件同时要首页数据时只发一次）；
+ * - 都没有：真正发一次，成功后写入缓存。
+ */
+function cachedRequest(key, loader) {
+	const hit = cacheGet(key)
+	if (hit !== undefined) return Promise.resolve(hit)
+	if (inflightMap.has(key)) return inflightMap.get(key)
+	const task = Promise.resolve()
+		.then(loader)
+		.then((value) => {
+			cacheSet(key, value)
+			return value
+		})
+		.finally(() => {
+			inflightMap.delete(key)
+		})
+	inflightMap.set(key, task)
+	return task
+}
+
+/** 首页聚合数据（轮播/每日物种/热门/福建沿海/总数） */
+export function fetchHomeData() {
+	return cachedRequest('home', () => fetchHomeDataRaw())
+}
+
+/** 类群分类与计数 */
+export function fetchSpeciesGroups() {
+	return cachedRequest('groups', () => fetchSpeciesGroupsRaw())
+}
+
+/** 物种详情：按 id 分 key，不同物种互不影响 */
+export function fetchSpeciesDetail(id) {
+	return cachedRequest('detail:' + String(id), () => fetchSpeciesDetailRaw(id))
+}
+
+/** 科普专栏列表 */
+export function fetchArticles() {
+	return cachedRequest('articles', () => fetchArticlesRaw())
+}
+
+/** 单篇专栏：注意 id 里可能带 slug，统一转字符串当 key */
+export function fetchArticleDetail(id) {
+	return cachedRequest('article:' + String(id), () => fetchArticleDetailRaw(id))
+}
+
+/** 五大群系总览 */
+export function fetchBiomes() {
+	return cachedRequest('biomes', () => fetchBiomesRaw())
+}
+
+/**
+ * 群系详情：key 里带上分页与 IUCN 过滤条件。
+ * 这三个参数不同，结果就不同，必须分开缓存，否则翻到第 2 页会拿到第 1 页的数据。
+ */
+export function fetchBiomeDetail(key, options = {}) {
+	const opts = options || {}
+	const cacheKey = 'biome:' + String(key) + ':' + (Number(opts.page) || 1) + ':' + (Number(opts.pageSize) || 12) + ':' + String(opts.iucn || '')
+	return cachedRequest(cacheKey, () => fetchBiomeDetailRaw(key, options))
+}
+
+/**
+ * 首页混合信息流。
+ * seed 参与 key：用户点「换一批」会换 seed，等于换了一个缓存 key，
+ * 所以每次洗牌都能立刻拿到新顺序，而同一个 seed 翻页则复用已算好的流。
+ */
+export function fetchHomeFeed(options = {}) {
+	const opts = options || {}
+	const cacheKey = 'feed:' + String(opts.tab || 'all') + ':' + (Number(opts.page) || 1) + ':' + (Number(opts.pageSize) || 12) + ':' + (Number(opts.seed) || 0)
+	return cachedRequest(cacheKey, () => fetchHomeFeedRaw(options))
 }
