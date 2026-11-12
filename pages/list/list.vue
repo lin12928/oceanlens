@@ -13,6 +13,8 @@
 			</view>
 		</view>
 
+		<!-- 筛选吸顶区：半透明冰青毛玻璃 -->
+		<view class="filter-dock">
 		<!-- 第一行：全部 + 福建沿海 + 12 个类群 -->
 		<!-- 生境快筛：从潮间带到深海 -->
 		<scroll-view class="filter-bar zone-bar" scroll-x enable-flex :show-scrollbar="false">
@@ -50,6 +52,7 @@
 		<view class="result-bar">
 			<text class="result-text">{{ resultSummary }}</text>
 			<text class="reset-btn" v-if="hasFilter" @click="resetFilter">重置筛选</text>
+		</view>
 		</view>
 
 		<!-- 首屏骨架屏 -->
@@ -367,8 +370,21 @@
 	.content {
 		padding: 20rpx;
 		padding-bottom: 50rpx;
-		background-color: #F4F7F9;
+		background: linear-gradient(180deg, #EDF6F9 0%, #F4F8FA 42%, #EDF3F6 100%);
 		min-height: 100vh;
+	}
+
+	/* 吸顶筛选区：冰青毛玻璃，滚动时内容从下方透过 */
+	.filter-dock {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		margin: 0 -20rpx 6rpx;
+		padding: 12rpx 20rpx 8rpx;
+		background-color: rgba(240, 249, 251, 0.86);
+		backdrop-filter: blur(18rpx);
+		border-bottom: 1rpx solid rgba(14, 140, 158, 0.1);
+		box-shadow: 0 8rpx 20rpx rgba(7, 42, 64, 0.05);
 	}
 
 	.top-bar {

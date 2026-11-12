@@ -8,16 +8,15 @@
 			<view class="sea-ripple"></view>
 		</view>
 
-		<!-- 顶部品牌 + 搜索 -->
-		<view class="top-bar">
-			<view class="brand">
-				<text class="brand-name">观海识物</text>
-				<text class="brand-sub">潮间带至深海 · 生态图鉴</text>
-			</view>
-			<view class="search-mini">
+		<!-- 顶部：沉浸式状态栏安全区 + 通栏毛玻璃搜索 -->
+		<view class="top-shell" :style="{ paddingTop: statusBarHeight ? statusBarHeight + 'px' : '20rpx' }">
+			<view class="search-capsule">
 				<image class="search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
-				<input class="search-input" type="text" placeholder="搜物种 / 群系" placeholder-class="search-ph"
-					v-model="searchText" confirm-type="search" @confirm="handleSearch" />
+				<input class="search-input" type="text" placeholder="搜 300+ 海洋与潮间带生灵、俗称、群系…"
+					placeholder-class="search-ph" v-model="searchText" confirm-type="search" @confirm="handleSearch" />
+				<view class="shoot-btn" @click="goIdentify">
+					<text class="shoot-text">📷 识物</text>
+				</view>
 			</view>
 		</view>
 
@@ -78,7 +77,7 @@
 					<text class="daily-fact">{{ dailyFact }}</text>
 					<view class="daily-actions">
 						<TtsButton :tts-id="'daily-' + daily.id" :text="dailyTtsText" label="听今日物种" compact></TtsButton>
-						<view class="daily-play" @click.stop="openVideoForSpecies(daily)">
+						<view class="daily-play" v-if="daily.videoUrl" @click.stop="openSpeciesVideo(daily)">
 							<text>🎬 看实拍短片</text>
 						</view>
 					</view>
@@ -94,7 +93,8 @@
 
 		<view class="waterfall">
 			<view class="column" v-for="(column, ci) in columns" :key="'col' + ci">
-				<view class="feed-card" v-for="item in column" :key="item.cardType + '-' + item.id" @click="onCardClick(item)">
+				<view class="feed-card" :class="'card-' + item.cardType" v-for="item in column"
+					:key="item.cardType + '-' + item.id" @click="onCardClick(item)">
 					<block v-if="item.cardType === 'video'">
 						<view class="video-cover">
 							<image class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
@@ -209,7 +209,7 @@
 
 	/** 群系专题馆路径：WP10c 会在 routes 里登记 BIOME，这里做一次兜底拼接 */
 	function biomeRoute(key) {
-		const base = ROUTES.BIOME || '/pkg-species/biome/biome'
+		const base = ROUTES.BIOME
 		return base + '?key=' + encodeURIComponent(key)
 	}
 
@@ -222,6 +222,8 @@
 				channels: CHANNELS,
 				tab: 'all',
 				scrolled: false,
+				// 沉浸式顶栏的安全区高度；H5 为 0 时用 20rpx 兜底内边距
+				statusBarHeight: 0,
 				searchText: '',
 				bannerList: [],
 				biomes: [],
@@ -270,6 +272,7 @@
 			}
 		},
 		onLoad() {
+			this.statusBarHeight = (uni.getSystemInfoSync().statusBarHeight || 0)
 			this.loadStatic()
 			this.reloadFeed()
 		},
@@ -368,6 +371,10 @@
 					uni.stopPullDownRefresh()
 				}
 			},
+			/** 顶栏右侧 📷 识物：直达拍照识别页 */
+			goIdentify() {
+				go(ROUTES.IDENTIFY)
+			},
 			handleSearch() {
 				const keyword = this.searchText.trim()
 				if (!keyword) {
@@ -410,23 +417,22 @@
 					readText: item.subtitle ? item.title + '。' + item.subtitle : item.title
 				}
 			},
-			openVideoForSpecies(species) {
-				if (!species) return
-				const zone = species.habitatZone && species.habitatZone.key
-				const matched = this.biomes.find((item) => item.key === zone) || this.biomes[0]
-				if (!matched || !matched.videoUrl) {
-					uni.showToast({ title: '该物种短片还在制作中', icon: 'none' })
-					return
-				}
+			/**
+			 * 今日物种短片：只播它自己的 videoUrl。
+			 * 以前这里拿群系通用短片顶替，会出现"蓝鲸配海豚视频"（真机反馈 6.jpg），
+			 * 现在没有专属短片就不显示按钮，也不进这个分支。
+			 */
+			openSpeciesVideo(species) {
+				if (!species || !species.videoUrl) return
 				stop()
 				this.activeVideo = {
 					id: 'species-' + species.id,
-					title: species.name + ' · 生态影像',
-					subtitle: species.summary || matched.subtitle,
-					cover: species.thumb || species.image || matched.coverImage,
-					videoUrl: matched.videoUrl,
+					title: species.name + ' · 实拍短片',
+					subtitle: species.summary || '',
+					cover: species.thumb || species.image || '',
+					videoUrl: species.videoUrl,
 					speciesId: species.id,
-					biomeKey: matched.key,
+					biomeKey: '',
 					readText: this.dailyTtsText
 				}
 			},
@@ -452,7 +458,7 @@
 				go(biomeRoute(item.key))
 			},
 			goBiomeTab() {
-				go(ROUTES.BIOME || '/pages/biome/biome')
+				go(ROUTES.BIOME_TAB)
 			},
 			goDetail(item) {
 				if (!item || !item.id) return
@@ -567,62 +573,61 @@
 	}
 
 	/* ================= 顶部栏 ================= */
-	.top-bar {
+	/* 顶栏：状态栏安全区 + 通栏毛玻璃搜索（不再有「观海识物」文字块） */
+	.top-shell {
 		position: relative;
-		z-index: 2;
+		z-index: 31;
+		padding-left: 28rpx;
+		padding-right: 28rpx;
+		padding-bottom: 16rpx;
+	}
+
+	.search-capsule {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 16rpx;
-		padding: 24rpx 24rpx 8rpx;
-	}
-
-	.brand {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.brand-name {
-		font-size: 38rpx;
-		font-weight: 700;
-		letter-spacing: 4rpx;
-		color: #0A2438;
-	}
-
-	.brand-sub {
-		margin-top: 2rpx;
-		font-size: 19rpx;
-		color: #7A8FA6;
-	}
-
-	.search-mini {
-		flex: 1;
-		max-width: 300rpx;
-		display: flex;
-		align-items: center;
-		height: 68rpx;
-		padding: 0 18rpx;
+		height: 84rpx;
+		padding: 0 10rpx 0 26rpx;
 		border-radius: 999rpx;
-		background-color: rgba(255, 255, 255, 0.92);
-		border: 1rpx solid #E1EBEF;
-		box-shadow: 0 4rpx 14rpx rgba(7, 30, 46, 0.06);
+		background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(232, 248, 252, 0.86) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.18);
+		box-shadow: 0 12rpx 28rpx rgba(7, 42, 64, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+		backdrop-filter: blur(18rpx);
 	}
 
 	.search-icon {
-		width: 28rpx;
-		height: 28rpx;
-		margin-right: 8rpx;
+		width: 30rpx;
+		height: 30rpx;
+		margin-right: 14rpx;
+		flex-shrink: 0;
 	}
 
 	.search-input {
 		flex: 1;
-		height: 68rpx;
-		font-size: 23rpx;
+		height: 84rpx;
+		font-size: 25rpx;
 		color: #102A43;
 	}
 
 	.search-ph {
-		color: #9AAEBD;
+		color: #8FA6B6;
+		font-size: 24rpx;
+	}
+
+	.shoot-btn {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		height: 64rpx;
+		padding: 0 22rpx;
+		border-radius: 999rpx;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 8rpx 20rpx rgba(14, 140, 158, 0.3);
+	}
+
+	.shoot-text {
+		font-size: 23rpx;
+		font-weight: 600;
+		color: #FFFFFF;
 	}
 
 	/* ================= 吸顶频道栏 ================= */
@@ -630,15 +635,15 @@
 		position: sticky;
 		top: 0;
 		z-index: 30;
-		padding: 14rpx 16rpx 12rpx;
-		background-color: rgba(244, 248, 250, 0.86);
-		backdrop-filter: blur(18rpx);
+		padding: 12rpx 28rpx 18rpx;
+		background-color: rgba(240, 249, 251, 0.72);
+		backdrop-filter: blur(20rpx);
 		transition: box-shadow 0.2s ease, background-color 0.2s ease;
 	}
 
 	.channel-bar.is-stuck {
-		background-color: rgba(255, 255, 255, 0.94);
-		box-shadow: 0 8rpx 24rpx rgba(7, 30, 46, 0.1);
+		background-color: rgba(246, 252, 253, 0.95);
+		box-shadow: 0 10rpx 26rpx rgba(7, 42, 64, 0.1);
 	}
 
 	.channel-scroll {
@@ -648,24 +653,24 @@
 	.channel-chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 6rpx;
-		height: 64rpx;
-		padding: 0 26rpx;
+		gap: 8rpx;
+		height: 68rpx;
+		padding: 0 28rpx;
 		margin-right: 14rpx;
 		border-radius: 999rpx;
 		font-size: 26rpx;
-		color: #486581;
-		background-color: #FFFFFF;
-		border: 1rpx solid #E1EBEF;
-		box-shadow: 0 4rpx 14rpx rgba(7, 30, 46, 0.05);
+		color: #3E5A6B;
+		background: linear-gradient(150deg, rgba(255, 255, 255, 0.86) 0%, rgba(228, 246, 250, 0.8) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.14);
+		box-shadow: 0 6rpx 16rpx rgba(7, 42, 64, 0.06);
 	}
 
 	.channel-chip.active {
 		color: #FFFFFF;
 		font-weight: 700;
 		border-color: transparent;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		box-shadow: 0 10rpx 24rpx rgba(14, 140, 158, 0.32);
+		background: linear-gradient(135deg, #0E8C9E 0%, #17606E 60%, #1A4B5C 100%);
+		box-shadow: 0 10rpx 24rpx rgba(14, 140, 158, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 	}
 
 	.channel-emoji {
@@ -675,10 +680,10 @@
 	/* ================= 首屏精选 ================= */
 	.hero-banner {
 		height: 300rpx;
-		margin: 0 22rpx;
-		border-radius: 24rpx;
+		margin: 14rpx 28rpx 34rpx;
+		border-radius: 26rpx;
 		overflow: hidden;
-		box-shadow: 0 14rpx 32rpx rgba(7, 30, 46, 0.18);
+		box-shadow: 0 16rpx 36rpx rgba(7, 42, 64, 0.2);
 	}
 
 	.banner-card {
@@ -729,7 +734,7 @@
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
-		padding: 34rpx 26rpx 16rpx;
+		padding: 34rpx 28rpx 18rpx;
 	}
 
 	.section-title {
@@ -746,7 +751,7 @@
 
 	.biome-scroll {
 		white-space: nowrap;
-		padding: 0 22rpx;
+		padding: 4rpx 28rpx 34rpx;
 	}
 
 	.biome-entry {
@@ -755,7 +760,7 @@
 		position: relative;
 		width: 300rpx;
 		height: 200rpx;
-		margin-right: 16rpx;
+		margin-right: 22rpx;
 		border-radius: 20rpx;
 		overflow: hidden;
 		flex-shrink: 0;
@@ -809,11 +814,11 @@
 
 	.daily-card {
 		position: relative;
-		margin: 30rpx 22rpx 0;
+		margin: 4rpx 28rpx 34rpx;
 		height: 380rpx;
-		border-radius: 24rpx;
+		border-radius: 26rpx;
 		overflow: hidden;
-		box-shadow: 0 16rpx 36rpx rgba(7, 30, 46, 0.18);
+		box-shadow: 0 16rpx 38rpx rgba(7, 42, 64, 0.2);
 	}
 
 	.daily-img {
@@ -895,28 +900,31 @@
 
 	/* ================= 双列瀑布流 ================= */
 	.flow-head {
-		padding-top: 40rpx;
+		padding-top: 38rpx;
+		padding-bottom: 20rpx;
 	}
 
 	.waterfall {
 		display: flex;
-		padding: 0 16rpx;
-		gap: 16rpx;
+		padding: 0 28rpx;
+		justify-content: space-between;
+		align-items: flex-start;
 	}
 
 	.column {
-		flex: 1;
+		width: calc(50% - 11rpx);
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 16rpx;
 	}
 
 	.feed-card {
-		border-radius: 20rpx;
+		margin-bottom: 24rpx;
+		border-radius: 22rpx;
 		overflow: hidden;
-		background-color: #FFFFFF;
-		box-shadow: 0 8rpx 22rpx rgba(7, 30, 46, 0.07);
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
+		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 	}
 
 	.cover-img {
@@ -1226,5 +1234,77 @@
 		font-size: 23rpx;
 		font-weight: 600;
 		color: #6FD3E3;
+	}
+	/* ============ 四类卡差异化微色调（海盐冰青体系） ============ */
+	.feed-card.card-video {
+		background: linear-gradient(180deg, #0D2E42 0%, #081F2E 100%);
+		border-color: rgba(111, 211, 227, 0.24);
+		box-shadow: 0 14rpx 32rpx rgba(4, 18, 28, 0.3), inset 0 1px 0 rgba(111, 211, 227, 0.18);
+	}
+
+	.card-video .card-title {
+		color: #EAF9FC;
+	}
+
+	.card-video .card-sub {
+		color: rgba(206, 236, 243, 0.74);
+	}
+
+	.feed-card.card-biome {
+		background: linear-gradient(165deg, #F2FBF9 0%, #DCF4EF 100%);
+		border-color: rgba(20, 140, 120, 0.2);
+	}
+
+	.card-biome .card-title {
+		color: #0A4B44;
+	}
+
+	.card-biome .pill {
+		color: #0B6B5E;
+		background-color: rgba(11, 107, 94, 0.1);
+	}
+
+	.feed-card.card-article {
+		background: linear-gradient(165deg, #FFFDF9 0%, #F7F1E6 100%);
+		border-color: rgba(178, 138, 78, 0.22);
+	}
+
+	.card-article .card-title {
+		color: #4A3A22;
+	}
+
+	.card-article .card-sub {
+		color: #7A6A50;
+	}
+
+	.feed-card.card-species {
+		position: relative;
+		overflow: hidden;
+	}
+
+	/* 物种卡右下角的柔光水纹弧线 */
+	.card-species::after {
+		content: '';
+		position: absolute;
+		right: -40rpx;
+		bottom: -46rpx;
+		width: 170rpx;
+		height: 170rpx;
+		border-radius: 50%;
+		background: radial-gradient(circle, rgba(14, 140, 158, 0.12) 0%, rgba(14, 140, 158, 0) 72%);
+		pointer-events: none;
+	}
+
+	/* 冷知识底条 */
+	.card-species .card-sub {
+		padding: 8rpx 12rpx;
+		border-radius: 12rpx;
+		background-color: rgba(14, 140, 158, 0.08);
+		color: #3E6B78;
+	}
+
+	.card-species .card-body {
+		position: relative;
+		z-index: 2;
 	}
 </style>

@@ -105,21 +105,49 @@
 
 <style scoped>
 	.species-card {
+		position: relative;
 		display: flex;
 		align-items: stretch;
-		padding: 20rpx;
-		background-color: #FFFFFF;
-		border-radius: 20rpx;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
-		margin-bottom: 20rpx;
+		padding: 22rpx;
+		border-radius: 22rpx;
+		overflow: hidden;
+		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
+		border: 1px solid rgba(14, 140, 158, 0.16);
+		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+		margin-bottom: 22rpx;
+	}
+
+	/* 顶部细微流光色带 */
+	.species-card::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		height: 3rpx;
+		background: linear-gradient(90deg, rgba(14, 140, 158, 0) 0%, rgba(111, 211, 227, 0.85) 38%, rgba(14, 140, 158, 0) 100%);
+	}
+
+	/* 右侧柔光水纹圆弧 */
+	.species-card::after {
+		content: '';
+		position: absolute;
+		right: -50rpx;
+		bottom: -60rpx;
+		width: 190rpx;
+		height: 190rpx;
+		border-radius: 50%;
+		background: radial-gradient(circle, rgba(14, 140, 158, 0.1) 0%, rgba(14, 140, 158, 0) 72%);
+		pointer-events: none;
 	}
 
 	.species-card:active {
-		background-color: #F7FAFC;
+		background: linear-gradient(165deg, rgba(244, 252, 254, 0.98) 0%, rgba(224, 244, 249, 0.96) 100%);
 	}
 
 	.thumb-wrap {
 		position: relative;
+		z-index: 2;
 		width: 180rpx;
 		height: 180rpx;
 		border-radius: 16rpx;
@@ -145,6 +173,8 @@
 	}
 
 	.body {
+		position: relative;
+		z-index: 2;
 		flex: 1;
 		min-width: 0;
 		display: flex;
