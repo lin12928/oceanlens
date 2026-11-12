@@ -6,18 +6,18 @@ import path from 'node:path'
 import { KB_DIR } from './env.mjs'
 
 export const GROUPS = [
-	{ key: 'cetacean', name: '鲸豚', order: 1, icon: 'icon-cetacean', emoji: '🐋', quota: 14 },
-	{ key: 'pinniped', name: '鳍足类与其他哺乳', order: 2, icon: 'icon-pinniped', emoji: '🦭', quota: 8 },
-	{ key: 'shark_ray', name: '鲨鳐', order: 3, icon: 'icon-shark', emoji: '🦈', quota: 14 },
-	{ key: 'fish', name: '硬骨鱼', order: 4, icon: 'icon-fish', emoji: '🐟', quota: 32 },
-	{ key: 'reptile', name: '海龟与海蛇', order: 5, icon: 'icon-turtle', emoji: '🐢', quota: 8 },
-	{ key: 'seabird', name: '海鸟', order: 6, icon: 'icon-seabird', emoji: '🐧', quota: 8 },
-	{ key: 'cephalopod', name: '头足类', order: 7, icon: 'icon-cephalopod', emoji: '🦑', quota: 8 },
-	{ key: 'mollusc', name: '贝螺', order: 8, icon: 'icon-shell', emoji: '🐚', quota: 12 },
-	{ key: 'crustacean', name: '甲壳类', order: 9, icon: 'icon-crustacean', emoji: '🦀', quota: 14 },
-	{ key: 'cnidarian', name: '水母珊瑚海葵', order: 10, icon: 'icon-jellyfish', emoji: '🪼', quota: 12 },
-	{ key: 'echinoderm', name: '棘皮动物', order: 11, icon: 'icon-starfish', emoji: '⭐', quota: 10 },
-	{ key: 'other', name: '其他海洋生物', order: 12, icon: 'icon-other', emoji: '🌿', quota: 10 }
+	{ key: 'cetacean', name: '鲸豚', order: 1, icon: 'icon-cetacean', emoji: '🐋', quota: 24 },
+	{ key: 'pinniped', name: '鳍足类与其他哺乳', order: 2, icon: 'icon-pinniped', emoji: '🦭', quota: 16 },
+	{ key: 'shark_ray', name: '鲨鳐', order: 3, icon: 'icon-shark', emoji: '🦈', quota: 28 },
+	{ key: 'fish', name: '硬骨鱼', order: 4, icon: 'icon-fish', emoji: '🐟', quota: 66 },
+	{ key: 'reptile', name: '海龟与海蛇', order: 5, icon: 'icon-turtle', emoji: '🐢', quota: 14 },
+	{ key: 'seabird', name: '海鸟', order: 6, icon: 'icon-seabird', emoji: '🐧', quota: 24 },
+	{ key: 'cephalopod', name: '头足类', order: 7, icon: 'icon-cephalopod', emoji: '🦑', quota: 16 },
+	{ key: 'mollusc', name: '贝螺', order: 8, icon: 'icon-shell', emoji: '🐚', quota: 26 },
+	{ key: 'crustacean', name: '甲壳类', order: 9, icon: 'icon-crustacean', emoji: '🦀', quota: 28 },
+	{ key: 'cnidarian', name: '水母珊瑚海葵', order: 10, icon: 'icon-jellyfish', emoji: '🪼', quota: 24 },
+	{ key: 'echinoderm', name: '棘皮动物', order: 11, icon: 'icon-starfish', emoji: '⭐', quota: 16 },
+	{ key: 'other', name: '其他海洋生物', order: 12, icon: 'icon-other', emoji: '🌿', quota: 18 }
 ]
 
 /** Wikidata P141 → 中文等级 */

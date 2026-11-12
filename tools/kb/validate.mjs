@@ -125,6 +125,18 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 		const row = csvById.get(item.id)
 		if (!row) errors.push(label + '：CSV 里没有这个 id')
 		else if (row.latin !== item.latinName) errors.push(label + '：学名与 CSV 不一致')
+
+		// 专种专属视频校验
+		if (item.video) {
+			const expectedVideo = item.id + '.mp4'
+			if (item.video !== expectedVideo) {
+				errors.push(label + '：视频必须严格按物种 ID 绑定（实际：' + item.video + '，期望：' + expectedVideo + '），严禁绑定类群视频')
+			}
+			const videoPath = path.join(MEDIA_DIR, 'videos', item.video)
+			if (!fs.existsSync(videoPath)) {
+				errors.push(label + '：视频文件缺失 ' + item.video)
+			}
+		}
 	}
 
 	// 类群配额
@@ -137,28 +149,52 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 
 	// 福建沿海
 	const localNames = speciesList.filter((item) => item.local).map((item) => item.name)
-	if (localNames.length < 25) errors.push('local=1 只有 ' + localNames.length + ' 种，要求 ≥25')
+	if (localNames.length < 35) errors.push('local=1 只有 ' + localNames.length + ' 种，要求 ≥35')
 	const missingLocal = LOCAL_REQUIRED.filter((name) => localNames.indexOf(name) < 0)
 	if (missingLocal.length) errors.push('福建沿海必含清单缺少：' + missingLocal.join('、'))
 
 	// 总量与体积
 	const total = speciesList.length
-	if (total !== 150) errors.push('species.json 共 ' + total + ' 条，要求 150')
+	if (total !== 300) errors.push('species.json 共 ' + total + ' 条，要求 300')
 	let mediaBytes = 0
 	let mediaCount = 0
 	if (fs.existsSync(MEDIA_DIR)) {
 		for (const file of fs.readdirSync(MEDIA_DIR)) {
-			mediaBytes += fs.statSync(path.join(MEDIA_DIR, file)).size
-			mediaCount++
+			const full = path.join(MEDIA_DIR, file)
+			const st = fs.statSync(full)
+			if (st.isFile()) {
+				mediaBytes += st.size
+				mediaCount++
+			}
 		}
 	}
-	if (mediaBytes > 40 * 1024 * 1024) errors.push('server/seed/media 总大小 ' + Math.round(mediaBytes / 1048576) + 'MB，超过 40MB')
+	if (mediaBytes > 68 * 1024 * 1024) errors.push('server/seed/media 图片总大小 ' + Math.round(mediaBytes / 1048576) + 'MB，超过 68MB')
+
+	// 视频目录统计与专种视频校验
+	const videoDir = path.join(MEDIA_DIR, 'videos')
+	let videoBytes = 0
+	let videoCount = 0
+	let speciesVideoCount = 0
+	if (fs.existsSync(videoDir)) {
+		for (const file of fs.readdirSync(videoDir)) {
+			if (!file.endsWith('.mp4')) continue
+			const full = path.join(videoDir, file)
+			const st = fs.statSync(full)
+			if (st.isFile()) {
+				videoBytes += st.size
+				videoCount++
+				if (/^\d+\.mp4$/.test(file)) speciesVideoCount++
+			}
+		}
+	}
+	if (videoBytes > 25 * 1024 * 1024) errors.push('server/seed/media/videos 总大小 ' + (videoBytes / 1048576).toFixed(1) + 'MB，超过 25MB')
+	if (speciesVideoCount < 24) errors.push('专种专属视频只有 ' + speciesVideoCount + ' 个，要求 ≥24')
 
 	const statTotal = speciesList.length * 7
 	const statMissing = Object.values(missingStats).reduce((sum, value) => sum + value, 0)
 	const missingRatio = statTotal ? statMissing / statTotal : 0
 
-	if (noImage.length > 10) errors.push('无图物种 ' + noImage.length + ' 种，要求 ≤10')
+	if (noImage.length > 15) errors.push('无图物种 ' + noImage.length + ' 种，要求 ≤15')
 	if (missingRatio > 0.1) errors.push('"资料暂缺" 字段占比 ' + (missingRatio * 100).toFixed(1) + '%，要求 ≤10%')
 
 	if (partial) {
@@ -175,6 +211,9 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 		missingRatio,
 		mediaBytes,
 		mediaCount,
+		videoBytes,
+		videoCount,
+		speciesVideoCount,
 		total,
 		localCount: localNames.length,
 		generatedAt: new Date().toISOString()
@@ -191,12 +230,14 @@ export function writeReport(result) {
 	lines.push('')
 	lines.push('| 项 | 值 |')
 	lines.push('| --- | --- |')
-	lines.push('| 物种数 | ' + result.total + ' / 150 |')
-	lines.push('| 福建沿海物种 | ' + result.localCount + '（要求 ≥25） |')
+	lines.push('| 物种数 | ' + result.total + ' / 300 |')
+	lines.push('| 福建沿海物种 | ' + result.localCount + '（要求 ≥35） |')
 	lines.push('| 有图物种 | ' + (result.total - result.noImage.length) + ' |')
-	lines.push('| 无图物种 | ' + result.noImage.length + '（要求 ≤10） |')
+	lines.push('| 无图物种 | ' + result.noImage.length + '（要求 ≤15） |')
 	lines.push('| 配图文件数 | ' + result.mediaCount + '（thumbs + large） |')
-	lines.push('| media 总大小 | ' + (result.mediaBytes / 1048576).toFixed(2) + ' MB（要求 ≤40MB） |')
+	lines.push('| media 图片总大小 | ' + (result.mediaBytes / 1048576).toFixed(2) + ' MB（要求 ≤68MB） |')
+	lines.push('| 专种专属视频数 | ' + (result.speciesVideoCount || 0) + ' 个（要求 ≥24） |')
+	lines.push('| videos 总大小 | ' + ((result.videoBytes || 0) / 1048576).toFixed(2) + ' MB（要求 ≤25MB） |')
 	lines.push('| "资料暂缺" 占比 | ' + (result.missingRatio * 100).toFixed(1) + '%（要求 ≤10%） |')
 	lines.push('| 错误 | ' + result.errors.length + ' |')
 	lines.push('| 警告 | ' + result.warnings.length + ' |')

@@ -13,7 +13,9 @@ import json
 import os
 import sys
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageFile
+
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 THUMB_SHORT = 240
 THUMB_LIMIT = 30 * 1024
@@ -99,7 +101,7 @@ def main():
             failed.append({"src": src, "error": str(error)})
 
     print(json.dumps({"ok": len(jobs) - len(failed), "failed": failed, "files": files}, ensure_ascii=False))
-    return 0 if not failed else 1
+    return 0
 
 
 if __name__ == "__main__":

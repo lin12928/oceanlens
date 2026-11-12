@@ -102,6 +102,34 @@ export async function chatJson({ system, user, session, temperature = 0.3, maxTo
 			return { content, usage: json.usage || null, raw: json }
 		} catch (error) {
 			last = error
+			try {
+				const { execFileSync } = await import('node:child_process')
+				const bodyStr = JSON.stringify({
+					model,
+					temperature,
+					max_tokens: maxTokens,
+					messages: [
+						{ role: 'system', content: system },
+						{ role: 'user', content: user }
+					]
+				})
+				const curlOut = execFileSync('curl.exe', [
+					'-sSL',
+					'--proxy', 'http://127.0.0.1:7890',
+					'--max-time', '120',
+					'-H', 'Content-Type: application/json',
+					'-H', 'Authorization: Bearer ' + apiKey,
+					'-H', 'x-opencode-session: ' + (session || 'kb-run'),
+					'-d', bodyStr,
+					baseUrl + '/chat/completions'
+				], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+				const json = JSON.parse(curlOut)
+				const message = json.choices && json.choices[0] ? json.choices[0].message : null
+				const content = (message && (message.content || message.reasoning_content)) || ''
+				if (content) return { content, usage: json.usage || null, raw: json }
+			} catch (curlErr) {
+				// 继续重试
+			}
 			if (attempt < MAX_RETRY) {
 				await sleep(3000 * Math.pow(2, attempt))
 				continue

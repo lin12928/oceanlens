@@ -66,6 +66,17 @@ export async function requestText(url, options = {}) {
 	for (let attempt = 0; attempt <= MAX_RETRY; attempt++) {
 		await throttle(url)
 		try {
+			if (/wiki(pedia|data|media)\.org/i.test(url)) {
+				const { execFileSync } = await import('node:child_process')
+				const curlOut = execFileSync('curl.exe', ['-sSL', '--proxy', 'http://127.0.0.1:7890', '--max-time', '20', '-A', USER_AGENT, '-H', 'Accept: ' + accept, url], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+				if (curlOut && /too many requests/i.test(curlOut)) {
+					const wait = 6000 * (attempt + 1)
+					cooldownUntil = Date.now() + wait
+					await sleep(wait)
+					continue
+				}
+				if (curlOut && curlOut.trim()) return curlOut
+			}
 			const response = await fetch(url, {
 				headers: { 'User-Agent': USER_AGENT, Accept: accept },
 				signal: AbortSignal.timeout(timeout)
@@ -95,6 +106,13 @@ export async function requestText(url, options = {}) {
 			return await response.text()
 		} catch (error) {
 			lastError = error
+			try {
+				const { execFileSync } = await import('node:child_process')
+				const curlOut = execFileSync('curl.exe', ['-sSL', '--proxy', 'http://127.0.0.1:7890', '--max-time', '15', '-A', USER_AGENT, '-H', 'Accept: ' + accept, url], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+				if (curlOut && curlOut.trim()) return curlOut
+			} catch (curlErr) {
+				// 继续退避重试
+			}
 			if (attempt < MAX_RETRY) {
 				await sleep(1500 * Math.pow(2, attempt))
 				continue
