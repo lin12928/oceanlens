@@ -67,7 +67,8 @@ const SAFETY_LEVELS = {
 const DANGER_NAMES = new Set([
 	'箱水母', '僧帽水母', '狮鬃水母', '紫海刺水母', '海月水母', '灯塔水母',
 	'红鳍东方鲀', '暗纹东方鲀', '蓝环章鱼', '青环海蛇',
-	'赤魟', '日本单鳍电鳐', '纳氏鹞鲼', '大白鲨', '虎鲨'
+	'赤魟', '日本单鳍电鳐', '纳氏鹞鲼', '大白鲨', '虎鲨',
+	'毒鲉', '玫瑰毒鲉', '豹纹蛸', '地理芋螺', '鸡心螺', '海蛇', '长棘海星', '棘冠海星'
 ])
 const CAUTION_NAMES = new Set([
 	'紫海胆', '马粪海胆', '冠海胆', '中国鲎', '三疣梭子蟹', '锯缘青蟹', '寄居蟹',
@@ -96,14 +97,16 @@ const EXTRA_SYNONYMS = {
 	'鲎': '中国鲎',
 	'中华鲎': '中国鲎',
 	'小丑鱼': '眼斑双锯鱼',
-	'皮皮虾': '口虾蛄',
-	'虾蛄': '口虾蛄',
+	'尼莫': '眼斑双锯鱼',
+	'皮皮虾': ['雀尾螳螂虾', '口虾蛄'],
+	'虾蛄': ['雀尾螳螂虾', '口虾蛄'],
+	'螳螂虾': '雀尾螳螂虾',
 	'红树': '秋茄',
 	'红树林': '秋茄',
 	'生蚝': '福建牡蛎',
 	'海蛎': '福建牡蛎',
 	'海蛎子': '福建牡蛎',
-	'花蛤': '文蛤',
+	'花蛤': ['菲律宾蛤仔', '文蛤'],
 	'蛤蜊': '文蛤',
 	'鲍鱼': '皱纹盘鲍',
 	'扇贝': '虾夷扇贝',
@@ -122,7 +125,33 @@ const EXTRA_SYNONYMS = {
 	'海豚': '宽吻海豚',
 	'梭子蟹': '三疣梭子蟹',
 	'青蟹': '锯缘青蟹',
-	'文昌鱼': '厦门文昌鱼'
+	'文昌鱼': '厦门文昌鱼',
+	'狮子鱼': '蓑鲉',
+	'石头鱼': '玫瑰毒鲉',
+	'苏眉': '波纹唇鱼',
+	'苏眉鱼': '波纹唇鱼',
+	'多莉': '蓝刺尾鱼',
+	'蓝唐王鱼': '蓝刺尾鱼',
+	'大闸蟹': '中华绒螯蟹',
+	'帝王蟹': '堪察加拟石蟹',
+	'象拔蚌': '太平洋潜泥蛤',
+	'青口': '翡翠贻贝',
+	'海虹': '翡翠贻贝',
+	'竹蛏': '大竹蛏',
+	'蓝龙': '大西洋海神海蛞蝓',
+	'海神海蛞蝓': '大西洋海神海蛞蝓',
+	'小飞象章鱼': '烟灰蛸',
+	'吸血鬼乌贼': '幽灵蛸',
+	'哥布林鲨': '欧氏尖吻鲛',
+	'格陵兰睡鲨': '小头睡鲨',
+	'琵琶鱼': '鮟鱇',
+	'灯笼鱼': '灯笼鱼',
+	'海牛': '西印度海牛',
+	'企鹅': '帝企鹅',
+	'海鹦': '北极海鹦',
+	'信天翁': ['漂泊信天翁', '黑背信天翁'],
+	'鹅颈藤壶': '龟足',
+	'佛手螺': '龟足'
 }
 
 let index = null
@@ -196,10 +225,18 @@ function buildIndex() {
 	// 长词优先，保证「中华白海豚」先于「白海豚」命中
 	candidates.sort((a, b) => b.term.length - a.term.length || a.id - b.id)
 
-	// 俗称/泛称：只指向本库真实存在的物种；单字（如「鲎」）只进精确表，避免过度包含匹配
+	// 俗称/泛称：只指向本库真实存在的物种；目标可以是数组（优先取第一个存在的）
 	const byName = new Map(rows.map((species) => [species.name, species]))
 	for (const [synonym, targetName] of Object.entries(EXTRA_SYNONYMS)) {
-		const species = byName.get(targetName)
+		const targets = Array.isArray(targetName) ? targetName : [targetName]
+		let species = null
+		for (const target of targets) {
+			const found = byName.get(target)
+			if (found) {
+				species = found
+				break
+			}
+		}
 		if (!species) continue
 		const text = String(synonym || '').trim()
 		if (!text) continue
@@ -238,6 +275,13 @@ function pickHeroImage(species) {
 
 /* ==================== 物种介绍视频 ==================== */
 
+// 类群/默认视频只用于群系馆，绝不能冒充某个物种的专属视频
+const GROUP_VIDEO_FILES = new Set([
+	'cetacean.mp4', 'pinniped.mp4', 'shark_ray.mp4', 'fish.mp4', 'reptile.mp4', 'seabird.mp4',
+	'cephalopod.mp4', 'mollusc.mp4', 'crustacean.mp4', 'cnidarian.mp4', 'echinoderm.mp4',
+	'other.mp4', 'ocean-default.mp4'
+])
+
 function videoFileExists(filename) {
 	const name = String(filename || '').trim()
 	if (!name || name.indexOf('..') >= 0) return false
@@ -245,23 +289,28 @@ function videoFileExists(filename) {
 }
 
 /**
- * 视频匹配优先级：species.video（文件名/http/已有 /media 路径）
- * → videos/<id>.mp4 → videos/<group>.mp4 → videos/ocean-default.mp4。
+ * 严格专种专片：只认 http(s) 外链、species.video 明确指向的非类群 mp4、或 <id>.mp4。
+ * 已废除 <group>.mp4 与 ocean-default.mp4 兜底；没有专属视频的物种返回 ''。
  */
 function pickVideo(species) {
 	if (!species) return ''
 	const custom = String(species.video || '').trim()
 	if (custom) {
-		if (/^https?:\/\//i.test(custom) || custom.indexOf('/media/') === 0) return custom
-		if (/^[A-Za-z0-9._-]+$/.test(custom) && videoFileExists(custom)) {
-			return '/media/videos/' + custom
+		if (/^https?:\/\//i.test(custom)) return custom
+		const cleanName = custom
+			.replace(/^\/media\/videos\//i, '')
+			.replace(/^videos\//i, '')
+			.trim()
+		if (
+			!GROUP_VIDEO_FILES.has(cleanName) &&
+			/^[A-Za-z0-9._-]+\.mp4$/i.test(cleanName) &&
+			videoFileExists(cleanName)
+		) {
+			return '/media/videos/' + cleanName
 		}
 	}
 	const byId = species.id + '.mp4'
 	if (videoFileExists(byId)) return '/media/videos/' + byId
-	const byGroup = species.group + '.mp4'
-	if (videoFileExists(byGroup)) return '/media/videos/' + byGroup
-	if (videoFileExists('ocean-default.mp4')) return '/media/videos/ocean-default.mp4'
 	return ''
 }
 
