@@ -1,7 +1,22 @@
+const zlib = require('node:zlib')
 const config = require('../config')
 const { CODES, HttpError } = require('./errors')
 
 const BODY_LIMIT = 64 * 1024
+const GZIP_MIN_BYTES = 1024
+
+function acceptsGzip(res) {
+	const req = res.req
+	if (!req) return false
+	return /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))
+}
+
+function appendVary(res, value) {
+	const current = String(res.getHeader('Vary') || '')
+	const parts = current.split(',').map((item) => item.trim()).filter(Boolean)
+	if (!parts.some((item) => item.toLowerCase() === value.toLowerCase())) parts.push(value)
+	res.setHeader('Vary', parts.join(', '))
+}
 
 function applyCors(req, res) {
 	const origin = req.headers.origin
@@ -16,13 +31,23 @@ function applyCors(req, res) {
 
 function sendJSON(res, status, payload) {
 	if (res.writableEnded) return
-	const body = JSON.stringify(payload)
-	res.writeHead(status, {
+	const raw = JSON.stringify(payload)
+	let body = Buffer.from(raw, 'utf8')
+	const headers = {
 		'Content-Type': 'application/json; charset=utf-8',
-		'Content-Length': Buffer.byteLength(body),
 		'Cache-Control': 'no-store',
 		'X-Content-Type-Options': 'nosniff'
-	})
+	}
+
+	// JSON 大于 1KB 且客户端支持时启用 gzip，减少移动网络传输体积
+	if (body.length > GZIP_MIN_BYTES && acceptsGzip(res)) {
+		body = zlib.gzipSync(body)
+		headers['Content-Encoding'] = 'gzip'
+		appendVary(res, 'Accept-Encoding')
+	}
+	headers['Content-Length'] = body.length
+
+	res.writeHead(status, headers)
 	res.end(body)
 }
 
@@ -136,5 +161,7 @@ module.exports = {
 	sendOptions,
 	clientIp,
 	describeNetworkError,
-	readBody
+	readBody,
+	acceptsGzip,
+	appendVary
 }

@@ -1,5 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const zlib = require('node:zlib')
 const config = require('../config')
 
 const MIME_TYPES = {
@@ -26,6 +27,48 @@ const MEDIA_PREFIX = '/media/'
 const MEDIA_NAME_RE = /^[A-Za-z0-9._-]+$/
 const MEDIA_CACHE = 'public, max-age=604800, immutable'
 const MEDIA_MAX_DEPTH = 2
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json'])
+const GZIP_MIN_SIZE = 1024
+
+/** 弱 ETag：文件大小 + 修改时间，足够判断内容是否变化且无需读全文件 */
+function weakEtag(stat) {
+	return 'W/"' + stat.size + '-' + Math.floor(stat.mtimeMs) + '"'
+}
+
+function matchesEtag(req, etag) {
+	const raw = String(req.headers['if-none-match'] || '').trim()
+	if (!raw) return false
+	return raw.split(',').some((item) => {
+		const value = item.trim()
+		return value === '*' || value === etag
+	})
+}
+
+function acceptsGzip(req) {
+	return /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))
+}
+
+function pipeFile(target, res, gzip) {
+	return new Promise((resolve) => {
+		const source = fs.createReadStream(target)
+		source.on('error', () => {
+			if (!res.writableEnded) res.destroy()
+			resolve()
+		})
+		if (!gzip) {
+			source.on('end', resolve)
+			source.pipe(res)
+			return
+		}
+		const compressor = zlib.createGzip()
+		compressor.on('error', () => {
+			if (!res.writableEnded) res.destroy()
+			resolve()
+		})
+		compressor.on('end', resolve)
+		source.pipe(compressor).pipe(res)
+	})
+}
 
 function sendPlain(res, status, text) {
 	if (res.writableEnded) return
@@ -138,12 +181,25 @@ async function serveMedia(req, res, pathname) {
 
 	const ext = path.extname(target).toLowerCase()
 	const contentType = MIME_TYPES[ext] || 'application/octet-stream'
+	const etag = weakEtag(stat)
 	const common = {
 		'Content-Type': contentType,
 		'Accept-Ranges': 'bytes',
 		'Cache-Control': MEDIA_CACHE,
 		'Access-Control-Allow-Origin': '*',
-		'X-Content-Type-Options': 'nosniff'
+		'X-Content-Type-Options': 'nosniff',
+		ETag: etag
+	}
+
+	// 协商缓存：内容没变直接 304，不传任何字节
+	if (matchesEtag(req, etag)) {
+		res.writeHead(304, {
+			ETag: etag,
+			'Cache-Control': MEDIA_CACHE,
+			'Access-Control-Allow-Origin': '*'
+		})
+		res.end()
+		return
 	}
 
 	if (req.method === 'HEAD') {
@@ -234,27 +290,44 @@ async function serve(req, res) {
 	}
 
 	const ext = path.extname(target).toLowerCase()
-	res.writeHead(200, {
-		'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-		'Content-Length': stat.size,
-		'Cache-Control': cacheControlFor(relative, ext),
-		'X-Content-Type-Options': 'nosniff'
-	})
+	const etag = weakEtag(stat)
+	const cacheControl = cacheControlFor(relative, ext)
+	const compressible = COMPRESSIBLE_EXTS.has(ext) && stat.size > GZIP_MIN_SIZE
+	const useGzip = compressible && acceptsGzip(req) && !req.headers.range
 
+	// ETag / If-None-Match → 304，浏览器与 CDN 可直接复用本地缓存
+	if (matchesEtag(req, etag)) {
+		const headers = {
+			ETag: etag,
+			'Cache-Control': cacheControl,
+			'X-Content-Type-Options': 'nosniff'
+		}
+		if (compressible) headers.Vary = 'Accept-Encoding'
+		res.writeHead(304, headers)
+		res.end()
+		return
+	}
+
+	const headers = {
+		'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+		'Cache-Control': cacheControl,
+		ETag: etag,
+		'X-Content-Type-Options': 'nosniff'
+	}
+	if (compressible) headers.Vary = 'Accept-Encoding'
+	if (useGzip) {
+		headers['Content-Encoding'] = 'gzip'
+	} else {
+		headers['Content-Length'] = stat.size
+	}
+
+	res.writeHead(200, headers)
 	if (req.method === 'HEAD') {
 		res.end()
 		return
 	}
 
-	await new Promise((resolve) => {
-		const stream = fs.createReadStream(target)
-		stream.on('error', () => {
-			if (!res.writableEnded) res.destroy()
-			resolve()
-		})
-		stream.on('end', resolve)
-		stream.pipe(res)
-	})
+	await pipeFile(target, res, useGzip)
 }
 
 /**

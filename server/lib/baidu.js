@@ -1,3 +1,4 @@
+const crypto = require('node:crypto')
 const config = require('../config')
 const { CODES, HttpError } = require('./errors')
 const { describeNetworkError } = require('./http')
@@ -21,6 +22,36 @@ const GENERIC_NAMES = new Set([
 ])
 
 const VISION_PROMPT = '请识别图中最可能的海洋生物、潮间带生物、滨海湿地鸟类或红树林/海藻物种。请精确到具体中文正式物种名（例如优先输出“中华白海豚”“中国鲎”“眼斑双锯鱼”“黑脸琵鹭”“大砗磲”，避免只答“海豚”“鱼”“贝壳”等宽泛词），按可能性从高到低返回最多 5 个候选，严格只输出 JSON 数组，格式如：[{"name":"物种中文名","score":92.5}]，不要输出任何解释文字；若图中完全没有任何生物或自然物则返回 []。'
+
+// 同一张图 10 分钟内只识别一次：演示/重试秒回，且不重复消耗百度与百炼额度
+const IMAGE_CACHE_TTL = 10 * 60 * 1000
+const IMAGE_CACHE_LIMIT = 64
+const imageCache = new Map()
+
+function imageCacheKey(image) {
+	return crypto.createHash('sha1').update(String(image)).digest('hex')
+}
+
+function imageCacheGet(key) {
+	const hit = imageCache.get(key)
+	if (!hit) return null
+	if (Date.now() - hit.at > IMAGE_CACHE_TTL) {
+		imageCache.delete(key)
+		return null
+	}
+	// LRU：命中后挪到队尾
+	imageCache.delete(key)
+	imageCache.set(key, hit)
+	return hit.results
+}
+
+function imageCacheSet(key, results) {
+	imageCache.set(key, { at: Date.now(), results: results })
+	while (imageCache.size > IMAGE_CACHE_LIMIT) {
+		const oldest = imageCache.keys().next().value
+		imageCache.delete(oldest)
+	}
+}
 
 // access_token 按 expires_in 提前 1 天过期，进程内复用，避免每次识别都换 token。
 let cachedToken = ''
@@ -277,6 +308,12 @@ async function identify(image) {
 		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少百度识别密钥或视觉模型密钥', 503)
 	}
 
+	const cacheKey = imageCacheKey(image)
+	const cached = imageCacheGet(cacheKey)
+	if (cached) {
+		return cached.map((item) => ({ name: item.name, score: item.score }))
+	}
+
 	let candidates = []
 	let baiduError = null
 	if (isBaiduConfigured()) {
@@ -305,13 +342,16 @@ async function identify(image) {
 		if (!current || item.value > current.value) merged.set(item.name, item)
 	}
 
-	return Array.from(merged.values())
+	const results = Array.from(merged.values())
 		.sort((a, b) => {
 			const genericDiff = Number(GENERIC_NAMES.has(a.name)) - Number(GENERIC_NAMES.has(b.name))
 			return genericDiff || b.value - a.value
 		})
 		.slice(0, 5)
 		.map((item) => ({ name: item.name, score: item.value.toFixed(1) }))
+
+	imageCacheSet(cacheKey, results)
+	return results
 }
 
 module.exports = {
@@ -320,5 +360,6 @@ module.exports = {
 	isVisionConfigured,
 	getAccessToken,
 	visionIdentify,
-	identify
+	identify,
+	imageCacheSize: () => imageCache.size
 }

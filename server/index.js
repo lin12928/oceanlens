@@ -4,12 +4,14 @@ const config = require('./config')
 const db = require('./lib/db')
 const router = require('./router')
 const staticFiles = require('./lib/static')
+const wsServer = require('./lib/ws')
 const { sendOk, sendError } = require('./lib/http')
 const authRoutes = require('./routes/auth')
 const userRoutes = require('./routes/user')
 const favoriteRoutes = require('./routes/favorites')
 const recognitionRoutes = require('./routes/recognitions')
 const aiRoutes = require('./routes/ai')
+const aiWsRoutes = require('./routes/ai-ws')
 const speciesRoutes = require('./routes/species')
 const feedbackRoutes = require('./routes/feedback')
 
@@ -18,7 +20,8 @@ function health(req, res) {
 		ok: true,
 		version: config.VERSION,
 		time: Date.now(),
-		db: db.healthCheck() ? 'ok' : 'error'
+		db: db.healthCheck() ? 'ok' : 'error',
+		ws: true
 	})
 }
 
@@ -85,6 +88,8 @@ function createServer() {
 	const server = http.createServer((req, res) => {
 		const startedAt = Date.now()
 		const pathname = String(req.url || '').split('?')[0]
+		// HEAD 复用 GET 路由：Node 会自动丢弃响应体，只保留头，方便 curl -I 测 gzip/ETag
+		if (req.method === 'HEAD' && pathname.indexOf('/api/') === 0) req.method = 'GET'
 		res.on('finish', () => {
 			console.log(`[http] ${req.method} ${pathname} ${res.statusCode} ${Date.now() - startedAt}ms`)
 		})
@@ -94,6 +99,18 @@ function createServer() {
 			sendError(res, error)
 		})
 	})
+
+	// WebSocket 升级：只接受 /api/ai/ws，其余路径明确 404
+	server.on('upgrade', (req, socket, head) => {
+		const pathname = String(req.url || '').split('?')[0]
+		if (pathname !== '/api/ai/ws') {
+			socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+			socket.destroy()
+			return
+		}
+		wsServer.handleUpgrade(req, socket, head, aiWsRoutes.onConnection)
+	})
+
 	server.on('error', (error) => {
 		if (error && error.code === 'EADDRINUSE') {
 			console.error(`[server] 端口 ${config.PORT} 已被占用，请设置 PORT 环境变量换一个端口`)
@@ -132,6 +149,7 @@ function main() {
 		if (closing) return
 		closing = true
 		console.log(`\n[server] ${signal}, shutting down...`)
+		wsServer.closeAll(1001, 'server shutting down')
 		server.close(() => {
 			db.close()
 			process.exit(0)
