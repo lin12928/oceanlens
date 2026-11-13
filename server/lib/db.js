@@ -2,8 +2,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
 const crypto = require('node:crypto')
-const { DB_PATH, SEED_DIR } = require('../config')
+const { DB_PATH, SEED_DIR, DATA_DIR } = require('../config')
 const { hashPassword } = require('./password')
+const { CODES, HttpError } = require('./errors')
+const { normalizeInviteCode, readInviteSeed } = require('./invites')
 
 let db = null
 
@@ -93,6 +95,16 @@ CREATE TABLE IF NOT EXISTS feedbacks (
 	client_ip TEXT NOT NULL DEFAULT '',
 	created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS invite_codes (
+	code TEXT PRIMARY KEY,
+	batch TEXT NOT NULL DEFAULT 'batch1',
+	max_uses INTEGER NOT NULL DEFAULT 1,
+	used_count INTEGER NOT NULL DEFAULT 0,
+	used_by TEXT NOT NULL DEFAULT '',
+	used_at INTEGER,
+	created_at INTEGER NOT NULL
+);
 `
 
 function transaction(fn) {
@@ -117,8 +129,33 @@ function init() {
 	db.exec(SCHEMA)
 	migrate()
 	ensureDemoAccounts()
+	importInviteCodes()
 	importSeedSpecies()
 	return db
+}
+
+/**
+ * 从 DATA_DIR/invite-codes.json 同步邀请码种子。
+ * INSERT OR IGNORE：线上已经核销过的码重启后绝不会被重置回未使用状态。
+ */
+function importInviteCodes() {
+	const file = path.join(DATA_DIR, 'invite-codes.json')
+	const list = readInviteSeed(file)
+	if (!list.length) return
+
+	const stmt = db.prepare(`
+		INSERT OR IGNORE INTO invite_codes (code, batch, max_uses, used_count, created_at)
+		VALUES (?, ?, ?, 0, ?)
+	`)
+	let inserted = 0
+	transaction(() => {
+		const now = Date.now()
+		for (const item of list) {
+			const result = stmt.run(item.code, item.batch, item.maxUses, now)
+			if (Number(result.changes) === 1) inserted += 1
+		}
+	})
+	if (inserted > 0) console.log('[db] imported ' + inserted + ' invite codes')
 }
 
 function migrate() {
@@ -317,8 +354,65 @@ function createUser({ username, password, nickname, studentId, bio }) {
 	return findById(id)
 }
 
-function touchLogin(id) {
+/**
+ * 注册时原子核销邀请码并创建用户：
+ * 查询 → 校验 → 建号 → UPDATE ... WHERE used_count < max_uses → changes===1。
+ * 任一步失败都 ROLLBACK，保证「1 码 1 户」，并发请求也不会双花。
+ */
+function createUserWithInvite({ username, password, nickname, studentId, bio, inviteCode }) {
+	const code = normalizeInviteCode(inviteCode)
+	if (!code) {
+		throw new HttpError(CODES.PARAM, '请输入内测邀请码', 400)
+	}
+
+	const id = 'u_' + crypto.randomUUID()
+	const { salt, hash } = hashPassword(password)
 	const now = Date.now()
+
+	return transaction(() => {
+		const invite = db.prepare(
+			'SELECT code, max_uses, used_count FROM invite_codes WHERE code = ?'
+		).get(code)
+
+		if (!invite) {
+			throw new HttpError(CODES.PARAM, '邀请码无效，请核对后重试', 400)
+		}
+		if (Number(invite.used_count) >= Number(invite.max_uses)) {
+			throw new HttpError(CODES.PARAM, '该邀请码已被使用，请更换新的邀请码', 400)
+		}
+
+		db.prepare(`
+			INSERT INTO users
+				(id, username, nickname, student_id, avatar, bio, password_hash, password_salt, token_version, created_at, last_login_at)
+			VALUES
+				(?, ?, ?, ?, '', ?, ?, ?, 0, ?, ?)
+		`).run(
+			id,
+			username,
+			nickname,
+			studentId,
+			bio || '',
+			hash,
+			salt,
+			now,
+			now
+		)
+
+		const updated = db.prepare(`
+			UPDATE invite_codes
+			SET used_count = used_count + 1, used_by = ?, used_at = ?
+			WHERE code = ? AND used_count < max_uses
+		`).run(id, now, code)
+
+		if (Number(updated.changes) !== 1) {
+			throw new HttpError(CODES.PARAM, '该邀请码已被使用，请更换新的邀请码', 400)
+		}
+
+		return findById(id)
+	})
+}
+
+function touchLogin(id) {	const now = Date.now()
 	db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, id)
 	return now
 }
@@ -612,6 +706,8 @@ module.exports = {
 	findById,
 	findByUsername,
 	createUser,
+	createUserWithInvite,
+	importInviteCodes,
 	touchLogin,
 	updateProfile,
 	updatePassword,

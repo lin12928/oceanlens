@@ -50,14 +50,20 @@ async function register(req, res) {
 	}
 
 	const studentId = asString(body.studentId).trim() || username
+	const inviteCode = asString(body.inviteCode).trim()
+	if (!inviteCode) {
+		throw new HttpError(CODES.PARAM, '请输入内测邀请码', 400)
+	}
+
 	let row
 	try {
-		row = db.createUser({
+		row = db.createUserWithInvite({
 			username,
 			password,
 			nickname,
 			studentId: studentId.slice(0, 20),
-			bio: '热爱海洋的探索者'
+			bio: '热爱海洋的探索者',
+			inviteCode
 		})
 	} catch (e) {
 		if (/UNIQUE constraint failed/i.test(String(e && e.message))) {

@@ -4,36 +4,11 @@ const llm = require('../lib/llm')
 const speciesKb = require('../lib/species-kb')
 const tokenLib = require('../lib/token')
 const db = require('../lib/db')
-const { clientIp } = require('../lib/http')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
 
 const RATE_WINDOW = 60 * 1000
 const CHAT_USER_LIMIT = 20
-const CHAT_GUEST_LIMIT = 10
-
-// 游客全站每日额度：与 HTTP 版各自计数（WebSocket 单独进程内计数）
-let guestDay = ''
-let guestCalls = 0
-
-function today() {
-	const now = new Date()
-	const month = now.getMonth() + 1
-	const day = now.getDate()
-	return now.getFullYear() + '-' + (month < 10 ? '0' + month : month) + '-' + (day < 10 ? '0' + day : day)
-}
-
-function consumeGuestQuota() {
-	const date = today()
-	if (date !== guestDay) {
-		guestDay = date
-		guestCalls = 0
-	}
-	if (guestCalls >= config.AI_GUEST_DAILY_LIMIT) {
-		throw new HttpError(CODES.RATE_LIMIT, '今日游客额度已用完，请登录后再试', 429)
-	}
-	guestCalls += 1
-}
 
 function resolveUser(rawToken) {
 	const text = String(rawToken || '').trim()
@@ -44,7 +19,7 @@ function resolveUser(rawToken) {
 		if (!row || Number(row.token_version) !== payload.version) return null
 		return row
 	} catch (error) {
-		// WebSocket 契约：token 缺失或失效一律按游客处理，不中断连接
+		// 连接本身允许游客建立；chat 时会再强制要求非空 user
 		return null
 	}
 }
@@ -117,18 +92,12 @@ function readCustomProvider(input) {
 	return { baseUrl: baseUrl, apiKey: apiKey, protocol: protocol }
 }
 
-function guardChat(user, ip) {
-	const key = user ? 'ws-chat:' + user.id : 'ws-chat-ip:' + ip
-	const limit = user ? CHAT_USER_LIMIT : CHAT_GUEST_LIMIT
-	if (rate.tooMany(key, limit, RATE_WINDOW)) {
-		throw new HttpError(
-			CODES.RATE_LIMIT,
-			user ? '聊天太频繁，请稍后再试' : '游客调用太频繁，请稍后再试或先登录',
-			429
-		)
+function guardChat(user) {
+	const key = 'ws-chat:' + user.id
+	if (rate.tooMany(key, CHAT_USER_LIMIT, RATE_WINDOW)) {
+		throw new HttpError(CODES.RATE_LIMIT, '聊天太频繁，请稍后再试', 429)
 	}
 	rate.record(key)
-	if (!user) consumeGuestQuota()
 }
 
 function sendError(conn, reqId, error) {
@@ -165,15 +134,18 @@ async function handleChat(conn, state, msg) {
 		throw new HttpError(CODES.PARAM, '该 reqId 正在生成，请先 abort 或换一个 reqId')
 	}
 
+	// 强制登录：未登录/失效 token 直接 401，绝不调用上游大模型、不消耗额度
+	const user = resolveUser(msg.token || state.token)
+	if (!user) {
+		throw new HttpError(CODES.UNAUTHORIZED, '请先登录后再使用 AI 智能问答功能', 401)
+	}
+	guardChat(user)
+
 	const messages = readMessages(msg.messages)
 	const options = readOptions(msg.options)
 	const customProvider = readCustomProvider(msg.customProvider)
 	const model = pickModel(msg, customProvider)
 	const enableRag = msg.enableRag !== false
-
-	const user = resolveUser(msg.token || state.token)
-	const ip = state.ip
-	guardChat(user, ip)
 
 	const userTexts = messages
 		.filter((message) => message.role === 'user')
@@ -192,7 +164,7 @@ async function handleChat(conn, state, msg) {
 
 	try {
 		const result = await llm.streamChat({
-			sessionSeed: user ? user.id : 'guest:' + ip,
+			sessionSeed: user.id,
 			messages: messages,
 			model: model,
 			signal: controller.signal,
@@ -276,9 +248,7 @@ function onConnection(conn, req) {
 	}
 	const token = url ? String(url.searchParams.get('token') || '') : ''
 	const state = {
-		ip: clientIp(req),
 		token: token,
-		user: resolveUser(token),
 		inflight: new Map()
 	}
 

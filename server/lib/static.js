@@ -285,8 +285,25 @@ async function serve(req, res) {
 		stat = await fs.promises.stat(target).catch(() => null)
 	}
 	if (!stat || !stat.isFile()) {
-		send404(res)
-		return
+		// SPA History 路由兜底：无扩展名的前端路径刷新时回退 index.html；
+		// 带扩展名的缺失资源（/assets/x.js）仍然 404，避免掩盖真实静态资源错误。
+		const canFallback =
+			(req.method === 'GET' || req.method === 'HEAD') &&
+			decoded !== '/api' &&
+			decoded.indexOf('/api/') !== 0 &&
+			decoded.indexOf('/media/') !== 0 &&
+			!path.extname(decoded)
+
+		if (!canFallback) {
+			send404(res)
+			return
+		}
+		target = path.join(config.PUBLIC_DIR, 'index.html')
+		stat = await fs.promises.stat(target).catch(() => null)
+		if (!stat || !stat.isFile()) {
+			send404(res)
+			return
+		}
 	}
 
 	const ext = path.extname(target).toLowerCase()

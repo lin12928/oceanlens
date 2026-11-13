@@ -5,7 +5,7 @@ const baidu = require('../lib/baidu')
 const speciesKb = require('../lib/species-kb')
 const tts = require('../lib/tts')
 const { clientIp, readBody, sendOk } = require('../lib/http')
-const { optionalUser } = require('../lib/auth')
+const { optionalUser, requireUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
 
@@ -13,35 +13,11 @@ const CHAT_BODY_LIMIT = 128 * 1024
 const IDENTIFY_BODY_LIMIT = 6 * 1024 * 1024
 const RATE_WINDOW = 60 * 1000
 
-// 已登录：按用户每分钟；游客：按 IP 每分钟，另加全站每日总上限
+// AI 算力接口一律要求登录，限流按用户计算
 const LIMITS = {
 	chatUser: 20,
 	identifyUser: 10,
-	chatGuest: 10,
-	identifyGuest: 5
-}
-
-// 游客全站每日额度：进程内按自然日计数，重启归零（课程作业单进程足够）
-let guestDay = ''
-let guestCalls = 0
-
-function today() {
-	const now = new Date()
-	const month = now.getMonth() + 1
-	const day = now.getDate()
-	return now.getFullYear() + '-' + (month < 10 ? '0' + month : month) + '-' + (day < 10 ? '0' + day : day)
-}
-
-function consumeGuestQuota() {
-	const date = today()
-	if (date !== guestDay) {
-		guestDay = date
-		guestCalls = 0
-	}
-	if (guestCalls >= config.AI_GUEST_DAILY_LIMIT) {
-		throw new HttpError(CODES.RATE_LIMIT, '今日游客额度已用完，请登录后再试', 429)
-	}
-	guestCalls += 1
+	providerUser: 20
 }
 
 function enforceLimit(key, max, message) {
@@ -51,29 +27,24 @@ function enforceLimit(key, max, message) {
 	rate.record(key)
 }
 
-/**
- * 识别 / 对话的准入。登录用户按用户限流；游客按 IP 限流并消耗全站每日额度。
- * 返回 { user, sessionSeed }：游客用 IP 作会话种子，x-opencode-session 依然稳定。
- */
-function guard(req, kind) {
-	const user = optionalUser(req)
-	if (user) {
-		enforceLimit(
-			'ai-' + kind + ':' + user.id,
-			kind === 'chat' ? LIMITS.chatUser : LIMITS.identifyUser,
-			kind === 'chat' ? '聊天太频繁，请稍后再试' : '识别太频繁，请稍后再试'
-		)
-		return { user: user, sessionSeed: user.id }
+/** 未登录 / token 失效统一 401，不向前端泄露具体失效原因 */
+function requireAiUser(req, message) {
+	try {
+		return requireUser(req)
+	} catch (error) {
+		throw new HttpError(CODES.UNAUTHORIZED, message, 401)
 	}
+}
 
-	const ip = clientIp(req)
+/** 识别 / 对话准入：必须先登录，再按用户限流 */
+function guard(req, kind) {
+	const user = requireAiUser(req, '请先登录后再使用 AI 识图与智能问答功能')
 	enforceLimit(
-		'ai-' + kind + '-ip:' + ip,
-		kind === 'chat' ? LIMITS.chatGuest : LIMITS.identifyGuest,
-		'游客调用太频繁，请稍后再试或先登录'
+		'ai-' + kind + ':' + user.id,
+		kind === 'chat' ? LIMITS.chatUser : LIMITS.identifyUser,
+		kind === 'chat' ? '聊天太频繁，请稍后再试' : '识别太频繁，请稍后再试'
 	)
-	consumeGuestQuota()
-	return { user: null, sessionSeed: 'guest:' + ip }
+	return { user: user, sessionSeed: user.id }
 }
 
 function readMessages(input) {
@@ -156,16 +127,11 @@ function readCustomProvider(input) {
 	return { baseUrl: baseUrl, apiKey: apiKey, protocol: protocol }
 }
 
-/** 供应商拉取/测试接口的轻量限流：按用户或 IP 每分钟 20 次。 */
+/** 供应商拉取/测试接口：同样强制登录，按用户每分钟 20 次。 */
 function guardProvider(req) {
-	const user = optionalUser(req)
-	const ip = clientIp(req)
-	const key = 'provider:' + (user ? user.id : ip)
-	if (rate.tooMany(key, 20, RATE_WINDOW)) {
-		throw new HttpError(CODES.RATE_LIMIT, '操作太频繁，请稍后再试', 429)
-	}
-	rate.record(key)
-	return { user: user, sessionSeed: user ? user.id : 'guest:' + ip }
+	const user = requireAiUser(req, '请先登录后再使用 AI 模型供应商功能')
+	enforceLimit('provider:' + user.id, LIMITS.providerUser, '操作太频繁，请稍后再试')
+	return { user: user, sessionSeed: user.id }
 }
 
 async function models(req, res) {
@@ -173,6 +139,7 @@ async function models(req, res) {
 }
 
 async function chat(req, res) {
+	const actor = guard(req, 'chat')
 	const body = await readBody(req, CHAT_BODY_LIMIT)
 	const messages = readMessages(body.messages)
 	const options = readOptions(body.options)
@@ -194,8 +161,6 @@ async function chat(req, res) {
 			throw new HttpError(CODES.PARAM, '不支持的模型：' + model)
 		}
 	}
-
-	const actor = guard(req, 'chat')
 
 	// 知识库增强：从最近两条用户提问里找出提到的物种，注入 system prompt 并返回 refs
 	const userTexts = messages
@@ -239,6 +204,7 @@ async function chat(req, res) {
 
 /** POST /api/ai/provider-models：用自定义 Key 拉取远端模型列表。 */
 async function providerModels(req, res) {
+	guardProvider(req)
 	const body = await readBody(req)
 	const baseUrl = asString(body.baseUrl).trim()
 	const apiKey = asString(body.apiKey).trim()
@@ -254,13 +220,13 @@ async function providerModels(req, res) {
 		throw new HttpError(CODES.PARAM, 'protocol 只支持 openai 或 anthropic', 400)
 	}
 
-	guardProvider(req)
 	const result = await llm.listProviderModels({ baseUrl, apiKey, protocol })
 	sendOk(res, { models: result.models })
 }
 
 /** POST /api/ai/provider-test：测试默认网关或自定义网关的连通性与延迟。 */
 async function providerTest(req, res) {
+	const actor = guardProvider(req)
 	const body = await readBody(req)
 	const baseUrl = asString(body.baseUrl).trim()
 	const apiKey = asString(body.apiKey).trim()
@@ -274,7 +240,6 @@ async function providerTest(req, res) {
 		throw new HttpError(CODES.PARAM, '自定义接口地址与 API Key 需要同时填写', 400)
 	}
 
-	const actor = guardProvider(req)
 	const result = await llm.testProvider({
 		baseUrl,
 		apiKey,
@@ -291,6 +256,7 @@ async function providerTest(req, res) {
 }
 
 async function identify(req, res) {
+	guard(req, 'identify')
 	const body = await readBody(req, IDENTIFY_BODY_LIMIT)
 
 	const image = stripDataPrefix(body.image).replace(/\s+/g, '')
@@ -300,8 +266,6 @@ async function identify(req, res) {
 	if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image)) {
 		throw new HttpError(CODES.PARAM, '图片内容不是合法的 base64')
 	}
-
-	guard(req, 'identify')
 
 	const results = await baidu.identify(image)
 	const matchedResults = results.map((item) => {
