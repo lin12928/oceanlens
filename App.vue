@@ -6,6 +6,7 @@
 	export default {
 		onLaunch: function() {
 			const settingsStore = useSettingsStore()
+			// 启动即恢复字号档位与海洋纹理，并把 --cxk-font-scale 写到 DOM
 			settingsStore.load()
 
 			const userStore = useUserStore()
@@ -41,7 +42,7 @@
 		--c-sub: #5B7280;
 		--c-muted: #9AABB3;
 		--c-line: rgba(26, 75, 92, 0.10);
-		--cxk-font-scale: 1.12;
+		--cxk-font-scale: 1.10;
 
 		/* 默认深海流光焦散背景波纹 */
 		background-color: #F4F7F9;
@@ -56,25 +57,18 @@
 		box-sizing: border-box;
 	}
 
-	/* 1. 全局字号三档无畸变缩放体系（基于 CSS 变量与温和字号放大，严禁对 body / uni-tabbar / .chat-page 施加全局 zoom） */
+	/* 1. 全局字号三档无畸变缩放体系
+	   编译期已把全站 font-size 改成 calc(<原值> * var(--cxk-font-scale, 1))，
+	   此处只负责按档位给出系数；三档刻意拉开差距，肉眼一眼可辨。 */
 	[data-font-size="md"] {
-		--cxk-font-scale: 1.0;
+		--cxk-font-scale: 0.96;
 	}
 	[data-font-size="lg"] {
-		--cxk-font-scale: 1.12;
+		--cxk-font-scale: 1.10;
 	}
 	[data-font-size="xl"] {
-		--cxk-font-scale: 1.25;
+		--cxk-font-scale: 1.26;
 	}
-
-	/* #ifdef H5 */
-	html[data-font-size="lg"]:not(:has(.chat-page)) uni-page-body {
-		font-size: 106%;
-	}
-	html[data-font-size="xl"]:not(:has(.chat-page)) uni-page-body {
-		font-size: 114%;
-	}
-	/* #endif */
 
 	/* 2. 三种深海波纹光影纹理主题（双端通用） */
 	/* 默认：深海流光 */

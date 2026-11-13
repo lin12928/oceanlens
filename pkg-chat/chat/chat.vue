@@ -76,6 +76,17 @@
 				<view class="suggest-chip" v-for="(q, index) in suggestions" :key="index" @click="useSuggestion(q)">{{ q }}</view>
 			</view>
 
+			<!-- 未登录内测算力门禁引导条 -->
+			<view v-if="needLoginGuard" class="chat-login-guard">
+				<view class="guard-row">
+					<text class="guard-msg">🔒 内测专属 · 请先登录解锁 TCP 流式 AI 问答</text>
+				</view>
+				<view class="guard-btn-row">
+					<view class="guard-btn primary" @click="goLogin">立即登录</view>
+					<view class="guard-btn secondary" @click="goRegister">凭邀请码注册</view>
+				</view>
+			</view>
+
 			<!-- AI 内容免责提示：常驻输入框上方，任何引擎与后端状态下都可见 -->
 			<view class="compliance-bar">
 				<text class="compliance-text">AI 生成内容，仅供参考</text>
@@ -315,6 +326,7 @@
 	import { KEYS, read, write } from '@/utils/storage.js'
 	import { encodeSecret, decodeSecret } from '@/utils/secure-store.js'
 	import { stop as stopTts } from '@/utils/tts.js'
+	import { useUserStore } from '@/stores/user.js'
 
 	// 复读风格（本地复读模式下生效）
 	const STYLES = [
@@ -458,6 +470,9 @@
 	}
 
 	export default {
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				placeholder: '聊聊海洋生物…',
@@ -489,6 +504,8 @@
 				initialWinHeight: 0,
 				styles: STYLES,
 				wsStatus: 'closed',
+				wasLoggedIn: false,
+				pendingAsk: '',
 				suggestions: [
 					'藤壶为什么粘在礁石上不会掉？',
 					'寄居蟹为什么要一直换壳？',
@@ -499,6 +516,12 @@
 			}
 		},
 		computed: {
+			isLoggedIn() {
+				return !!(this.userStore && this.userStore.isLogin)
+			},
+			needLoginGuard() {
+				return !this.isLoggedIn && this.config.engine === 'llm'
+			},
 			shellDynamicStyle() {
 				const style = {}
 				if (this.viewportHeight > 0) {
@@ -590,6 +613,7 @@
 			this.loadConfig()
 			this.loadModels()
 			this.resetSession()
+			this.wasLoggedIn = this.isLoggedIn
 			this.initSocket()
 
 			// #ifdef APP-PLUS
@@ -618,12 +642,33 @@
 
 			const ask = options && options.ask ? this.safeDecode(options.ask) : ''
 			if (ask) {
-				this.$nextTick(() => {
-					this.sendQuestion('请介绍一下「' + ask + '」的形态特征、生活习性和保护现状。')
-				})
+				const q = '请介绍一下「' + ask + '」的形态特征、生活习性和保护现状。'
+				if (this.config.engine === 'llm' && !this.isLoggedIn) {
+					// 未登录不向 /api/ai/ws 发起无 Token 提问，等登录回来再自动触发
+					this.pendingAsk = q
+				} else {
+					this.$nextTick(() => {
+						this.sendQuestion(q)
+					})
+				}
 			}
 		},
 		onShow() {
+			const loggedIn = this.isLoggedIn
+			// 登录态由未登录变为已登录：立刻带最新 Token 重连 SocketTask，点亮顶栏绿灯
+			if (loggedIn && !this.wasLoggedIn) {
+				this.wasLoggedIn = true
+				this.initSocket()
+				if (this.pendingAsk) {
+					const q = this.pendingAsk
+					this.pendingAsk = ''
+					this.$nextTick(() => {
+						this.sendQuestion(q)
+					})
+				}
+				return
+			}
+			this.wasLoggedIn = loggedIn
 			if (!this.socketClient) {
 				this.initSocket()
 			}
@@ -989,6 +1034,12 @@
 			onRefImgError(refItem) {
 				if (refItem) refItem.thumb = '/static/species/placeholder-1.png'
 			},
+			goLogin() {
+				go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.CHAT))
+			},
+			goRegister() {
+				go(ROUTES.REGISTER + '?redirect=' + encodeURIComponent(ROUTES.CHAT))
+			},
 			handleSendOrStop(event) {
 				if (this.isGenerating) {
 					this.stopGeneration()
@@ -997,6 +1048,13 @@
 				const text = String(this.readInputValue(event) || '').trim()
 				if (!text) {
 					uni.showToast({ title: '先输入点内容吧', icon: 'none' })
+					return
+				}
+
+				// 内测算力守卫：云端在线引擎必须先登录再发问
+				if (this.config.engine === 'llm' && !this.isLoggedIn) {
+					uni.showToast({ title: '内测期请先登录后使用 AI 问答', icon: 'none' })
+					this.goLogin()
 					return
 				}
 
@@ -1162,6 +1220,12 @@
 					} else {
 						if (targetId) this.removeMessage(targetId)
 						const errCode = Number(frame.code) || 0
+						if (errCode === 1004) {
+							this.userStore.clearSession()
+							this.wasLoggedIn = false
+							this.pushError({ code: errCode, message: frame.message || '请先登录后再使用 AI 智能问答功能' }, this._currentSendText || '')
+							return
+						}
 						// 参数校验与限流错误直接展示提示气泡，避免回退 HTTP 造成二次限流累加
 						if (errCode > 0 && errCode < 1010) {
 							this.pushError({ code: errCode, message: frame.message || '请求未通过校验' }, this._currentSendText || '')
@@ -1198,6 +1262,7 @@
 					const payload = {
 						type: 'chat',
 						reqId: reqId,
+						token: (this.userStore && this.userStore.token) || '',
 						model: this.currentModel,
 						enableRag: !!this.config.enableRag,
 						messages: this.buildHistory(),
@@ -1255,6 +1320,13 @@
 				return this.socketClient && this.socketClient.getState() === 'open'
 			},
 			async replyOnline(text) {
+				if (!this.isLoggedIn) {
+					this.typing = false
+					this.requesting = false
+					uni.showToast({ title: '请先登录后使用 AI 问答', icon: 'none' })
+					this.goLogin()
+					return
+				}
 				this._currentSendText = text
 				const isCustom = this.config.engine === 'llm' && this.config.providerMode === 'custom'
 
@@ -1309,6 +1381,12 @@
 					this.currentTask = null
 					if (error && error.aborted) {
 						this.pushMessage('ai', '', { stopped: true })
+						return
+					}
+					if (error && (error.code === 1004 || error.statusCode === 401)) {
+						this.userStore.clearSession()
+						this.wasLoggedIn = false
+						this.pushError({ code: 1004, message: (error && error.message) || '登录已过期，请重新登录后继续提问' }, text)
 						return
 					}
 					this.pushError(error, text)
@@ -2138,6 +2216,55 @@
 		margin-top: 10rpx;
 		font-size: 20rpx;
 		color: #A0AEC0;
+	}
+
+	.chat-login-guard {
+		flex-shrink: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10rpx;
+		padding: 16rpx 24rpx;
+		background: linear-gradient(135deg, #EAF7F9 0%, #F4FAFC 100%);
+		border-top: 1rpx solid rgba(14, 140, 158, 0.22);
+	}
+
+	.guard-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.guard-msg {
+		font-size: 23rpx;
+		font-weight: 600;
+		color: #14304A;
+	}
+
+	.guard-btn-row {
+		display: flex;
+		gap: 16rpx;
+	}
+
+	.guard-btn {
+		flex: 1;
+		height: 64rpx;
+		border-radius: 32rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 24rpx;
+		font-weight: 600;
+	}
+
+	.guard-btn.primary {
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+	}
+
+	.guard-btn.secondary {
+		color: #0E8C9E;
+		background-color: #FFFFFF;
+		border: 1rpx solid rgba(14, 140, 158, 0.35);
 	}
 
 	.compliance-bar {

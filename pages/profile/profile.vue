@@ -1,30 +1,36 @@
 <template>
 	<view class="profile-page">
-		<view class="hero">
-			<view class="hero-nav" :style="{ paddingTop: statusBarHeight + 'px' }">
-				<view class="nav-side"></view>
-				<view class="nav-title">个人中心</view>
-				<view class="nav-side"></view>
-			</view>
+		<view class="hero" :class="'theme-' + activeTexture">
+			<!-- B站式海洋主题顶栏皮肤层（配渐变遮罩兜底，图未加载时也美观） -->
+			<image class="hero-skin-img" :src="'/static/theme/header-' + activeTexture + '.jpg'" mode="aspectFill" />
+			<view class="hero-skin-mask" :class="'is-' + activeTexture"></view>
 
-			<view class="identity" :class="{ editable: isLoggedIn }" @click="goEdit">
-				<view class="avatar" :style="isLoggedIn ? { background: avatarInfo.bg } : {}">
-					<image v-if="isLoggedIn && avatarInfo.image" class="avatar-img" :src="avatarInfo.image"
-						mode="aspectFill"></image>
-					<text v-else class="avatar-emoji">{{ isLoggedIn ? avatarInfo.emoji : '👤' }}</text>
+			<view class="hero-content">
+				<view class="hero-nav" :style="{ paddingTop: statusBarHeight + 'px' }">
+					<view class="nav-side"></view>
+					<view class="nav-title">个人中心</view>
+					<view class="nav-side"></view>
 				</view>
-				<view class="identity-main">
-					<view class="identity-name">{{ isLoggedIn ? displayName : '未登录' }}</view>
-					<view class="identity-sub">
-						{{ identitySub }}
+
+				<view class="identity" :class="{ editable: isLoggedIn }" @click="goEdit">
+					<view class="avatar" :style="isLoggedIn ? { background: avatarInfo.bg } : {}">
+						<image v-if="isLoggedIn && avatarInfo.image" class="avatar-img" :src="avatarInfo.image"
+							mode="aspectFill"></image>
+						<text v-else class="avatar-emoji">{{ isLoggedIn ? avatarInfo.emoji : '👤' }}</text>
 					</view>
-					<view class="edit-hint" v-if="isLoggedIn">编辑资料 ›</view>
+					<view class="identity-main">
+						<view class="identity-name">{{ isLoggedIn ? displayName : '未登录' }}</view>
+						<view class="identity-sub">
+							{{ identitySub }}
+						</view>
+						<view class="edit-hint" v-if="isLoggedIn">编辑资料 ›</view>
+					</view>
 				</view>
-			</view>
 
-			<view class="guest-actions" v-if="!isLoggedIn">
-				<view class="guest-btn ghost" @click="goLogin">登 录</view>
-				<view class="guest-btn primary" @click="goRegister">注 册</view>
+				<view class="guest-actions" v-if="!isLoggedIn">
+					<view class="guest-btn ghost" @click="goLogin">登 录</view>
+					<view class="guest-btn primary" @click="goRegister">注 册</view>
+				</view>
 			</view>
 		</view>
 
@@ -114,6 +120,9 @@
 							@click="changeFontSize(f.id)">
 							{{ f.label }}
 						</view>
+					</view>
+					<view class="font-preview-box">
+						<text class="font-preview-text">Aa 字号实时预览：探索 300 种潮间带至深海生灵（当前：{{ currentFontLabel }}）</text>
 					</view>
 				</view>
 
@@ -338,10 +347,53 @@
 
 	.hero {
 		position: relative;
+		overflow: hidden;
 		padding: 0 32rpx 110rpx;
 		background: linear-gradient(160deg, #0E8C9E 0%, #1A4B5C 72%);
 		border-bottom-left-radius: 40rpx;
 		border-bottom-right-radius: 40rpx;
+	}
+
+	.hero.theme-pearl {
+		background: linear-gradient(160deg, #2D8BA0 0%, #195E72 78%);
+	}
+
+	.hero.theme-abyss {
+		background: linear-gradient(160deg, #093048 0%, #051626 80%);
+	}
+
+	.hero-skin-img {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+		z-index: 0;
+		pointer-events: none;
+	}
+
+	.hero-skin-mask {
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 1;
+		background: linear-gradient(180deg, rgba(8, 50, 72, 0.42) 0%, rgba(10, 42, 60, 0.56) 65%, rgba(20, 62, 82, 0.72) 100%);
+		pointer-events: none;
+	}
+
+	.hero-skin-mask.is-pearl {
+		background: linear-gradient(180deg, rgba(16, 78, 96, 0.36) 0%, rgba(14, 65, 82, 0.52) 65%, rgba(18, 72, 90, 0.68) 100%);
+	}
+
+	.hero-skin-mask.is-abyss {
+		background: linear-gradient(180deg, rgba(4, 18, 34, 0.46) 0%, rgba(5, 22, 38, 0.62) 65%, rgba(7, 26, 46, 0.78) 100%);
+	}
+
+	.hero-content {
+		position: relative;
+		z-index: 2;
 	}
 
 	.hero-nav {
@@ -680,6 +732,21 @@
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
 		border-color: transparent;
 		box-shadow: 0 4rpx 14rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.font-preview-box {
+		margin-top: 14rpx;
+		padding: 16rpx 20rpx;
+		background-color: #F4FAFB;
+		border-radius: 14rpx;
+		border: 1rpx dashed rgba(14, 140, 158, 0.28);
+	}
+
+	.font-preview-text {
+		display: block;
+		font-size: 26rpx;
+		line-height: 1.55;
+		color: #14304A;
 	}
 
 	.setting-divider {

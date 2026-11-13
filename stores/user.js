@@ -75,8 +75,16 @@ export const useUserStore = defineStore('user', {
 			return session.user
 		},
 
+		/**
+		 * 注册（WP13d 接入内测邀请码）。
+		 * 在这里兜底 trim + 大写归一化 inviteCode，避免调用方漏传或格式不规范。
+		 */
 		async register(payload) {
-			return auth.register(payload)
+			const body = Object.assign({}, payload || {})
+			if (body.inviteCode !== undefined) {
+				body.inviteCode = String(body.inviteCode || '').trim().toUpperCase()
+			}
+			return auth.register(body)
 		},
 
 		/**

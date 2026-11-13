@@ -1,5 +1,11 @@
 <template>
 	<view class="discover-page">
+		<!-- 未登录内测算力保护提示条 -->
+		<view class="auth-protect-banner" v-if="!isLoggedIn" @click="goToLogin">
+			<text class="protect-text">🔒 内测算力保护已开启 · 登录后解锁「AI 拍照识物」与「实时流式问答」</text>
+			<text class="protect-link">去登录 ›</text>
+		</view>
+
 		<!-- 1. 顶部巨幕：AI 多通道生物识别舱 -->
 		<view class="hero-section">
 			<view class="viewfinder-card">
@@ -144,9 +150,13 @@
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { stop as stopTts } from '@/utils/tts.js'
+	import { useUserStore } from '@/stores/user.js'
 
 	export default {
 		name: 'DiscoverPage',
+		setup() {
+			return { userStore: useUserStore() }
+		},
 		data() {
 			return {
 				activeDangerTab: 'toxic',
@@ -258,6 +268,9 @@
 			}
 		},
 		computed: {
+			isLoggedIn() {
+				return !!(this.userStore && this.userStore.isLogin)
+			},
 			currentDangerList() {
 				return this.dangerSpecies[this.activeDangerTab] || []
 			}
@@ -269,6 +282,9 @@
 			stopTts()
 		},
 		methods: {
+			goToLogin() {
+				go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.DISCOVER))
+			},
 			handleGoIdentify() {
 				go(ROUTES.IDENTIFY)
 			},
@@ -281,7 +297,13 @@
 			},
 			askAI(question) {
 				if (!question) return
-				go(ROUTES.CHAT + '?ask=' + encodeURIComponent(question))
+				const target = ROUTES.CHAT + '?ask=' + encodeURIComponent(question)
+				if (!this.isLoggedIn) {
+					uni.showToast({ title: '请先登录后向 AI 提问', icon: 'none' })
+					go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(target))
+					return
+				}
+				go(target)
 			}
 		}
 	}
@@ -293,6 +315,37 @@
 		background-color: #F4F7F9;
 		padding-bottom: calc(env(safe-area-inset-bottom) + 60rpx);
 		box-sizing: border-box;
+	}
+
+	.auth-protect-banner {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16rpx;
+		margin: 20rpx 28rpx 0;
+		padding: 18rpx 24rpx;
+		background: linear-gradient(135deg, #0D7B8C 0%, #164456 100%);
+		border-radius: 18rpx;
+		box-shadow: 0 8rpx 22rpx rgba(14, 140, 158, 0.24);
+	}
+
+	.protect-text {
+		flex: 1;
+		min-width: 0;
+		font-size: 22rpx;
+		line-height: 1.45;
+		color: #E8FAFC;
+		font-weight: 500;
+	}
+
+	.protect-link {
+		flex-shrink: 0;
+		padding: 6rpx 16rpx;
+		font-size: 22rpx;
+		font-weight: 700;
+		color: #0E8C9E;
+		background-color: #FFFFFF;
+		border-radius: 999rpx;
 	}
 
 	/* 1. 顶部巨幕取景舱 */
