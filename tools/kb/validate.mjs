@@ -1,13 +1,15 @@
 /**
- * 校验产物并生成 tools/kb/report.md。
+ * 校验产物并生成 tools/kb/report.md（WP13a：新增多图覆盖率、去重断言与 80MB 体积校验）。
  * 用法：node tools/kb/validate.mjs [--partial]
  * 退出码 0 = 无错误；1 = 有错误（--partial 时只统计不判错，用于试跑）。
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { KB_DIR, SEED_DIR, MEDIA_DIR } from './lib/env.mjs'
 import { GROUPS, IUCN, readSpeciesCsv, LICENSE_WHITELIST } from './lib/data.mjs'
 import { readOk } from './lib/cache.mjs'
+import { normalizeImageKey } from './steps/2c-media-alt.mjs'
 
 const PARTIAL = process.argv.includes('--partial')
 
@@ -35,6 +37,21 @@ function load() {
 	return JSON.parse(fs.readFileSync(file, 'utf8'))
 }
 
+function sha1File(filePath) {
+	return crypto.createHash('sha1').update(fs.readFileSync(filePath)).digest('hex')
+}
+
+function getFlagshipIds() {
+	const videoDir = path.join(MEDIA_DIR, 'videos')
+	const set = new Set([1, 2, 3])
+	if (fs.existsSync(videoDir)) {
+		for (const f of fs.readdirSync(videoDir)) {
+			if (/^\d+\.mp4$/.test(f)) set.add(Number(f.replace('.mp4', '')))
+		}
+	}
+	return set
+}
+
 export function validate(speciesList = load(), { partial = false } = {}) {
 	const errors = []
 	const warnings = []
@@ -42,12 +59,16 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 	const missingStats = {}
 	const noImage = []
 	const groupCount = {}
+	const flagships = getFlagshipIds()
 
 	const csv = readSpeciesCsv()
 	const csvById = new Map(csv.map((item) => [item.id, item]))
 
 	const seenId = new Set()
 	const seenName = new Set()
+	const referencedMedia = new Set()
+	let multiImageSpecies = 0
+	let totalImagePairs = 0
 
 	for (const item of speciesList) {
 		const label = '#' + item.id + ' ' + item.name
@@ -63,7 +84,15 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 			if (!item[key] || !String(item[key]).trim()) errors.push(label + '：缺字段 ' + key)
 		}
 		if (!item.taxonomy || !item.taxonomy.gbifKey) errors.push(label + '：缺 gbifKey')
-		if (!Array.isArray(item.images) || item.images.length === 0) noImage.push(item.name)
+
+		const imgs = Array.isArray(item.images) ? item.images : []
+		if (imgs.length === 0) noImage.push(item.name)
+		if (imgs.length >= 3) multiImageSpecies++
+		totalImagePairs += imgs.length
+
+		if (flagships.has(item.id) && imgs.length < 4) {
+			errors.push(label + '：核心/视频旗舰物种图片只有 ' + imgs.length + ' 张，要求 4 张')
+		}
 
 		// 结构
 		if (!Array.isArray(item.funFacts) || item.funFacts.length !== 3) errors.push(label + '：funFacts 不是 3 条')
@@ -86,15 +115,34 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 			if (!value || value === '资料暂缺') missingStats[key] = (missingStats[key] || 0) + 1
 		}
 
-		// 图片许可 + 文件存在
-		for (const image of item.images || []) {
+		// 图片许可 + 文件存在 + 同物种 URL 与 SHA-1 零重复校验
+		const seenUrlKeys = new Set()
+		const seenHashes = new Set()
+		for (const image of imgs) {
 			if (LICENSE_WHITELIST.indexOf(image.license) < 0) {
 				errors.push(label + '：图片许可不在白名单 ' + image.license)
+			}
+			const uKey = normalizeImageKey(image.sourceUrl)
+			if (uKey) {
+				if (seenUrlKeys.has(uKey)) {
+					errors.push(label + '：存在重复 sourceUrl 归一化图片（' + uKey + '）')
+				}
+				seenUrlKeys.add(uKey)
 			}
 			for (const file of [image.thumb, image.large]) {
 				if (!file || !fs.existsSync(path.join(MEDIA_DIR, file))) {
 					errors.push(label + '：图片文件缺失 ' + file)
+				} else {
+					referencedMedia.add(file)
 				}
+			}
+			const largeFile = path.join(MEDIA_DIR, image.large || '')
+			if (image.large && fs.existsSync(largeFile)) {
+				const h = sha1File(largeFile)
+				if (seenHashes.has(h)) {
+					errors.push(label + '：存在重复文件哈希图片（' + image.large + '，SHA-1=' + h.slice(0, 12) + '）')
+				}
+				seenHashes.add(h)
 			}
 			if (!image.author) warnings.push(label + '：图片缺作者')
 		}
@@ -108,7 +156,6 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 		if (/作为\s*AI|作为一个\s*AI|AI\s*生成|语言模型/i.test(texts)) errors.push(label + '：出现"作为 AI"类字样')
 		const englishRun = texts.match(/[A-Za-z][A-Za-z ,.'-]{40,}/g)
 		if (englishRun) {
-			// 允许拉丁学名与专有名词，长英文句子才算问题
 			const bad = englishRun.filter((run) => run.split(/\s+/).length >= 6)
 			if (bad.length) warnings.push(label + '：疑似英文残句 ' + bad[0].slice(0, 40))
 		}
@@ -153,11 +200,17 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 	const missingLocal = LOCAL_REQUIRED.filter((name) => localNames.indexOf(name) < 0)
 	if (missingLocal.length) errors.push('福建沿海必含清单缺少：' + missingLocal.join('、'))
 
-	// 总量与体积
+	// 总量、多图覆盖与体积
 	const total = speciesList.length
 	if (total !== 300) errors.push('species.json 共 ' + total + ' 条，要求 300')
+	if (multiImageSpecies < 220) errors.push('拥有 ≥3 张不同实拍图的物种只有 ' + multiImageSpecies + ' 种，要求 ≥220')
+	if (totalImagePairs < 900 || totalImagePairs > 1200) {
+		errors.push('全库有效图片对数为 ' + totalImagePairs + ' 对，要求 900–1200 对')
+	}
+
 	let mediaBytes = 0
 	let mediaCount = 0
+	let orphanMediaCount = 0
 	if (fs.existsSync(MEDIA_DIR)) {
 		for (const file of fs.readdirSync(MEDIA_DIR)) {
 			const full = path.join(MEDIA_DIR, file)
@@ -165,10 +218,12 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 			if (st.isFile()) {
 				mediaBytes += st.size
 				mediaCount++
+				if (file.endsWith('.jpg') && !referencedMedia.has(file)) orphanMediaCount++
 			}
 		}
 	}
-	if (mediaBytes > 68 * 1024 * 1024) errors.push('server/seed/media 图片总大小 ' + Math.round(mediaBytes / 1048576) + 'MB，超过 68MB')
+	if (mediaBytes > 80 * 1024 * 1024) errors.push('server/seed/media 图片总大小 ' + (mediaBytes / 1048576).toFixed(2) + 'MB，超过 80MB')
+	if (orphanMediaCount > 0) warnings.push('server/seed/media 存在 ' + orphanMediaCount + ' 个未被引用的孤儿图片文件')
 
 	// 视频目录统计与专种视频校验
 	const videoDir = path.join(MEDIA_DIR, 'videos')
@@ -198,7 +253,7 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 	if (missingRatio > 0.1) errors.push('"资料暂缺" 字段占比 ' + (missingRatio * 100).toFixed(1) + '%，要求 ≤10%')
 
 	if (partial) {
-		// 试跑模式：只把统计打出来，不判错
+		// 试跑模式
 	}
 
 	return {
@@ -211,6 +266,9 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 		missingRatio,
 		mediaBytes,
 		mediaCount,
+		multiImageSpecies,
+		totalImagePairs,
+		orphanMediaCount,
 		videoBytes,
 		videoCount,
 		speciesVideoCount,
@@ -233,9 +291,11 @@ export function writeReport(result) {
 	lines.push('| 物种数 | ' + result.total + ' / 300 |')
 	lines.push('| 福建沿海物种 | ' + result.localCount + '（要求 ≥35） |')
 	lines.push('| 有图物种 | ' + (result.total - result.noImage.length) + ' |')
+	lines.push('| ≥3 张实拍图物种 | ' + result.multiImageSpecies + '（要求 ≥220） |')
+	lines.push('| 有效图片对数 | ' + result.totalImagePairs + ' 对（要求 900–1200 对） |')
 	lines.push('| 无图物种 | ' + result.noImage.length + '（要求 ≤15） |')
-	lines.push('| 配图文件数 | ' + result.mediaCount + '（thumbs + large） |')
-	lines.push('| media 图片总大小 | ' + (result.mediaBytes / 1048576).toFixed(2) + ' MB（要求 ≤68MB） |')
+	lines.push('| 配图文件数 | ' + result.mediaCount + '（thumbs + large，孤儿 ' + result.orphanMediaCount + '） |')
+	lines.push('| media 图片总大小 | ' + (result.mediaBytes / 1048576).toFixed(2) + ' MB（要求 ≤80MB） |')
 	lines.push('| 专种专属视频数 | ' + (result.speciesVideoCount || 0) + ' 个（要求 ≥24） |')
 	lines.push('| videos 总大小 | ' + ((result.videoBytes || 0) / 1048576).toFixed(2) + ' MB（要求 ≤25MB） |')
 	lines.push('| "资料暂缺" 占比 | ' + (result.missingRatio * 100).toFixed(1) + '%（要求 ≤10%） |')
