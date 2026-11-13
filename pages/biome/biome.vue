@@ -181,7 +181,8 @@
 	.biome-tab-page {
 		min-height: 100vh;
 		background-color: #EEF4F6;
-		padding-bottom: 40rpx;
+		/* 手机浏览器底部工具栏遮挡兜底 */
+		padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
 	}
 
 	/* ================= 头图 ================= */
@@ -355,10 +356,13 @@
 	.card-count {
 		padding: 5rpx 14rpx;
 		border-radius: 999rpx;
-		background-color: rgba(242, 105, 90, 0.9);
+		/* 珊瑚朱橙：物种收录数是这一屏最需要被看到的数字 */
+		background-color: #E85535;
+		border: 1px solid rgba(255, 255, 255, 0.35);
 		color: #FFFFFF;
 		font-size: 19rpx;
-		font-weight: 600;
+		font-weight: 700;
+		box-shadow: 0 6rpx 16rpx rgba(232, 85, 53, 0.35);
 	}
 
 	.card-title-wrap {

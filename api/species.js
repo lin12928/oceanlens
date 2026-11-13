@@ -347,6 +347,19 @@ export function resolveVideoUrl(rawUrl, group, id) {
 	return resolveBiomeVideoUrl(rawUrl, group, id)
 }
 
+/**
+ * 图片去重用的 key：优先取文件名，取不到就退回整条 URL。
+ * 后端可能用 /media/1-1.jpg、/media/1-3.jpg 指向同一张图，
+ * 这里按文件名归一，避免缩略条里出现两张一模一样的图。
+ */
+function imageKeyOf(url) {
+	const text = String(url || '').trim()
+	if (!text) return ''
+	const clean = text.split('?')[0].split('#')[0]
+	const index = clean.lastIndexOf('/')
+	return (index >= 0 ? clean.slice(index + 1) : clean).toLowerCase()
+}
+
 /** '无危 LC' / '国家二级保护' → { code, label } */
 function parseIucn(raw) {
 	const text = String(raw || '')
@@ -499,7 +512,7 @@ function normalizeSpecies(raw, fallbackId) {
 		: parseIucn(raw.iucnCode || raw.protectionLevel)
 
 	const images = toArray(raw.images)
-	const mediaImages = images.map((item, index) => {
+	const rawMediaImages = images.map((item, index) => {
 		if (typeof item === 'string') {
 			return {
 				thumb: resolveMediaUrl(item, id),
@@ -519,6 +532,16 @@ function normalizeSpecies(raw, fallbackId) {
 			licenseUrl: item.licenseUrl || '',
 			sourceUrl: item.sourceUrl || item.descriptionUrl || ''
 		}
+	})
+
+	// 同一张图可能以不同 URL（如 1-1 与 1-3 指向同一源）重复下发：按文件名去重
+	const seenMedia = {}
+	const mediaImages = rawMediaImages.filter((item) => {
+		const key = imageKeyOf(item.large || item.thumb)
+		if (!key) return true
+		if (seenMedia[key]) return false
+		seenMedia[key] = true
+		return true
 	})
 
 	const legacyImages = mediaImages.length
@@ -1655,6 +1678,39 @@ const BIOME_ARTICLE_TAGS = {
 	fujian_coast: ['闽海', '安全', '潮间带']
 }
 
+/**
+ * 食物链归一。
+ *
+ * 后端不同版本返回的字段名不一致：新的是 { icon, level, names, desc }，
+ * 旧的是 { role, name, desc }。前端只读 level/names 时，旧数据就会变成
+ * 4 个只有序号的空白条目（真机 9.jpg）。这里把两种字段名统一成一套。
+ */
+function normalizeFoodChain(list) {
+	const fallbackIcons = ['☀️', '🐚', '🐟', '🦈']
+	return toArray(list).slice(0, 4).map((node, index) => {
+		const item = node && typeof node === 'object' ? node : { names: String(node || '') }
+		return {
+			icon: item.icon || fallbackIcons[index] || '🌊',
+			level: item.level || item.role || ('营养级 ' + (index + 1)),
+			names: item.names || item.name || '',
+			desc: item.desc || ''
+		}
+	})
+}
+
+/** 环境指标归一：老数据可能没有 icon，按固定顺序补默认图标 */
+function normalizeEnvMetrics(list) {
+	const fallbackIcons = ['🌊', '☀️', '🪨', '🔥']
+	return toArray(list).slice(0, 4).map((node, index) => {
+		const item = node && typeof node === 'object' ? node : { value: String(node || '') }
+		return {
+			icon: item.icon || fallbackIcons[index] || '🌊',
+			label: item.label || '',
+			value: item.value || ''
+		}
+	})
+}
+
 /** 把档案补成对外契约：视频地址、物种数、环境指标等 */
 function biomeCard(profile, speciesCount) {
 	if (!profile) return null
@@ -1668,8 +1724,8 @@ function biomeCard(profile, speciesCount) {
 		depthLabel: profile.depthLabel,
 		intro: profile.intro,
 		ttsText: profile.ttsText,
-		envMetrics: toArray(profile.envMetrics),
-		foodChain: toArray(profile.foodChain),
+		envMetrics: normalizeEnvMetrics(profile.envMetrics),
+		foodChain: normalizeFoodChain(profile.foodChain),
 		observationTips: toArray(profile.observationTips),
 		speciesCount: Number(speciesCount) || 0
 	}
@@ -1700,8 +1756,8 @@ async function fetchBiomesRaw() {
 					videoUrl: resolveBiomeVideoUrl(item.videoUrl, local.videoGroup),
 					intro: item.intro || local.intro,
 					ttsText: item.ttsText || local.ttsText,
-					envMetrics: toArray(item.envMetrics).length ? toArray(item.envMetrics) : toArray(local.envMetrics),
-					foodChain: toArray(item.foodChain).length ? toArray(item.foodChain) : toArray(local.foodChain),
+					envMetrics: normalizeEnvMetrics(toArray(item.envMetrics).length ? item.envMetrics : local.envMetrics),
+					foodChain: normalizeFoodChain(toArray(item.foodChain).length ? item.foodChain : local.foodChain),
 					observationTips: toArray(item.observationTips).length ? toArray(item.observationTips) : toArray(local.observationTips),
 					speciesCount: count
 				})
@@ -1716,8 +1772,8 @@ async function fetchBiomesRaw() {
 				depthLabel: item.depthLabel || (item.envMetrics && item.envMetrics[0] ? item.envMetrics[0].value : ''),
 				intro: item.intro || '',
 				ttsText: item.ttsText || item.intro || '',
-				envMetrics: toArray(item.envMetrics),
-				foodChain: toArray(item.foodChain),
+				envMetrics: normalizeEnvMetrics(item.envMetrics),
+				foodChain: normalizeFoodChain(item.foodChain),
 				observationTips: toArray(item.observationTips),
 				speciesCount: count
 			}
@@ -1753,8 +1809,8 @@ async function fetchBiomeDetailRaw(key, options = {}) {
 			ttsText: remote.ttsText || profile.ttsText,
 			coverImage: remote.coverImage ? resolveMediaUrl(remote.coverImage) : resolveMediaUrl(profile.coverImage),
 			videoUrl: resolveBiomeVideoUrl(remote.videoUrl, profile.videoGroup),
-			envMetrics: toArray(remote.envMetrics).length ? toArray(remote.envMetrics) : toArray(profile.envMetrics),
-			foodChain: toArray(remote.foodChain).length ? toArray(remote.foodChain) : toArray(profile.foodChain),
+			envMetrics: normalizeEnvMetrics(toArray(remote.envMetrics).length ? remote.envMetrics : profile.envMetrics),
+			foodChain: normalizeFoodChain(toArray(remote.foodChain).length ? remote.foodChain : profile.foodChain),
 			observationTips: toArray(remote.observationTips).length ? toArray(remote.observationTips) : toArray(profile.observationTips),
 			speciesCount: count
 		})
@@ -1797,8 +1853,8 @@ async function fetchBiomeDetailRaw(key, options = {}) {
 			ttsText: remote.ttsText || detail.ttsText,
 			coverImage: remote.coverImage ? resolveMediaUrl(remote.coverImage) : detail.coverImage,
 			videoUrl: remote.videoUrl ? resolveBiomeVideoUrl(remote.videoUrl, profile.videoGroup) : detail.videoUrl,
-			envMetrics: toArray(remote.envMetrics).length ? toArray(remote.envMetrics) : detail.envMetrics,
-			foodChain: toArray(remote.foodChain).length ? toArray(remote.foodChain) : detail.foodChain,
+			envMetrics: normalizeEnvMetrics(toArray(remote.envMetrics).length ? remote.envMetrics : detail.envMetrics),
+			foodChain: normalizeFoodChain(toArray(remote.foodChain).length ? remote.foodChain : detail.foodChain),
 			observationTips: toArray(remote.observationTips).length ? toArray(remote.observationTips) : detail.observationTips
 		})
 	}
