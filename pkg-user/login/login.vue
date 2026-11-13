@@ -227,7 +227,8 @@
 				})
 			},
 			goRegister() {
-				go(ROUTES.REGISTER)
+				const query = this.redirect ? '?redirect=' + encodeURIComponent(this.redirect) : ''
+				go(ROUTES.REGISTER + query)
 			},
 			goHome() {
 				redirect(ROUTES.HOME)

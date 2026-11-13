@@ -22,8 +22,24 @@
 			<text class="notice-close" @click="showCameraNotice = false">✕</text>
 		</view>
 
+		<!-- 未登录门禁守卫卡（内测算力保护） -->
+		<view class="auth-guard-card" v-if="!isLoggedIn">
+			<view class="guard-badge">🔒 内测算力保护</view>
+			<view class="guard-title">登录后开启 AI 双引擎识物</view>
+			<view class="guard-desc">支持百度动植物快认 + 阿里百炼多模态视觉精认，内测期间请先登录账号或凭邀请码注册。</view>
+			<view class="guard-features">
+				<text class="guard-feat">📸 毫秒级图库特征比对</text>
+				<text class="guard-feat">🧬 300 种图鉴实时匹配</text>
+				<text class="guard-feat">🛡️ 毒刺安全预警同步提示</text>
+			</view>
+			<view class="guard-actions">
+				<view class="guard-btn primary" @click="goLogin">⚡ 立即登录（支持演示账号）</view>
+				<view class="guard-btn secondary" @click="goRegister">🎟️ 凭邀请码注册</view>
+			</view>
+		</view>
+
 		<!-- 图片预览区 -->
-		<view class="preview-box" @click="chooseImage" v-if="!resultData">
+		<view class="preview-box" @click="chooseImage" v-if="isLoggedIn && !resultData">
 			<image v-if="imagePath" class="preview-img" :src="imagePath" mode="aspectFit"></image>
 			<view v-else class="preview-placeholder">
 				<image class="placeholder-icon" src="/static/icons/camera.svg" mode="aspectFit"></image>
@@ -32,7 +48,7 @@
 		</view>
 
 		<!-- 操作区域 -->
-		<view class="action-area" v-if="!resultData">
+		<view class="action-area" v-if="isLoggedIn && !resultData">
 			<view class="status-tip warning" v-if="!imagePath"><text>请先选择一张海洋生物的照片</text></view>
 			<view class="status-tip success" v-else-if="imagePath && !isRecognizing"><text>图片已准备就绪</text></view>
 			<view class="status-tip recognizing" v-else-if="isRecognizing"><text>AI 正在努力识别中…</text></view>
@@ -191,12 +207,28 @@
 				showCameraNotice: false
 			}
 		},
+		computed: {
+			isLoggedIn() {
+				return !!(this.userStore && this.userStore.isLogin)
+			}
+		},
 		onHide() {
 			// 切走页面立即停播，避免识别结果的朗读在后台继续响
 			stop()
 		},
 		methods: {
+			goLogin() {
+				go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.IDENTIFY))
+			},
+			goRegister() {
+				go(ROUTES.REGISTER + '?redirect=' + encodeURIComponent(ROUTES.IDENTIFY))
+			},
 			chooseImage() {
+				if (!this.isLoggedIn) {
+					uni.showToast({ title: '请先登录后使用 AI 拍照识物', icon: 'none' })
+					this.goLogin()
+					return
+				}
 				if (this.isRecognizing) return;
 				// 首次点选图先说明相机与相册用途，用户看过后不再重复
 				if (!this.cameraNoticeShown) {
@@ -371,8 +403,13 @@
 				uni.showToast({ title: this.errorMessage, icon: 'none' });
 			},
 
-			// 调后端识别接口（百度 Key 只在服务端）
+			// 调后端识别接口（百度 Key 只在服务端，强登录守卫兜底）
 			async startRecognize() {
+				if (!this.isLoggedIn) {
+					uni.showToast({ title: '请先登录后再发起识别', icon: 'none' })
+					this.goLogin()
+					return
+				}
 				if (!this.imagePath || this.isRecognizing) return;
 				if (!this.base64Data) {
 					uni.showToast({ title: '图片还没处理好，请稍候', icon: 'none' });
@@ -402,6 +439,11 @@
 					}
 				} catch (error) {
 					uni.hideLoading();
+					if (error && (error.code === 1004 || error.statusCode === 401)) {
+						this.userStore.clearSession();
+						this.fail('登录已失效，请重新登录后使用 AI 识物');
+						return;
+					}
 					this.fail((error && error.message) || '识别失败，请重试');
 				} finally {
 					this.isRecognizing = false;
@@ -572,6 +614,77 @@
 	.notice-title { font-size: 26rpx; font-weight: 600; color: #8A5A00; margin-bottom: 6rpx; }
 	.notice-text { font-size: 22rpx; line-height: 1.6; color: #8A5A00; }
 	.notice-close { padding: 0 6rpx; font-size: 24rpx; color: #B98A3A; }
+
+	.auth-guard-card {
+		background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(232, 247, 250, 0.94) 100%);
+		border: 1rpx solid rgba(14, 140, 158, 0.22);
+		border-radius: 24rpx;
+		padding: 40rpx 32rpx;
+		margin-bottom: 30rpx;
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 14rpx 36rpx rgba(14, 140, 158, 0.14);
+		text-align: center;
+	}
+	.guard-badge {
+		display: inline-block;
+		padding: 6rpx 20rpx;
+		font-size: 22rpx;
+		font-weight: 700;
+		color: #0E8C9E;
+		background-color: #E3F5F8;
+		border-radius: 999rpx;
+		margin-bottom: 18rpx;
+	}
+	.guard-title {
+		font-size: 36rpx;
+		font-weight: 700;
+		color: #14304A;
+		margin-bottom: 14rpx;
+	}
+	.guard-desc {
+		font-size: 25rpx;
+		line-height: 1.65;
+		color: #5B7280;
+		margin-bottom: 24rpx;
+	}
+	.guard-features {
+		display: flex;
+		flex-direction: column;
+		gap: 10rpx;
+		padding: 18rpx 24rpx;
+		background-color: rgba(255, 255, 255, 0.78);
+		border-radius: 16rpx;
+		border: 1rpx solid rgba(26, 75, 92, 0.08);
+		margin-bottom: 28rpx;
+		text-align: left;
+	}
+	.guard-feat {
+		font-size: 23rpx;
+		color: #1A4B5C;
+	}
+	.guard-actions {
+		display: flex;
+		flex-direction: column;
+		gap: 16rpx;
+	}
+	.guard-btn {
+		height: 88rpx;
+		border-radius: 44rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 28rpx;
+		font-weight: 600;
+	}
+	.guard-btn.primary {
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		box-shadow: 0 10rpx 24rpx rgba(14, 140, 158, 0.28);
+	}
+	.guard-btn.secondary {
+		color: #0E8C9E;
+		background-color: #FFFFFF;
+		border: 2rpx solid rgba(14, 140, 158, 0.35);
+	}
 
 	.preview-box { width: 100%; height: 500rpx; background-color: #fff; border: 2rpx dashed #b3d8ff; border-radius: 20rpx; display: flex; justify-content: center; align-items: center; margin-bottom: 30rpx; overflow: hidden; }
 	.preview-img { width: 100%; height: 100%; }

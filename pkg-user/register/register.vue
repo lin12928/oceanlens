@@ -13,6 +13,10 @@
 		</view>
 
 		<view class="form-card">
+			<AuthField label="内测邀请码" v-model="formData.inviteCode" placeholder="请输入专属邀请码（如 GHSW-XXXX-XXXX）"
+				:error="errors.inviteCode" :maxlength="20" confirm-type="next" />
+			<view class="invite-tip">🔒 当前为内测阶段，凭组长发放的专属邀请码注册（1 码 1 户）</view>
+
 			<AuthField label="账号" v-model="formData.username" placeholder="3–20 位字母、数字或下划线"
 				:error="errors.username" :maxlength="20" confirm-type="next" />
 
@@ -77,6 +81,7 @@
 			return {
 				version: APP_INFO.version,
 				formData: {
+					inviteCode: '',
 					username: '',
 					nickname: '',
 					password: '',
@@ -87,8 +92,24 @@
 				agree: false,
 				submitting: false,
 				errors: {},
+				redirect: '',
 				// 注册成功后的跳转定时器，页面销毁要清掉
 				redirectTimer: null
+			}
+		},
+		onLoad(options) {
+			const query = options || {}
+			if (query.redirect) {
+				try {
+					this.redirect = decodeURIComponent(query.redirect)
+				} catch (e) {
+					this.redirect = ''
+				}
+			}
+			if (query.inviteCode) {
+				try {
+					this.formData.inviteCode = decodeURIComponent(query.inviteCode).trim().toUpperCase()
+				} catch (e) {}
 			}
 		},
 		onUnload() {
@@ -120,8 +141,13 @@
 		methods: {
 			validate() {
 				const errors = {}
+				const inviteCode = this.formData.inviteCode.trim().toUpperCase()
 				const username = this.formData.username.trim()
 				const nickname = this.formData.nickname.trim()
+
+				if (!inviteCode) {
+					errors.inviteCode = '请输入内测邀请码'
+				}
 
 				if (!username) {
 					errors.username = '请输入账号'
@@ -164,25 +190,36 @@
 				this.submitting = true
 				try {
 					const username = this.formData.username.trim()
+					const inviteCode = this.formData.inviteCode.trim().toUpperCase()
+					this.formData.inviteCode = inviteCode
 					await this.userStore.register({
 						username: username,
 						password: this.formData.password,
 						nickname: this.formData.nickname.trim(),
+						inviteCode: inviteCode,
 						studentId: ''
 					})
 					toast('注册成功，请登录', 'success')
-					// 成功后保持 disabled，直到页面跳走
+					// 成功后保持 disabled，直到页面跳走；保留 redirect 参数方便登录后原路返回
 					this.redirectTimer = setTimeout(() => {
 						this.redirectTimer = null
-						redirect(ROUTES.LOGIN + '?username=' + encodeURIComponent(username))
+						let target = ROUTES.LOGIN + '?username=' + encodeURIComponent(username)
+						if (this.redirect) {
+							target += '&redirect=' + encodeURIComponent(this.redirect)
+						}
+						redirect(target)
 					}, 600)
 				} catch (e) {
 					this.submitting = false
+					const msg = (e && e.message) || ''
 					if (e && e.code === 1002) {
 						this.errors = { username: '该账号已被注册' }
 						toastError('该账号已被注册')
+					} else if (/邀请码/.test(msg)) {
+						this.errors = { inviteCode: msg }
+						toastError(msg)
 					} else {
-						toastError((e && e.message) || '注册失败，请重试')
+						toastError(msg || '注册失败，请重试')
 					}
 				}
 			},
@@ -196,6 +233,10 @@
 				go(ROUTES.TERMS)
 			},
 			goLogin() {
+				if (this.redirect) {
+					redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(this.redirect))
+					return
+				}
 				back(ROUTES.LOGIN)
 			}
 		}
@@ -282,6 +323,17 @@
 		display: flex;
 		align-items: center;
 		margin: -6rpx 0 14rpx;
+	}
+
+	.invite-tip {
+		margin: -8rpx 0 18rpx;
+		padding: 10rpx 16rpx;
+		font-size: 21rpx;
+		line-height: 1.5;
+		color: #0C6C7D;
+		background-color: #EAF6F8;
+		border-radius: 12rpx;
+		border: 1rpx solid rgba(14, 140, 158, 0.14);
 	}
 
 	.strength-bars {

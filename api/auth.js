@@ -16,12 +16,19 @@ export function login(username, password) {
 	})
 }
 
+/**
+ * 注册（内测期需携带邀请码）。
+ * payload: { username, password, nickname, inviteCode }
+ * inviteCode 在这里再做一次 trim + 大写归一，保证发到后端的格式统一。
+ */
 export function register(payload) {
-	if (AUTH_MODE === 'local') return local.register(payload)
+	const body = Object.assign({}, payload || {})
+	body.inviteCode = String(body.inviteCode || '').trim().toUpperCase()
+	if (AUTH_MODE === 'local') return local.register(body)
 	return request({
 		url: '/auth/register',
 		method: 'POST',
-		data: payload,
+		data: body,
 		auth: false
 	})
 }
