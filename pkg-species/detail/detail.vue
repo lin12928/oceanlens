@@ -6,7 +6,7 @@
 				<view class="nav-side" @click="goBack">
 					<text class="nav-back">‹</text>
 				</view>
-				<view class="nav-title">{{ detail ? detail.name : '' }}</view>
+				<view class="nav-title" :class="{ visible: scrolled }">{{ detail ? detail.name : '' }}</view>
 				<view class="nav-side"></view>
 			</view>
 		</view>
@@ -35,10 +35,9 @@
 						</swiper-item>
 					</swiper>
 
-					<!-- 图集模式下的流光播放按钮 -->
-					<view v-if="hasVideo && mediaMode !== 'video'" class="flow-play" @click="switchMode('video')">
-						<text class="flow-play-icon">▶</text>
-						<text class="flow-play-text">播放生态视频</text>
+					<!-- 图集模式：左下角只留一枚不挡点击的缩放提示（真机 7.jpg：中央播放按钮挡物种身体） -->
+					<view v-if="mediaMode !== 'video'" class="zoom-hint">
+						<text class="zoom-hint-text">🔍 轻触全屏缩放 · {{ currentImage + 1 }}/{{ galleryImages.length }}</text>
 					</view>
 
 					<!-- 毛玻璃切换胶囊：只有存在专属短片时才露出「生态视频」 -->
@@ -57,11 +56,26 @@
 					</view>
 				</view>
 
-				<!-- 胶片缩略条 -->
-				<scroll-view v-if="mediaMode !== 'video' && galleryImages.length > 1" class="film-strip" scroll-x
+				<!-- 缩略图：2~4 张等分铺满整行（真机 7.jpg 的右侧黑底空洞），>=5 张退回横向胶片 -->
+				<view v-if="mediaMode !== 'video' && galleryImages.length >= 2 && galleryImages.length <= 4"
+					class="film-grid">
+					<view class="film-card" v-for="(img, index) in galleryImages" :key="'g' + index"
+						:class="{ active: index === currentImage }" @click="currentImage = index">
+						<image class="film-card-img" :src="img.url" mode="aspectFill"></image>
+						<view class="film-card-meta">
+							<text class="film-card-index">图 {{ pad(index + 1) }}</text>
+							<text class="film-card-credit">{{ img.license || '课程演示素材' }}</text>
+						</view>
+					</view>
+				</view>
+
+				<scroll-view v-else-if="mediaMode !== 'video' && galleryImages.length > 4" class="film-strip" scroll-x
 					enable-flex :show-scrollbar="false">
-					<image class="film-thumb" v-for="(img, index) in galleryImages" :key="index" :src="img.url"
-						mode="aspectFill" :class="{ active: index === currentImage }" @click="currentImage = index"></image>
+					<view class="film-item" v-for="(img, index) in galleryImages" :key="'s' + index"
+						:class="{ active: index === currentImage }" @click="currentImage = index">
+						<image class="film-thumb" :src="img.url" mode="aspectFill"></image>
+						<text class="film-thumb-index">{{ pad(index + 1) }}</text>
+					</view>
 				</scroll-view>
 			</view>
 
@@ -137,7 +151,9 @@
 			<!-- 5. 博物志一句话高光导读 -->
 			<view class="spotlight" v-if="detail.summary">
 				<text class="spotlight-quote">❝</text>
-				<text class="spotlight-text">{{ detail.summary }}</text>
+				<view class="spotlight-text">
+					<text v-for="(part, index) in summaryParts" :key="'s' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
 			</view>
 
 			<!-- 6. 3 秒野外辨认焦点卡（从长文区提权到首屏） -->
@@ -261,7 +277,9 @@
 					<text class="section-bar"></text>
 					<text>物种介绍</text>
 				</view>
-				<text class="paragraph" v-if="introText">{{ introText }}</text>
+				<view class="paragraph" v-if="introText">
+					<text v-for="(part, index) in introParts" :key="'i' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
 				<rich-text v-else :nodes="detail.descriptionNodes"></rich-text>
 			</view>
 
@@ -270,7 +288,9 @@
 					<text class="section-bar"></text>
 					<text>形态特征</text>
 				</view>
-				<text class="paragraph">{{ detail.morphology }}</text>
+				<view class="paragraph">
+					<text v-for="(part, index) in morphologyParts" :key="'m' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
 			</view>
 
 			<view class="section" v-if="habitPairs.length">
@@ -289,7 +309,9 @@
 					<text class="section-bar"></text>
 					<text>保护现状</text>
 				</view>
-				<text class="paragraph">{{ detail.conservation }}</text>
+				<view class="paragraph">
+					<text v-for="(part, index) in conservationParts" :key="'c' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
 			</view>
 
 			<!-- 11. 深海流光趣味冷知识 -->
@@ -399,6 +421,52 @@
 	import { toast } from '@/utils/toast.js'
 	import { stop } from '@/utils/tts.js'
 
+
+	/**
+	 * 把一段正文拆成「普通 / 数字 / 保护 / 警示」四类片段。
+	 *
+	 * 做法是纯字符串切分，最后用 <text :class> 渲染，不拼 innerHTML——
+	 * 正文来自后端，任何 HTML 拼接都是 XSS 风险。
+	 */
+	const HIGHLIGHT_RULES = [
+		{ type: 'warn', pattern: /(剧毒|严禁触碰|严禁采集|严禁|切勿|禁止|就医|刺细胞|致命|不可食用)/g },
+		{ type: 'protect', pattern: /(国家一级|国家二级|国家三级|极危|濒危|易危|近危|附录[一二三]|红皮书|保护动物)/g },
+		{ type: 'num', pattern: /(\d+(?:\.\d+)?\s*(?:–|-|~|至)?\s*\d*(?:\.\d+)?\s*(?:毫米|厘米|米|千米|公里|公斤|千克|克|吨|年|小时|分钟|天|%|％|℃|余种|种|尾|头))/g }
+	]
+
+	function highlightKeyPhrases(text) {
+		const source = String(text || '')
+		if (!source) return []
+		// 先在一张字符表里标记每个位置属于哪一类，再按类连续切段，避免正则互相打断
+		const kinds = new Array(source.length).fill('')
+		HIGHLIGHT_RULES.forEach((rule) => {
+			rule.pattern.lastIndex = 0
+			let match = rule.pattern.exec(source)
+			while (match) {
+				const start = match.index
+				const end = start + match[0].length
+				for (let i = start; i < end; i++) {
+					if (!kinds[i]) kinds[i] = rule.type
+				}
+				if (match.index === rule.pattern.lastIndex) rule.pattern.lastIndex++
+				match = rule.pattern.exec(source)
+			}
+		})
+		const parts = []
+		let buffer = ''
+		let current = ''
+		for (let i = 0; i < source.length; i++) {
+			const kind = kinds[i] || 'normal'
+			if (kind !== current) {
+				if (buffer) parts.push({ text: buffer, type: current || 'normal' })
+				buffer = ''
+				current = kind
+			}
+			buffer += source[i]
+		}
+		if (buffer) parts.push({ text: buffer, type: current || 'normal' })
+		return parts
+	}
 
 	/** IUCN 七个等级（从轻到重），用于横向游标尺 */
 	const IUCN_SCALE = [
@@ -512,6 +580,19 @@
 					})
 				}
 				if (!list.length) list.push({ url: '/static/species/placeholder-1.png', author: '', license: '' })
+				// 同一张图可能以不同文件名重复下发，按文件名兜底去重，绝不展示两张一样的缩略图
+				const seen = {}
+				const unique = list.filter((item) => {
+					const clean = String(item.url || '').split('?')[0].split('#')[0]
+					const index = clean.lastIndexOf('/')
+					const key = (index >= 0 ? clean.slice(index + 1) : clean).toLowerCase()
+					if (!key) return true
+					if (seen[key]) return false
+					seen[key] = true
+					return true
+				})
+				list.length = 0
+				unique.forEach((item) => list.push(item))
 				return list.map((item, index) => (index === this.brokenIndex ? Object.assign({}, item, {
 					url: '/static/species/placeholder-1.png'
 				}) : item))
@@ -605,6 +686,19 @@
 			},
 			introText() {
 				return (this.detail && this.detail.intro) || ''
+			},
+			/** 介绍/形态/保护现状的着色片段：数字亮青、保护等级琥珀、危险词朱红 */
+			introParts() {
+				return highlightKeyPhrases(this.introText)
+			},
+			morphologyParts() {
+				return highlightKeyPhrases((this.detail && this.detail.morphology) || '')
+			},
+			conservationParts() {
+				return highlightKeyPhrases((this.detail && this.detail.conservation) || '')
+			},
+			summaryParts() {
+				return highlightKeyPhrases((this.detail && this.detail.summary) || '')
 			},
 			habitPairs() {
 				const habits = this.detail && Array.isArray(this.detail.habits) ? this.detail.habits : []
@@ -844,7 +938,8 @@
 	.detail-content {
 		min-height: 100vh;
 		background-color: #F4F7F9;
-		padding-bottom: 60rpx;
+		/* 手机浏览器底部工具栏会盖住最后一张卡片，这里留出安全垫 */
+		padding-bottom: calc(96rpx + env(safe-area-inset-bottom));
 	}
 
 	/* 自定义导航 */
@@ -854,9 +949,10 @@
 		left: 0;
 		right: 0;
 		z-index: 99;
-		background-color: rgba(7, 30, 46, 0.55);
-		backdrop-filter: blur(16rpx);
-		border-bottom: 1rpx solid rgba(255, 255, 255, 0.12);
+		/* 与剧场同色系的深海毛玻璃，避免灰蓝硬块与下方割裂（真机 7.jpg） */
+		background-color: rgba(7, 30, 46, 0.92);
+		backdrop-filter: blur(14px);
+		border-bottom: 1rpx solid rgba(111, 211, 227, 0.16);
 		transition: background-color 0.2s ease;
 	}
 
@@ -885,6 +981,13 @@
 		font-size: 30rpx;
 		font-weight: 600;
 		color: #FFFFFF;
+		/* 未滚动时头部有大图，标题先弱化；滚过大图再渐显 */
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+
+	.nav-title.visible {
+		opacity: 1;
 	}
 
 	/* ==================== 双模剧场 ==================== */
@@ -947,34 +1050,7 @@
 		font-weight: 600;
 	}
 
-	.flow-play {
-		position: absolute;
-		left: 50%;
-		top: 50%;
-		transform: translate(-50%, -50%);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10rpx;
-	}
 
-	.flow-play-icon {
-		width: 96rpx;
-		height: 96rpx;
-		line-height: 96rpx;
-		text-align: center;
-		border-radius: 50%;
-		background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.9), rgba(14, 140, 158, 0.75));
-		color: #071E2E;
-		font-size: 34rpx;
-		box-shadow: 0 0 40rpx rgba(111, 211, 227, 0.75);
-	}
-
-	.flow-play-text {
-		font-size: 20rpx;
-		color: rgba(255, 255, 255, 0.9);
-		text-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.45);
-	}
 
 	.gallery-dots {
 		position: absolute;
@@ -1971,5 +2047,111 @@
 		color: #FFFFFF;
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
 		box-shadow: 0 10rpx 24rpx rgba(14, 140, 158, 0.3);
+	}
+	/* 图集左下角缩放提示：pointer-events: none 保证不挡点击 */
+	.zoom-hint {
+		position: absolute;
+		left: 20rpx;
+		bottom: 20rpx;
+		padding: 6rpx 16rpx;
+		border-radius: 999rpx;
+		background-color: rgba(7, 30, 46, 0.45);
+		border: 1rpx solid rgba(255, 255, 255, 0.22);
+		pointer-events: none;
+	}
+
+	.zoom-hint-text {
+		font-size: 19rpx;
+		color: rgba(255, 255, 255, 0.92);
+	}
+
+	/* 2~4 张：等分铺满整行，右侧不留黑底空洞 */
+	.film-grid {
+		display: flex;
+		gap: 14rpx;
+		padding: 14rpx 20rpx 18rpx;
+		background-color: #071E2E;
+	}
+
+	.film-card {
+		flex: 1;
+		min-width: 0;
+		border-radius: 12rpx;
+		overflow: hidden;
+		border: 2rpx solid rgba(255, 255, 255, 0.14);
+		background-color: rgba(12, 34, 51, 0.9);
+	}
+
+	.film-card.active {
+		border-color: #6FD3E3;
+		box-shadow: 0 0 16rpx rgba(111, 211, 227, 0.5);
+	}
+
+	.film-card-img {
+		width: 100%;
+		height: 92rpx;
+		display: block;
+	}
+
+	.film-card-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 6rpx;
+		padding: 6rpx 10rpx 8rpx;
+	}
+
+	.film-card-index {
+		font-size: 17rpx;
+		color: #CFF3F7;
+	}
+
+	.film-card-credit {
+		font-size: 15rpx;
+		color: rgba(255, 255, 255, 0.5);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	/* >=5 张时的横向胶片条 */
+	.film-item {
+		position: relative;
+		display: inline-block;
+		margin-right: 12rpx;
+		border-radius: 10rpx;
+		overflow: hidden;
+		border: 2rpx solid rgba(255, 255, 255, 0.14);
+	}
+
+	.film-item.active {
+		border-color: #6FD3E3;
+	}
+
+	.film-thumb-index {
+		position: absolute;
+		right: 6rpx;
+		bottom: 4rpx;
+		font-size: 15rpx;
+		color: #FFFFFF;
+		background-color: rgba(7, 30, 46, 0.6);
+		padding: 0 6rpx;
+		border-radius: 6rpx;
+	}
+
+	/* ================= 关键短语着色（颜色即优先级） ================= */
+	.hl-num {
+		color: #087E8B;
+		font-weight: 700;
+	}
+
+	.hl-protect {
+		color: #D95D1E;
+		font-weight: 700;
+	}
+
+	.hl-warn {
+		color: #D92D20;
+		font-weight: 700;
 	}
 </style>

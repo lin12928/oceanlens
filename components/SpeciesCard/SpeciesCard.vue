@@ -16,10 +16,14 @@
 			<view class="latin" v-if="item.latinName">{{ item.latinName }}</view>
 
 			<view class="tag-row">
-				<text class="group-pill">{{ groupText }}</text>
+				<!-- 珊瑚橙 = 需要注意（濒危等级 / 高危慎触），深海青 = 生境与类群属性 -->
+				<text class="grade-pill orange" v-if="isEndangered">{{ iucnCode }} {{ iucnLabel }}</text>
+				<text class="grade-pill orange" v-if="safetyLevel === 'danger'">⚠️ {{ safetyShort }}</text>
+				<text class="grade-pill cyan" v-if="isLocal">🌊 闽海特有</text>
+				<text class="grade-pill cyan" v-else>{{ groupText }}</text>
 				<text class="zone-pill" v-if="zoneName">{{ zoneName }}</text>
-				<IucnBadge :code="iucnCode" :label="iucnLabel" size="sm"></IucnBadge>
-				<text class="safety-pill" v-if="safetyLevel !== 'safe'" :style="{ color: safetyColor, backgroundColor: safetyBg }">
+				<IucnBadge v-if="!isEndangered && iucnCode" :code="iucnCode" :label="iucnLabel" size="sm"></IucnBadge>
+				<text class="safety-pill" v-if="safetyLevel === 'caution'" :style="{ color: safetyColor, backgroundColor: safetyBg }">
 					{{ safetyShort }}
 				</text>
 			</view>
@@ -47,6 +51,10 @@
 			return { broken: false }
 		},
 		computed: {
+			/** 是否属于需要橙色强调的受威胁等级 */
+			isEndangered() {
+				return ['CR', 'EN', 'VU'].indexOf(this.iucnCode) >= 0
+			},
 			imageSrc() {
 				if (this.broken) return '/static/species/placeholder-1.png'
 				return this.item.thumb || this.item.image || '/static/species/placeholder-1.png'
@@ -248,5 +256,24 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
+	}
+	.grade-pill {
+		font-size: 18rpx;
+		font-weight: 700;
+		padding: 3rpx 12rpx;
+		border-radius: 8rpx;
+	}
+
+	.grade-pill.orange {
+		color: #E85535;
+		background-color: #FFF0EC;
+		border: 1px solid rgba(232, 85, 53, 0.3);
+	}
+
+	.grade-pill.cyan {
+		color: #087E8B;
+		background-color: #E8F7FA;
+		border: 1px solid rgba(8, 126, 139, 0.22);
+		font-weight: 600;
 	}
 </style>

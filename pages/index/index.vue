@@ -8,27 +8,36 @@
 			<view class="sea-ripple"></view>
 		</view>
 
-		<!-- 顶部：沉浸式状态栏安全区 + 通栏毛玻璃搜索 -->
-		<view class="top-shell" :style="{ paddingTop: statusBarHeight ? statusBarHeight + 'px' : '20rpx' }">
-			<view class="search-capsule">
-				<image lazy-load class="search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
-				<input class="search-input" type="text" placeholder="搜 300+ 海洋与潮间带生灵、俗称、群系…"
-					placeholder-class="search-ph" v-model="searchText" confirm-type="search" @confirm="handleSearch" />
-				<view class="shoot-btn" @click="goIdentify">
-					<text class="shoot-text">📷 识物</text>
-				</view>
-			</view>
-		</view>
+		<!-- B站式主题皮肤顶栏：从状态栏一直包到频道栏 -->
+		<view class="bili-skin-header" :class="'skin-' + themeTexture"
+			:style="{ paddingTop: statusBarHeight ? statusBarHeight + 'px' : '20rpx' }">
+			<image v-if="skinReady" class="skin-bg-img" :src="skinBannerSrc" mode="aspectFill" @error="onSkinImgError"></image>
+			<view class="skin-veil"></view>
 
-		<!-- 吸顶频道栏 -->
-		<view class="channel-bar" :class="{ 'is-stuck': scrolled }">
-			<scroll-view class="channel-scroll" scroll-x enable-flex :show-scrollbar="false">
-				<view class="channel-chip" v-for="item in channels" :key="item.key" :class="{ active: tab === item.key }"
-					@click="switchTab(item.key)">
-					<text class="channel-emoji">{{ item.emoji }}</text>
-					<text>{{ item.name }}</text>
+			<view class="skin-content">
+				<view class="search-row">
+					<view class="search-capsule">
+						<image class="search-icon" src="/static/icons/search.svg" mode="aspectFit"></image>
+						<input class="search-input" type="text" placeholder="搜 300+ 海洋与潮间带生灵、俗称、群系…"
+							placeholder-class="search-ph" v-model="searchText" confirm-type="search" @confirm="handleSearch" />
+					</view>
+					<view class="quick-btn" @click="goIdentify">
+						<text class="quick-text">📷 识物</text>
+					</view>
+					<view class="quick-btn theme" @click="cycleTheme">
+						<text class="quick-text">🎨 换肤</text>
+					</view>
 				</view>
-			</scroll-view>
+
+				<scroll-view class="channel-scroll" scroll-x enable-flex :show-scrollbar="false">
+					<view class="channel-chip" v-for="item in channels" :key="item.key" :class="{ active: tab === item.key }"
+						@click="switchTab(item.key)">
+						<text class="channel-emoji">{{ item.emoji }}</text>
+						<text class="channel-name">{{ item.name }}</text>
+						<view class="channel-underline" v-if="tab === item.key"></view>
+					</view>
+				</scroll-view>
+			</view>
 		</view>
 
 		<!-- 首屏精选（仅综合推荐） -->
@@ -104,6 +113,9 @@
 							<text class="video-duration">{{ item.duration }}</text>
 						</view>
 						<view class="card-body">
+							<view class="tag-row" v-if="cardTags(item).length">
+								<text v-for="(tag, ti) in cardTags(item)" :key="'vt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+							</view>
 							<text class="card-title">{{ item.title }}</text>
 							<text class="card-sub">{{ item.subtitle }}</text>
 						</view>
@@ -117,6 +129,9 @@
 							<text class="biome-card-name">{{ item.title }}</text>
 						</view>
 						<view class="card-body">
+							<view class="tag-row" v-if="cardTags(item).length">
+								<text v-for="(tag, ti) in cardTags(item)" :key="'bt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+							</view>
 							<text class="card-sub">{{ item.subtitle }}</text>
 							<view class="card-pills">
 								<text class="pill">{{ item.depthLabel }}</text>
@@ -131,6 +146,9 @@
 							<text class="article-tag">📖 {{ item.category }} · {{ item.badge }}</text>
 						</view>
 						<view class="card-body">
+							<view class="tag-row" v-if="cardTags(item).length">
+								<text v-for="(tag, ti) in cardTags(item)" :key="'at' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+							</view>
 							<text class="card-title">{{ item.title }}</text>
 							<text class="card-sub">{{ item.subtitle }}</text>
 						</view>
@@ -144,6 +162,9 @@
 							</view>
 						</view>
 						<view class="card-body">
+							<view class="tag-row" v-if="cardTags(item).length">
+								<text v-for="(tag, ti) in cardTags(item)" :key="'st' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+							</view>
 							<text class="card-title">{{ item.title }}</text>
 							<text class="card-latin">{{ item.latinName }}</text>
 							<text class="card-sub">💡 {{ item.subtitle }}</text>
@@ -196,7 +217,15 @@
 	import { go } from '@/utils/router.js'
 	import { useSearchStore } from '@/stores/search.js'
 	import { fetchHomeData, fetchBiomes, fetchHomeFeed } from '@/api/species.js'
+	import { useSettingsStore, THEME_TEXTURES } from '@/stores/settings.js'
 	import { stop } from '@/utils/tts.js'
+
+	/**
+	 * 主题插画是否已落盘（WP13a 会产出 static/theme/header-*.jpg）。
+	 * 资源还没到位时先关掉，用三套渐变兜底：否则每次进首页都会打三条 404。
+	 * 图片合入后把这里改成 true 即可，不需要动其他代码。
+	 */
+	const THEME_IMG_READY = false
 
 	/** 五大频道 */
 	const CHANNELS = [
@@ -215,16 +244,17 @@
 
 	export default {
 		setup() {
-			return { searchStore: useSearchStore() }
+			return { searchStore: useSearchStore(), settingsStore: useSettingsStore() }
 		},
 		data() {
 			return {
 				channels: CHANNELS,
 				tab: 'all',
-				scrolled: false,
 				// 沉浸式顶栏的安全区高度；H5 为 0 时用 20rpx 兜底内边距
 				statusBarHeight: 0,
 				searchText: '',
+				// 主题插画可用性与开关共同决定是否渲染 <image>，失败时交给渐变兜底
+				skinReady: THEME_IMG_READY,
 				bannerList: [],
 				biomes: [],
 				daily: null,
@@ -240,6 +270,14 @@
 			}
 		},
 		computed: {
+			/** 当前主题皮肤 id（caustics / pearl / abyss） */
+			themeTexture() {
+				return this.settingsStore.themeTexture
+			},
+			/** 主题插画地址；WP13a 产出前 404 → onSkinImgError 关掉 <image>，只留渐变 */
+			skinBannerSrc() {
+				return '/static/theme/header-' + this.themeTexture + '.jpg'
+			},
 			currentChannelName() {
 				const hit = CHANNELS.find((item) => item.key === this.tab)
 				return hit ? hit.name : '综合推荐'
@@ -286,11 +324,7 @@
 		onUnload() {
 			stop()
 		},
-		onPageScroll(e) {
-			const top = e && e.scrollTop ? e.scrollTop : 0
-			const next = top > 120
-			if (next !== this.scrolled) this.scrolled = next
-		},
+
 		onPullDownRefresh() {
 			this.pullRefresh()
 		},
@@ -377,6 +411,50 @@
 			/** 顶栏右侧 📷 识物：直达拍照识别页 */
 			goIdentify() {
 				go(ROUTES.IDENTIFY)
+			},
+			/** 🎨 换肤：三套海洋主题循环切换，并 Toast 提示当前皮肤 */
+			cycleTheme() {
+				const list = THEME_TEXTURES
+				const current = this.themeTexture
+				const index = list.findIndex((item) => item.id === current)
+				const next = list[(index + 1) % list.length]
+				this.settingsStore.setThemeTexture(next.id)
+				uni.showToast({ title: '已切换：' + next.label, icon: 'none' })
+			},
+			/** 插画 404（WP13a 还没合入）时不渲染图片标签，避免控制台持续报错 */
+			onSkinImgError() {
+				this.skinReady = false
+			},
+			/**
+			 * 卡片分级标签：颜色即优先级。
+			 * 珊瑚朱橙 = 最需要注意（濒危/高危/专种实拍）；
+			 * 深海亮青 = 地域与生境属性（闽海特有/群系/阅读时长）。
+			 */
+			cardTags(item) {
+				if (!item) return []
+				const tags = []
+				const push = (type, text) => {
+					if (!text) return
+					if (tags.some((tag) => tag.text === text)) return
+					tags.push({ type: type, text: text })
+				}
+				if (item.cardType === 'species') {
+					const code = item.iucn && item.iucn.code
+					if (code === 'CR' || code === 'EN' || code === 'VU') {
+						push('orange', '🔥 ' + code + ' ' + (item.iucn.label || ''))
+					}
+					if (item.safety && item.safety.level === 'danger') push('orange', '⚠️ 高危慎触')
+					if (item.local) push('cyan', '🌊 闽海特有')
+					else if (item.groupName) push('cyan', item.groupName)
+				} else if (item.cardType === 'video') {
+					if (item.speciesId) push('orange', '🎬 专种实拍')
+					else push('cyan', '🌊 群系影像')
+				} else if (item.cardType === 'biome') {
+					push('cyan', '🌊 ' + (item.depthLabel || '群系专题'))
+				} else if (item.cardType === 'article') {
+					push('cyan', '📖 ' + (item.badge || '科普专栏'))
+				}
+				return tags
 			},
 			handleSearch() {
 				const keyword = this.searchText.trim()
@@ -516,7 +594,8 @@
 	.home-page {
 		position: relative;
 		min-height: 100vh;
-		padding-bottom: 60rpx;
+		/* 手机浏览器底部工具栏遮挡兜底 */
+		padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
 		background: linear-gradient(180deg, #EAF3F6 0%, #F4F8FA 46%, #EDF3F6 100%);
 	}
 
@@ -576,25 +655,96 @@
 	}
 
 	/* ================= 顶部栏 ================= */
-	/* 顶栏：状态栏安全区 + 通栏毛玻璃搜索（不再有「观海识物」文字块） */
-	.top-shell {
+	/* ================= B站式主题皮肤顶栏 ================= */
+	.bili-skin-header {
 		position: relative;
 		z-index: 31;
-		padding-left: 28rpx;
-		padding-right: 28rpx;
-		padding-bottom: 16rpx;
+		overflow: hidden;
+		padding-bottom: 10rpx;
+		border-radius: 0 0 32rpx 32rpx;
+		/* 兜底渐变：没有主题插画时也必须有海的气质 */
+		background: linear-gradient(180deg, #06202F 0%, #0C4A60 62%, #EAF3F6 100%);
+	}
+
+	/* 三套主题各自的兜底渐变 */
+	.bili-skin-header.skin-caustics {
+		background: linear-gradient(180deg, #06202F 0%, #0C4A60 58%, #0E8C9E 82%, #EAF3F6 100%);
+	}
+
+	.bili-skin-header.skin-pearl {
+		background: linear-gradient(180deg, #123A4A 0%, #2E7C8C 55%, #A9D7DF 82%, #EFF8FA 100%);
+	}
+
+	.bili-skin-header.skin-abyss {
+		background: linear-gradient(180deg, #020A12 0%, #06202F 55%, #0A2438 82%, #E7F1F4 100%);
+	}
+
+	.skin-bg-img {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+	}
+
+	/* 底部柔和渐变遮罩，衔接到下方内容流，消除生硬切割线 */
+	.skin-veil {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		background: linear-gradient(180deg, rgba(3, 14, 22, 0.34) 0%, rgba(3, 14, 22, 0.12) 46%, rgba(234, 243, 246, 0.96) 100%);
+	}
+
+	.skin-content {
+		position: relative;
+		z-index: 2;
+		padding: 8rpx 24rpx 0;
+	}
+
+	.search-row {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
 	}
 
 	.search-capsule {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
-		height: 84rpx;
-		padding: 0 10rpx 0 26rpx;
+		height: 82rpx;
+		padding: 0 24rpx;
 		border-radius: 999rpx;
-		background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(232, 248, 252, 0.86) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.18);
-		box-shadow: 0 12rpx 28rpx rgba(7, 42, 64, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-		backdrop-filter: blur(18rpx);
+		background-color: rgba(255, 255, 255, 0.96);
+		border: 1px solid rgba(255, 255, 255, 0.7);
+		box-shadow: 0 12rpx 30rpx rgba(3, 14, 22, 0.22);
+	}
+
+	.quick-btn {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 82rpx;
+		padding: 0 18rpx;
+		border-radius: 999rpx;
+		background-color: rgba(255, 255, 255, 0.22);
+		border: 1px solid rgba(255, 255, 255, 0.4);
+		backdrop-filter: blur(10rpx);
+	}
+
+	.quick-btn.theme {
+		background-color: rgba(111, 211, 227, 0.28);
+		border-color: rgba(111, 211, 227, 0.55);
+	}
+
+	.quick-text {
+		font-size: 21rpx;
+		font-weight: 600;
+		color: #FFFFFF;
+		white-space: nowrap;
 	}
 
 	.search-icon {
@@ -634,46 +784,44 @@
 	}
 
 	/* ================= 吸顶频道栏 ================= */
-	.channel-bar {
-		position: sticky;
-		top: 0;
-		z-index: 30;
-		padding: 12rpx 28rpx 18rpx;
-		background-color: rgba(240, 249, 251, 0.72);
-		backdrop-filter: blur(20rpx);
-		transition: box-shadow 0.2s ease, background-color 0.2s ease;
-	}
-
-	.channel-bar.is-stuck {
-		background-color: rgba(246, 252, 253, 0.95);
-		box-shadow: 0 10rpx 26rpx rgba(7, 42, 64, 0.1);
+	.channel-scroll {
+		white-space: nowrap;
+		margin-top: 16rpx;
 	}
 
 	.channel-scroll {
 		white-space: nowrap;
 	}
 
+	/* B站式频道：悬浮在皮肤上的纯文字标签，选中加粗放大 + 短下划线 */
 	.channel-chip {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
-		gap: 8rpx;
-		height: 68rpx;
-		padding: 0 28rpx;
-		margin-right: 14rpx;
-		border-radius: 999rpx;
-		font-size: 26rpx;
-		color: #3E5A6B;
-		background: linear-gradient(150deg, rgba(255, 255, 255, 0.86) 0%, rgba(228, 246, 250, 0.8) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.14);
-		box-shadow: 0 6rpx 16rpx rgba(7, 42, 64, 0.06);
+		gap: 6rpx;
+		height: 72rpx;
+		padding: 0 22rpx;
+		margin-right: 6rpx;
+		font-size: 27rpx;
+		color: rgba(255, 255, 255, 0.82);
 	}
 
 	.channel-chip.active {
 		color: #FFFFFF;
 		font-weight: 700;
-		border-color: transparent;
-		background: linear-gradient(135deg, #0E8C9E 0%, #17606E 60%, #1A4B5C 100%);
-		box-shadow: 0 10rpx 24rpx rgba(14, 140, 158, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+		font-size: 30rpx;
+	}
+
+	.channel-underline {
+		position: absolute;
+		left: 50%;
+		bottom: 10rpx;
+		transform: translateX(-50%);
+		width: 34rpx;
+		height: 6rpx;
+		border-radius: 999rpx;
+		background: linear-gradient(90deg, #FFFFFF 0%, #9BEDF5 100%);
+		box-shadow: 0 0 14rpx rgba(255, 255, 255, 0.7);
 	}
 
 	.channel-emoji {
@@ -1309,5 +1457,32 @@
 	.card-species .card-body {
 		position: relative;
 		z-index: 2;
+	}
+	/* ================= 橙/青双色分级标签（颜色即优先级） ================= */
+	.tag-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8rpx;
+		margin-bottom: 6rpx;
+	}
+
+	.tag-orange {
+		font-size: 17rpx;
+		font-weight: 700;
+		color: #E85535;
+		background-color: #FFF0EC;
+		border: 1px solid rgba(232, 85, 53, 0.28);
+		padding: 3rpx 10rpx;
+		border-radius: 8rpx;
+	}
+
+	.tag-cyan {
+		font-size: 17rpx;
+		font-weight: 600;
+		color: #087E8B;
+		background-color: #E8F7FA;
+		border: 1px solid rgba(8, 126, 139, 0.2);
+		padding: 3rpx 10rpx;
+		border-radius: 8rpx;
 	}
 </style>

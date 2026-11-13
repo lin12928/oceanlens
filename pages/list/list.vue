@@ -370,7 +370,8 @@
 <style scoped>
 	.content {
 		padding: 20rpx;
-		padding-bottom: 50rpx;
+		/* 手机浏览器底部工具栏遮挡兜底 */
+		padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
 		background: linear-gradient(180deg, #EDF6F9 0%, #F4F8FA 42%, #EDF3F6 100%);
 		min-height: 100vh;
 	}

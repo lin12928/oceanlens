@@ -13,13 +13,18 @@
 					autoplay loop muted show-mute-btn object-fit="cover" @error="onVideoError"></video>
 				<image v-else class="hero-cover" :src="biome.coverImage" mode="aspectFill"></image>
 
-				<view class="hero-mask"></view>
+				<!-- 播放时遮罩与大字全部隐藏，绝不压住画面与进度条（真机 8.jpg） -->
+				<view class="hero-mask" v-if="!playVideo"></view>
 
 				<view class="hero-back" :style="{ top: (statusBarHeight + 12) + 'px' }" @click="goBack">
 					<text class="hero-back-icon">‹</text>
 				</view>
 
-				<view class="hero-body">
+				<view class="hero-collapse" v-if="playVideo" @click="playVideo = false">
+					<text class="hero-collapse-text">✕ 收起视频</text>
+				</view>
+
+				<view class="hero-body" v-if="!playVideo">
 					<view class="hero-badge">{{ biome.badge }}</view>
 					<view class="hero-name">{{ biome.name }}</view>
 					<view class="hero-sub">{{ biome.subtitle }}</view>
@@ -29,12 +34,27 @@
 					</view>
 					<view class="hero-actions">
 						<TtsButton :tts-id="'biome-' + biome.key" :text="biome.ttsText" label="群系语音导览"></TtsButton>
-						<view class="hero-play" v-if="!playVideo" @click="playVideo = true">
+						<view class="hero-play" @click="playVideo = true">
 							<text class="hero-play-icon">▶</text>
 							<text>播放群系短片</text>
 						</view>
 					</view>
 				</view>
+			</view>
+
+			<!-- 播放态信息条：标题 + 收录数 + 语音导览，挪到视频下方，不碰进度条 -->
+			<view class="hero-info-bar" v-if="playVideo">
+				<view class="info-main">
+					<view class="info-title-row">
+						<text class="info-name">{{ biome.name }}</text>
+						<text class="info-badge">{{ biome.badge }}</text>
+					</view>
+					<view class="info-meta">
+						<text class="info-pill">🐠 {{ biome.speciesCount }} 种收录</text>
+						<text class="info-pill">🌊 {{ biome.depthLabel }}</text>
+					</view>
+				</view>
+				<TtsButton :tts-id="'biome-' + biome.key" :text="biome.ttsText" label="语音导览" compact></TtsButton>
 			</view>
 
 			<!-- 二、群系简介 -->
@@ -56,7 +76,9 @@
 					<view class="metric-card" v-for="item in biome.envMetrics" :key="item.label">
 						<text class="metric-icon">{{ item.icon }}</text>
 						<text class="metric-label">{{ item.label }}</text>
-						<text class="metric-value">{{ item.value }}</text>
+						<view class="metric-value">
+							<text v-for="(part, pi) in highlight(item.value)" :key="'mv' + pi" :class="'hl-' + part.type">{{ part.text }}</text>
+						</view>
 					</view>
 				</view>
 			</view>
@@ -68,14 +90,17 @@
 					<text>典型生态食物链</text>
 				</view>
 				<view class="chain-flow">
-					<block v-for="(node, index) in biome.foodChain" :key="node.level">
+					<block v-for="(node, index) in biome.foodChain" :key="'chain' + index">
 						<view class="chain-node">
 							<view class="chain-index">
 								<text class="chain-icon">{{ node.icon }}</text>
-								<text class="chain-step">{{ index + 1 }}</text>
+								<text class="chain-step">第 {{ index + 1 }} 阶</text>
 							</view>
 							<text class="chain-level">{{ node.level }}</text>
-							<text class="chain-names">{{ node.names }}</text>
+							<view class="chain-names-pill" v-if="node.names">
+								<text class="chain-names">{{ node.names }}</text>
+							</view>
+							<text class="chain-desc" v-if="node.desc">{{ node.desc }}</text>
 						</view>
 						<view class="chain-arrow" v-if="index < biome.foodChain.length - 1">➔</view>
 					</block>
@@ -90,7 +115,9 @@
 				</view>
 				<view class="tip-item" v-for="(tip, index) in biome.observationTips" :key="index">
 					<text class="tip-index">{{ pad(index + 1) }}</text>
-					<text class="tip-text">{{ tip }}</text>
+					<view class="tip-text">
+						<text v-for="(part, ti) in highlight(tip)" :key="'tp' + ti" :class="'hl-' + part.type">{{ part.text }}</text>
+					</view>
 				</view>
 			</view>
 
@@ -205,6 +232,47 @@
 			stop()
 		},
 		methods: {
+			/**
+			 * 把群系文案拆成「普通 / 数字 / 保护 / 警示」片段，用 <text :class> 渲染。
+			 * 和详情页同一套思路：纯字符串切分，不拼 HTML。
+			 */
+			highlight(text) {
+				const rules = [
+					{ type: 'warn', pattern: /(严禁|切勿|不要|禁止|涨潮前|务必|撤离|放回原位|踩踏|危险)/g },
+					{ type: 'protect', pattern: /(国家一级|国家二级|极危|濒危|易危|近危|保护)/g },
+					{ type: 'num', pattern: /(\d+(?:\.\d+)?\s*(?:–|-|~|至)?\s*\d*(?:\.\d+)?\s*(?:毫米|厘米|米|千米|公里|小时|分钟|天|%|％|℃|种|阶))/g }
+				]
+				const source = String(text || '')
+				if (!source) return []
+				const kinds = new Array(source.length).fill('')
+				rules.forEach((rule) => {
+					rule.pattern.lastIndex = 0
+					let match = rule.pattern.exec(source)
+					while (match) {
+						const start = match.index
+						const end = start + match[0].length
+						for (let i = start; i < end; i++) {
+							if (!kinds[i]) kinds[i] = rule.type
+						}
+						if (match.index === rule.pattern.lastIndex) rule.pattern.lastIndex++
+						match = rule.pattern.exec(source)
+					}
+				})
+				const parts = []
+				let buffer = ''
+				let current = ''
+				for (let i = 0; i < source.length; i++) {
+					const kind = kinds[i] || 'normal'
+					if (kind !== current) {
+						if (buffer) parts.push({ text: buffer, type: current || 'normal' })
+						buffer = ''
+						current = kind
+					}
+					buffer += source[i]
+				}
+				if (buffer) parts.push({ text: buffer, type: current || 'normal' })
+				return parts
+			},
 			pad(n) {
 				return n < 10 ? '0' + n : String(n)
 			},
@@ -752,5 +820,113 @@
 		text-align: center;
 		font-size: 20rpx;
 		color: #B0C0CE;
+	}
+	/* 播放态：右上角收起胶囊 */
+	.hero-collapse {
+		position: absolute;
+		right: 24rpx;
+		top: 60rpx;
+		padding: 8rpx 20rpx;
+		border-radius: 999rpx;
+		background-color: rgba(3, 12, 20, 0.62);
+		border: 1rpx solid rgba(255, 255, 255, 0.28);
+	}
+
+	.hero-collapse-text {
+		font-size: 21rpx;
+		color: #FFFFFF;
+	}
+
+	/* 播放态信息条：视频下方的独立行，不压进度条 */
+	.hero-info-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 18rpx;
+		padding: 20rpx 24rpx;
+		background: linear-gradient(135deg, #0A2438 0%, #0C4A60 100%);
+	}
+
+	.info-main {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 6rpx;
+	}
+
+	.info-title-row {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+	}
+
+	.info-name {
+		font-size: 32rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+	}
+
+	.info-badge {
+		font-size: 18rpx;
+		color: rgba(255, 255, 255, 0.9);
+		background-color: rgba(255, 255, 255, 0.18);
+		padding: 3rpx 12rpx;
+		border-radius: 999rpx;
+	}
+
+	.info-meta {
+		display: flex;
+		gap: 12rpx;
+	}
+
+	.info-pill {
+		font-size: 19rpx;
+		color: rgba(255, 255, 255, 0.78);
+	}
+
+	/* 食物链：荧光青等级 + 白胶囊物种 + 浅青职能说明 */
+	.chain-level {
+		font-size: 26rpx;
+		font-weight: 700;
+		color: #38E8DF;
+		text-shadow: 0 0 18rpx rgba(56, 232, 223, 0.4);
+	}
+
+	.chain-names-pill {
+		align-self: flex-start;
+		margin-top: 6rpx;
+		padding: 8rpx 16rpx;
+		border-radius: 12rpx;
+		background-color: rgba(255, 255, 255, 0.92);
+	}
+
+	.chain-names {
+		font-size: 22rpx;
+		font-weight: 600;
+		color: #0A2438;
+	}
+
+	.chain-desc {
+		margin-top: 6rpx;
+		font-size: 20rpx;
+		line-height: 1.6;
+		color: rgba(200, 236, 243, 0.82);
+	}
+
+	/* 关键短语着色 */
+	.hl-num {
+		color: #087E8B;
+		font-weight: 700;
+	}
+
+	.hl-protect {
+		color: #D95D1E;
+		font-weight: 700;
+	}
+
+	.hl-warn {
+		color: #E04F2E;
+		font-weight: 700;
 	}
 </style>
