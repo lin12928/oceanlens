@@ -1,5 +1,6 @@
 """
-知识库配图处理：缩略图短边 240px（≤30KB），大图长边 960px（≤160KB）。
+知识库配图处理：缩略图短边 240px（≤20KB），大图长边 960px（≤72KB）。
+注：WP13a 将单对均值压至 ~55KB，以确保 900~1200 对高清图集总体积控制在 ≤80MB 内。
 
 用法（任务书要求的方式）：
     uv run --with pillow python tools/kb/resize.py <jobs.json>
@@ -18,20 +19,20 @@ from PIL import Image, ImageOps, ImageFile
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 THUMB_SHORT = 240
-THUMB_LIMIT = 30 * 1024
+THUMB_LIMIT = 20 * 1024
 LARGE_LONG = 960
-LARGE_LIMIT = 160 * 1024
-MIN_QUALITY = 40
+LARGE_LIMIT = 72 * 1024
+MIN_QUALITY = 38
 
 
 def load_image(path):
-    image = Image.open(path)
-    image = ImageOps.exif_transpose(image)
-    if image.mode not in ("RGB", "L"):
-        image = image.convert("RGB")
-    elif image.mode == "L":
-        image = image.convert("RGB")
-    return image
+    with Image.open(path) as img:
+        img = ImageOps.exif_transpose(img)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        else:
+            img.load()
+        return img.copy()
 
 
 def resize_to_short(image, short_side):
@@ -53,8 +54,8 @@ def resize_to_long(image, long_side):
 
 
 def save_under_limit(image, path, limit):
-    """从高质量往下压，直到文件不超过 limit；压到下限还超就返回 False。"""
-    quality = 88
+    """从高质量往下压，直到文件不超过 limit；压到下限还超就返回负数。"""
+    quality = 80
     while quality >= MIN_QUALITY:
         image.save(path, "JPEG", quality=quality, optimize=True, progressive=True)
         size = os.path.getsize(path)
@@ -63,10 +64,13 @@ def save_under_limit(image, path, limit):
         quality -= 6
     # 最后再降一档尺寸兜底
     width, height = image.size
-    shrunk = image.resize((max(1, int(width * 0.85)), max(1, int(height * 0.85))), Image.LANCZOS)
-    shrunk.save(path, "JPEG", quality=MIN_QUALITY, optimize=True, progressive=True)
-    size = os.path.getsize(path)
-    return size if size <= limit else -size
+    for ratio in (0.85, 0.72, 0.60):
+        shrunk = image.resize((max(1, int(width * ratio)), max(1, int(height * ratio))), Image.LANCZOS)
+        shrunk.save(path, "JPEG", quality=MIN_QUALITY, optimize=True, progressive=True)
+        size = os.path.getsize(path)
+        if size <= limit:
+            return size
+    return -size
 
 
 def main():
@@ -88,12 +92,12 @@ def main():
             thumb = resize_to_short(image, THUMB_SHORT)
             thumb_size = save_under_limit(thumb, job["thumb"], THUMB_LIMIT)
             if thumb_size < 0:
-                raise RuntimeError("缩略图压不到 30KB：%d" % (-thumb_size))
+                raise RuntimeError("缩略图压不到 %dKB：%d" % (THUMB_LIMIT // 1024, -thumb_size))
 
             large = resize_to_long(image, LARGE_LONG)
             large_size = save_under_limit(large, job["large"], LARGE_LIMIT)
             if large_size < 0:
-                raise RuntimeError("大图压不到 160KB：%d" % (-large_size))
+                raise RuntimeError("大图压不到 %dKB：%d" % (LARGE_LIMIT // 1024, -large_size))
 
             files.append({"path": job["thumb"], "bytes": thumb_size})
             files.append({"path": job["large"], "bytes": large_size})

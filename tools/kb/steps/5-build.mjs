@@ -4,9 +4,11 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { SEED_DIR, MEDIA_DIR, ROOT, ensureDir } from '../lib/env.mjs'
 import { readOk } from '../lib/cache.mjs'
 import { GROUPS, IUCN, readSpeciesCsv, readLegacyAliases, groupOf } from '../lib/data.mjs'
+import { normalizeImageKey } from './2c-media-alt.mjs'
 
 function pad(n) {
 	return n < 10 ? '0' + n : '' + n
@@ -159,11 +161,20 @@ export function buildSpecies(speciesList) {
 			if (isMissing(stats.depth) && wn.depth) stats.depth = wn.depth
 		}
 
-		// 过滤实际存在的文件
+		// 过滤实际存在的文件，并做 URL 归一化 + SHA-1 内容哈希双重兜底去重
+		const seenImgUrl = new Set()
+		const seenImgHash = new Set()
 		const validImages = (media.images || []).filter((image) => {
 			const thumb = path.join(MEDIA_DIR, image.thumb)
 			const large = path.join(MEDIA_DIR, image.large)
-			return fs.existsSync(thumb) && fs.existsSync(large)
+			if (!fs.existsSync(thumb) || !fs.existsSync(large)) return false
+			const uKey = normalizeImageKey(image.commonsFile || image.sourceUrl)
+			if (uKey && seenImgUrl.has(uKey)) return false
+			const hash = crypto.createHash('sha1').update(fs.readFileSync(large)).digest('hex')
+			if (seenImgHash.has(hash)) return false
+			if (uKey) seenImgUrl.add(uKey)
+			seenImgHash.add(hash)
+			return true
 		})
 
 		output.push({

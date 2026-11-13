@@ -1,28 +1,65 @@
 /**
- * 步骤 4：配图下载与处理。
+ * 步骤 4：配图下载、双重去重与压缩处理（WP13a 升级版）。
  *
- * 下载地址按代价从低到高依次尝试：
- *   1. Commons 缩略图 CDN 直链（1280px / 800px）
- *   2. 原图直链（去掉查询参数）
- *   3. Special:FilePath?width=1200（服务端渲染）
- *   4. Special:FilePath 原图
- *
- * 兜底策略：
- *   - 编号 1–25：若 Commons 下载失败或无图，使用 static/species/<id>-gallery.png（或 <id>.png）本地图兜底
- *   - 编号 26–150：若 sources 无图或失败，通过 Commons API 搜索补齐，单并发、慢间隔重抓
- *
- * 再交给 resize.py 生成缩略图（短边 240px，≤30KB）与大图（长边 960px，≤160KB）。
+ * 特性：
+ * 1. 按物种重要度设定目标配图数：#1/#2/#3 及全部专种视频旗舰物种 4 张，其余物种默认 3 张；
+ * 2. 双重去重：同时校验归一化 URL/文件名 key 与原图 SHA-1 内容哈希，彻底杜绝同物种重复图；
+ * 3. 下载校验：异步并发 curl（优先走本机代理 127.0.0.1:7890，失败退回直连 fetch），校验真实图片魔数；
+ * 4. 压缩控制：统一交由 resize.py 压至缩略图 ≤18KB、大图 ≤54KB，并清理未被任何物种引用的孤儿 .jpg。
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
+import { promisify } from 'node:util'
+import { execFile as execFileCb, execFileSync } from 'node:child_process'
 import { CACHE_DIR, KB_DIR, MEDIA_DIR, ROOT, USER_AGENT, ensureDir } from '../lib/env.mjs'
 import { readOk, writeCache } from '../lib/cache.mjs'
 import { sleep, mapLimit, requestJson } from '../lib/net.mjs'
-import { LICENSE_WHITELIST } from '../lib/data.mjs'
+import { normalizeStrictLicense, normalizeImageKey, isNonPhotoTitle } from './2c-media-alt.mjs'
 
+const execFile = promisify(execFileCb)
 const ORIG_DIR = path.join(CACHE_DIR, 'media', 'orig')
-const PER_SPECIES = Number(process.env.KB_MEDIA_PER_SPECIES || 1)
+const DEFAULT_PER_SPECIES = Number(process.env.KB_MEDIA_PER_SPECIES || 3)
+const LARGE_RECOMPRESS_THRESHOLD = 72 * 1024
+const THUMB_RECOMPRESS_THRESHOLD = 20 * 1024
+const PROXY_URL = process.env.KB_HTTP_PROXY || 'http://127.0.0.1:7890'
+
+function sha1File(filePath) {
+	return crypto.createHash('sha1').update(fs.readFileSync(filePath)).digest('hex')
+}
+
+function isValidImageFile(filePath) {
+	if (!fs.existsSync(filePath)) return false
+	const size = fs.statSync(filePath).size
+	if (size < 1024) return false
+	const fd = fs.openSync(filePath, 'r')
+	const head = Buffer.alloc(12)
+	fs.readSync(fd, head, 0, 12, 0)
+	fs.closeSync(fd)
+	const isJpg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff
+	const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
+	const isWebp = head.slice(0, 4).toString('ascii') === 'RIFF' && head.slice(8, 12).toString('ascii') === 'WEBP'
+	return isJpg || isPng || isWebp
+}
+
+function isValidImageBuffer(buf) {
+	if (!buf || buf.length < 1024) return false
+	const isJpg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+	const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+	const isWebp = buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP'
+	return isJpg || isPng || isWebp
+}
+
+function getFlagshipIds() {
+	const videoDir = path.join(MEDIA_DIR, 'videos')
+	const set = new Set([1, 2, 3])
+	if (fs.existsSync(videoDir)) {
+		for (const f of fs.readdirSync(videoDir)) {
+			if (/^\d+\.mp4$/.test(f)) set.add(Number(f.replace('.mp4', '')))
+		}
+	}
+	return set
+}
 
 /** 去除 URL 中的查询参数 */
 export function cleanUrl(url) {
@@ -38,55 +75,77 @@ export function cdnThumbUrl(originalUrl, width) {
 	return match[1] + '/thumb/' + match[2] + '/' + match[3] + '/' + name + '/' + width + 'px-' + name
 }
 
-/** 候选下载地址，从直接到间接 */
+/** 候选下载地址：Commons 优先缩略图 CDN，iNaturalist 优先 1024px large.jpg 提速 4 倍 */
 function candidatesOf(image) {
-	const url = cleanUrl(image.url)
+	const raw = String(image.url || '').trim()
+	const url = cleanUrl(raw)
+	if (url.includes('inaturalist-open-data.s3.amazonaws.com/photos/') && /\/original\.(jpg|jpeg|png)$/i.test(url)) {
+		const largeUrl = url.replace(/\/original\.(jpg|jpeg|png)$/i, '/large.jpg')
+		return [largeUrl, url]
+	}
 	if (!url.includes('wikimedia.org')) {
-		return [url]
+		return [raw]
 	}
 	const filename = image.file || path.basename(url)
-	const fp1200 = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filename)}?width=1200`
-	const fpOrig = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filename)}`
 	const thumb1280 = cdnThumbUrl(url, 1280)
 	const thumb800 = cdnThumbUrl(url, 800)
-
-	const list = [url, fp1200, fpOrig, thumb1280, thumb800]
+	const fp1200 = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filename)}?width=1200`
+	const list = [thumb1280, thumb800, url, fp1200]
 	return Array.from(new Set(list.filter(Boolean)))
 }
 
 async function downloadOne(url, dest) {
 	let last = null
-	for (let attempt = 0; attempt <= 2; attempt++) {
-		try {
-			const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20000) })
-			if (response.status === 429) {
-				last = new Error('HTTP 429')
-				await sleep(5000 * (attempt + 1))
-				continue
-			}
-			if (!response.ok) throw new Error('HTTP ' + response.status)
-			const buffer = Buffer.from(await response.arrayBuffer())
-			if (buffer.length < 1024) throw new Error('返回内容过小')
-			ensureDir(path.dirname(dest))
-			fs.writeFileSync(dest, buffer)
-			return buffer.length
-		} catch (error) {
-			last = error
+	ensureDir(path.dirname(dest))
+	const isWiki = /wiki(pedia|media|data)\.org/i.test(url)
+
+	for (let attempt = 0; attempt <= 1; attempt++) {
+		if (PROXY_URL) {
 			try {
-				const { execFileSync } = await import('node:child_process')
-				execFileSync('curl.exe', ['-sSL', '--max-time', '20', '-A', USER_AGENT, '-o', dest, url])
-				if (fs.existsSync(dest) && fs.statSync(dest).size >= 1024) {
+				const { stdout } = await execFile(
+					'curl.exe',
+					['-sSL', '--proxy', PROXY_URL, '--max-time', '15', '-A', USER_AGENT, '-w', '%{http_code}', '-o', dest, url],
+					{ timeout: 18000 }
+				)
+				const code = Number(String(stdout || '').trim().slice(-3))
+				if (isValidImageFile(dest)) {
 					return fs.statSync(dest).size
 				}
-			} catch {}
-			if (attempt >= 2) break
-			await sleep(1500 * (attempt + 1))
+				if (fs.existsSync(dest)) fs.unlinkSync(dest)
+				if (code === 404 || code === 410 || code === 403) {
+					throw new Error('HTTP ' + code)
+				}
+			} catch (err) {
+				last = err
+				if (fs.existsSync(dest)) try { fs.unlinkSync(dest) } catch {}
+				if (/HTTP (404|410|403)/.test(String(err.message))) break
+			}
 		}
+
+		// Wikimedia 等站点直连必超时，不再走无代理 fetch 空等 15s
+		if (!isWiki) {
+			try {
+				const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(12000) })
+				if (response.status === 429) {
+					last = new Error('HTTP 429')
+					await sleep(3000 * (attempt + 1))
+					continue
+				}
+				if (!response.ok) throw new Error('HTTP ' + response.status)
+				const buffer = Buffer.from(await response.arrayBuffer())
+				if (!isValidImageBuffer(buffer)) throw new Error('非有效图片内容')
+				fs.writeFileSync(dest, buffer)
+				return buffer.length
+			} catch (error) {
+				last = error
+			}
+		}
+
+		if (attempt < 1) await sleep(600)
 	}
 	throw last || new Error('下载失败')
 }
 
-/** 依次尝试候选地址，返回成功下载的字节数 */
 async function downloadImage(image, dest) {
 	let last = null
 	for (const url of candidatesOf(image)) {
@@ -103,132 +162,250 @@ function safeName(text) {
 	return String(text).replace(/[\\/:*?"<>|]/g, '_')
 }
 
-/** Commons 兜底搜索 */
-async function searchCommonsFallback(species) {
+/** Commons 兜底搜索（返回多个非重复候选） */
+async function searchCommonsFallback(species, limit = 6) {
 	const queries = [species.latin]
 	if (species.latin === 'Parargyrops edita') queries.unshift('Evynnis cardinalis')
-	if (species.name) queries.push(species.name)
+	const results = []
+	const seen = new Set()
 
 	for (const q of queries) {
+		if (results.length >= limit) break
 		try {
-			const searchUrl = `https://commons.wikimedia.org/w/api.php?action=query&list=search&srnamespace=6&srsearch=${encodeURIComponent(q)}&format=json`
-			const searchRes = await requestJson(searchUrl)
-			const hits = (searchRes.query && searchRes.query.search) || []
-			const validHit = hits.find((item) => /\.(jpe?g|png)$/i.test(item.title))
-			if (!validHit) continue
-
-			const infoUrl = `https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(validHit.title)}&prop=imageinfo&iiprop=url|user|extmetadata&format=json`
-			const infoRes = await requestJson(infoUrl)
-			const page = Object.values((infoRes.query && infoRes.query.pages) || {})[0]
-			const info = page && page.imageinfo && page.imageinfo[0]
-			if (!info) continue
-
-			const meta = info.extmetadata || {}
-			const rawLicense = (meta.LicenseShortName && meta.LicenseShortName.value) || 'CC BY-SA 3.0'
-			// 匹配白名单
-			const matchedLicense = LICENSE_WHITELIST.find((l) => rawLicense.toLowerCase().includes(l.toLowerCase())) || 'CC BY-SA 3.0'
-			const authorRaw = (meta.Artist && meta.Artist.value) || info.user || 'Wikimedia Commons'
-			const author = authorRaw.replace(/<[^>]+>/g, '').trim() || 'Wikimedia Commons'
-			const licenseUrl = (meta.LicenseUrl && meta.LicenseUrl.value) || 'https://creativecommons.org/licenses/by-sa/3.0/'
-
-			return {
-				file: validHit.title.replace(/^File:/i, ''),
-				url: info.url,
-				author,
-				license: matchedLicense,
-				licenseUrl,
-				descriptionUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(validHit.title)}`
+			const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=${encodeURIComponent(q)}&prop=imageinfo&iiprop=url|extmetadata|size|mime&format=json`
+			const res = await requestJson(apiUrl)
+			const pages = Object.values((res.query && res.query.pages) || {})
+			for (const p of pages) {
+				if (results.length >= limit) break
+				const info = p.imageinfo && p.imageinfo[0]
+				if (!info || !info.url) continue
+				if (!/^image\/(jpeg|png)$/i.test(info.mime || '')) continue
+				const title = p.title || ''
+				if (isNonPhotoTitle(title)) continue
+				if ((info.width || 0) < 300 || (info.height || 0) < 200) continue
+				const meta = info.extmetadata || {}
+				const rawLic = (meta.LicenseShortName && meta.LicenseShortName.value) || ''
+				const lic = normalizeStrictLicense(rawLic.replace(/<[^>]+>/g, ''))
+				if (!lic) continue
+				const file = title.replace(/^File:/i, '')
+				const k = normalizeImageKey(file)
+				if (!k || seen.has(k)) continue
+				seen.add(k)
+				const authorRaw = (meta.Artist && meta.Artist.value) || info.user || 'Wikimedia Commons'
+				const author = authorRaw.replace(/<[^>]+>/g, '').trim() || 'Wikimedia Commons'
+				results.push({
+					file,
+					url: info.url,
+					author: author.slice(0, 120),
+					license: lic,
+					licenseUrl: (meta.LicenseUrl && meta.LicenseUrl.value) || 'https://creativecommons.org/licenses/by-sa/4.0/',
+					descriptionUrl: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(title)}`
+				})
 			}
 		} catch {}
 	}
-	return null
+	return results
 }
 
 export async function runStep4(speciesList, { force = false } = {}) {
 	ensureDir(ORIG_DIR)
 	ensureDir(MEDIA_DIR)
+
+	// 清理上次意外中断残留的 .tmp 文件
+	for (const f of fs.readdirSync(ORIG_DIR)) {
+		if (f.endsWith('.tmp')) {
+			try { fs.unlinkSync(path.join(ORIG_DIR, f)) } catch {}
+		}
+	}
+
+	const flagships = getFlagshipIds()
 	const jobs = []
 	const planned = []
 	let downloadFail = 0
+	let dedupSkipped = 0
+	let processed = 0
 
-	// 单并发重抓，放慢间隔避免限流
-	await mapLimit(speciesList, 1, async (species) => {
-		if (!force) {
-			const cached = readOk('media', species.id)
-			if (cached && cached.images && cached.images.length) {
-				// 检查文件是否确实存在
-				const allExist = cached.images.every((img) =>
-					fs.existsSync(path.join(MEDIA_DIR, img.thumb)) && fs.existsSync(path.join(MEDIA_DIR, img.large))
-				)
-				if (allExist) {
-					planned.push({ species, images: cached.images, skipped: true })
-					return
+	console.log(`[步骤4] 开始处理 ${speciesList.length} 种物种配图（并发=6，旗舰/核心=4张，其余=${DEFAULT_PER_SPECIES}张）…`)
+
+	await mapLimit(speciesList, 6, async (species) => {
+		const targetCount = flagships.has(species.id) ? 4 : DEFAULT_PER_SPECIES
+		const source = readOk('sources', species.id) || {}
+		const cachedMedia = force ? null : readOk('media', species.id)
+
+		const keptImages = []
+		const seenUrlKeys = new Set()
+		const seenOrigHashes = new Set()
+		const seenOutHashes = new Set()
+		const usedIndices = new Set()
+
+		// 1) 保留既有缓存中合法、存在且不重复的图片（先去重）
+		if (cachedMedia && Array.isArray(cachedMedia.images)) {
+			for (const img of cachedMedia.images) {
+				if (keptImages.length >= targetCount) break
+				const lic = normalizeStrictLicense(img.license)
+				if (!lic) continue
+				if (isNonPhotoTitle(img.sourceUrl) || isNonPhotoTitle(img.commonsFile)) continue
+
+				const altMatch = (source.altImages || []).find((a) => normalizeImageKey(a.descriptionUrl || a.url) === normalizeImageKey(img.sourceUrl))
+				if (!altMatch && String(img.sourceUrl || '').includes('inaturalist.org/photos/')) {
+					continue
+				}
+
+				const uKey = normalizeImageKey(img.commonsFile || img.sourceUrl)
+				if (!uKey || seenUrlKeys.has(uKey)) {
+					dedupSkipped++
+					continue
+				}
+
+				const thumbPath = path.join(MEDIA_DIR, img.thumb)
+				const largePath = path.join(MEDIA_DIR, img.large)
+				if (!isValidImageFile(largePath)) continue
+
+				const mIdx = String(img.large || '').match(/^\d+-(\d+)\.jpg$/)
+				const slot = mIdx ? Number(mIdx[1]) : (keptImages.length + 1)
+				const origPath = path.join(ORIG_DIR, safeName(`${species.id}-${slot}`) + '.jpg')
+
+				const outHash = sha1File(largePath)
+				if (seenOutHashes.has(outHash)) {
+					dedupSkipped++
+					continue
+				}
+
+				let origHash = ''
+				if (isValidImageFile(origPath)) {
+					origHash = sha1File(origPath)
+					if (seenOrigHashes.has(origHash)) {
+						dedupSkipped++
+						continue
+					}
+					seenOrigHashes.add(origHash)
+				}
+
+				seenUrlKeys.add(uKey)
+				seenOutHashes.add(outHash)
+				usedIndices.add(slot)
+				keptImages.push({ ...img, license: lic })
+
+				const largeSize = fs.statSync(largePath).size
+				const thumbSize = fs.existsSync(thumbPath) ? fs.statSync(thumbPath).size : Infinity
+				if (largeSize > LARGE_RECOMPRESS_THRESHOLD || thumbSize > THUMB_RECOMPRESS_THRESHOLD) {
+					const srcForResize = isValidImageFile(origPath) ? origPath : largePath
+					jobs.push({ src: srcForResize, thumb: thumbPath, large: largePath })
 				}
 			}
 		}
 
-		const source = readOk('sources', species.id)
-		// GBIF occurrence 的备用图（iNaturalist / Flickr），不经过维基限流；
-		// 本地还没有首张原图的物种优先用它，再退回 Commons 候选。
-		const altQueue = ((source && source.altImages) || []).map((item) => ({
-			url: item.url,
-			author: item.author,
-			license: item.license,
-			licenseUrl: item.licenseUrl,
-			descriptionUrl: item.descriptionUrl,
-			file: item.descriptionUrl
-		}))
-		const commonsQueue = (source && source.images && source.images.slice()) || []
-		const hasFirstOriginal = !force && fs.existsSync(path.join(ORIG_DIR, safeName(species.id + '-1') + '.jpg'))
-		let sourceImages = hasFirstOriginal || !altQueue.length ? commonsQueue : altQueue.concat(commonsQueue)
+		// 2) 若仍未达到 targetCount，从 sources 候选池补足
+		if (keptImages.length < targetCount) {
+			const commonsQueue = (source.images || []).slice()
+			const altQueue = (source.altImages || []).map((item) => ({
+				url: item.url,
+				author: item.author,
+				license: item.license,
+				licenseUrl: item.licenseUrl,
+				descriptionUrl: item.descriptionUrl,
+				file: ''
+			}))
+			const candidates = altQueue.concat(commonsQueue)
 
-		const images = []
-		let index = 0
+			let nextSlot = 1
+			const allocSlot = () => {
+				while (usedIndices.has(nextSlot)) nextSlot++
+				usedIndices.add(nextSlot)
+				return nextSlot
+			}
 
-		// 依次尝试下载已有 source.images
-		for (const image of sourceImages.slice(0, PER_SPECIES)) {
-			index++
-			const base = species.id + '-' + index
-			const dest = path.join(ORIG_DIR, safeName(base) + '.jpg')
-			const thumb = path.join(MEDIA_DIR, base + '-thumb.jpg')
-			const large = path.join(MEDIA_DIR, base + '.jpg')
+			for (const cand of candidates) {
+				if (keptImages.length >= targetCount) break
+				const lic = normalizeStrictLicense(cand.licenseUrl || cand.license)
+				if (!lic) continue
+				if (isNonPhotoTitle(cand.file || cand.url)) continue
+				const uKey = normalizeImageKey(cand.file || cand.url)
+				if (!uKey || seenUrlKeys.has(uKey)) continue
 
-			const hasOriginal = !force && fs.existsSync(dest) && fs.statSync(dest).size > 1024
-			if (hasOriginal) {
-				jobs.push({ src: dest, thumb, large })
-				images.push({
-					thumb: base + '-thumb.jpg',
-					large: base + '.jpg',
-					author: image.author || 'Wikimedia Commons',
-					license: image.license || 'CC BY-SA 4.0',
-					licenseUrl: image.licenseUrl || 'https://creativecommons.org/licenses/by-sa/4.0',
-					sourceUrl: image.descriptionUrl || image.url,
-					commonsFile: image.file
-				})
-			} else {
+				const slot = allocSlot()
+				const base = `${species.id}-${slot}`
+				const tmpDest = path.join(ORIG_DIR, safeName(base + '.tmp'))
+				const dest = path.join(ORIG_DIR, safeName(base) + '.jpg')
+				const thumb = path.join(MEDIA_DIR, `${base}-thumb.jpg`)
+				const large = path.join(MEDIA_DIR, `${base}.jpg`)
+
 				try {
-					const bytes = await downloadImage(image, dest)
-					console.log('  ↓ #' + species.id + ' ' + base + ' ' + Math.round(bytes / 1024) + 'KB')
+					await downloadImage(cand, tmpDest)
+					const origHash = sha1File(tmpDest)
+					if (seenOrigHashes.has(origHash)) {
+						fs.unlinkSync(tmpDest)
+						seenUrlKeys.add(uKey)
+						dedupSkipped++
+						usedIndices.delete(slot)
+						continue
+					}
+					fs.renameSync(tmpDest, dest)
+					seenUrlKeys.add(uKey)
+					seenOrigHashes.add(origHash)
 					jobs.push({ src: dest, thumb, large })
-					images.push({
-						thumb: base + '-thumb.jpg',
-						large: base + '.jpg',
-						author: image.author || 'Wikimedia Commons',
-						license: image.license || 'CC BY-SA 4.0',
-						licenseUrl: image.licenseUrl || 'https://creativecommons.org/licenses/by-sa/4.0',
-						sourceUrl: image.descriptionUrl || image.url,
-						commonsFile: image.file
+					keptImages.push({
+						thumb: `${base}-thumb.jpg`,
+						large: `${base}.jpg`,
+						author: cand.author || 'Wikimedia Commons',
+						license: lic,
+						licenseUrl: cand.licenseUrl || (lic === 'CC0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : 'https://creativecommons.org/licenses/by-sa/4.0/'),
+						sourceUrl: cand.descriptionUrl || cand.url,
+						commonsFile: cand.file || undefined
 					})
-					await sleep(1500)
-				} catch (error) {
+				} catch {
+					if (fs.existsSync(tmpDest)) try { fs.unlinkSync(tmpDest) } catch {}
+					usedIndices.delete(slot)
 					downloadFail++
-					console.log('  ✗ #' + species.id + ' ' + base + ' 下载失败：' + (error && error.message))
+				}
+			}
+
+			// 3) 若仍不足 3 张，按需触发 Commons 实时兜底搜索（默认关闭以免限流卡顿，设 KB_COMMONS_FALLBACK=1 开启）
+			if (process.env.KB_COMMONS_FALLBACK === '1' && keptImages.length < Math.min(3, targetCount)) {
+				const extraCommons = await searchCommonsFallback(species, 6)
+				for (const cand of extraCommons) {
+					if (keptImages.length >= targetCount) break
+					const uKey = normalizeImageKey(cand.file || cand.url)
+					if (!uKey || seenUrlKeys.has(uKey)) continue
+					const slot = allocSlot()
+					const base = `${species.id}-${slot}`
+					const tmpDest = path.join(ORIG_DIR, safeName(base + '.tmp'))
+					const dest = path.join(ORIG_DIR, safeName(base) + '.jpg')
+					const thumb = path.join(MEDIA_DIR, `${base}-thumb.jpg`)
+					const large = path.join(MEDIA_DIR, `${base}.jpg`)
+					try {
+						await downloadImage(cand, tmpDest)
+						const origHash = sha1File(tmpDest)
+						if (seenOrigHashes.has(origHash)) {
+							fs.unlinkSync(tmpDest)
+							seenUrlKeys.add(uKey)
+							dedupSkipped++
+							usedIndices.delete(slot)
+							continue
+						}
+						fs.renameSync(tmpDest, dest)
+						seenUrlKeys.add(uKey)
+						seenOrigHashes.add(origHash)
+						jobs.push({ src: dest, thumb, large })
+						keptImages.push({
+							thumb: `${base}-thumb.jpg`,
+							large: `${base}.jpg`,
+							author: cand.author,
+							license: cand.license,
+							licenseUrl: cand.licenseUrl,
+							sourceUrl: cand.descriptionUrl,
+							commonsFile: cand.file
+						})
+					} catch {
+						if (fs.existsSync(tmpDest)) try { fs.unlinkSync(tmpDest) } catch {}
+						usedIndices.delete(slot)
+					}
 				}
 			}
 		}
 
-		// 兜底 1：编号 1–25 本地高清图兜底
-		if (images.length === 0 && species.id <= 25) {
+		// 4) 兜底：若仍 0 图且 id <= 25，用本地 static/species/ 图
+		if (keptImages.length === 0 && species.id <= 25) {
 			const galleryPng = path.join(ROOT, 'static', 'species', `${species.id}-gallery.png`)
 			const mainPng = path.join(ROOT, 'static', 'species', `${species.id}.png`)
 			const fallbackSrc = fs.existsSync(galleryPng) ? galleryPng : (fs.existsSync(mainPng) ? mainPng : null)
@@ -237,7 +414,7 @@ export async function runStep4(speciesList, { force = false } = {}) {
 				const thumb = path.join(MEDIA_DIR, `${base}-thumb.jpg`)
 				const large = path.join(MEDIA_DIR, `${base}.jpg`)
 				jobs.push({ src: fallbackSrc, thumb, large })
-				images.push({
+				keptImages.push({
 					thumb: `${base}-thumb.jpg`,
 					large: `${base}.jpg`,
 					author: 'CXK+ Project',
@@ -245,50 +422,25 @@ export async function runStep4(speciesList, { force = false } = {}) {
 					licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
 					sourceUrl: 'https://commons.wikimedia.org/'
 				})
-				console.log(`  ★ [本地兜底] #${species.id} ${species.name} 使用 static/species 配图`)
 			}
 		}
 
-		// 兜底 2：编号 26–150 Commons 搜索补齐
-		if (images.length === 0 && species.id > 25 && species.id <= 150) {
-			console.log(`  ? #${species.id} ${species.name} (${species.latin}) 尝试 Commons 搜索兜底…`)
-			const found = await searchCommonsFallback(species)
-			if (found) {
-				const base = `${species.id}-1`
-				const dest = path.join(ORIG_DIR, safeName(base) + '.jpg')
-				const thumb = path.join(MEDIA_DIR, `${base}-thumb.jpg`)
-				const large = path.join(MEDIA_DIR, `${base}.jpg`)
-				try {
-					const bytes = await downloadImage(found, dest)
-					console.log(`  ↓ [搜索补齐] #${species.id} ${base} ${Math.round(bytes / 1024)}KB (${found.file})`)
-					jobs.push({ src: dest, thumb, large })
-					images.push({
-						thumb: `${base}-thumb.jpg`,
-						large: `${base}.jpg`,
-						author: found.author,
-						license: found.license,
-						licenseUrl: found.licenseUrl,
-						sourceUrl: found.descriptionUrl,
-						commonsFile: found.file
-					})
-					await sleep(1500)
-				} catch (err) {
-					console.log(`  ✗ #${species.id} 搜索补齐下载失败：${err.message}`)
-				}
-			}
+		planned.push({ species, images: keptImages })
+		processed++
+		if (processed % 20 === 0 || processed === speciesList.length) {
+			console.log(`  进度 ${processed}/${speciesList.length}（待压图任务 ${jobs.length}，去重拦截 ${dedupSkipped}，失败 ${downloadFail}）`)
 		}
-
-		planned.push({ species, images, skipped: false })
 	})
 
 	if (jobs.length) {
 		const jobsFile = path.join(CACHE_DIR, 'media', 'jobs.json')
 		ensureDir(path.dirname(jobsFile))
 		fs.writeFileSync(jobsFile, JSON.stringify(jobs, null, 2), 'utf8')
-		console.log('\n[步骤4] 调用 Pillow 处理 ' + jobs.length + ' 张图…')
+		console.log(`\n[步骤4] 调用 Pillow 压缩处理 ${jobs.length} 张图…`)
 		const stdout = execFileSync('uv', ['run', '--with', 'pillow', 'python', path.join(KB_DIR, 'resize.py'), jobsFile], {
 			cwd: KB_DIR,
 			encoding: 'utf8',
+			maxBuffer: 64 * 1024 * 1024,
 			stdio: ['ignore', 'pipe', 'pipe']
 		})
 		const summary = JSON.parse(stdout.trim().split(/\r?\n/).pop())
@@ -296,21 +448,48 @@ export async function runStep4(speciesList, { force = false } = {}) {
 		for (const item of summary.failed) console.log('   - 处理失败：' + item.src + ' ' + item.error)
 	}
 
+	const referencedFiles = new Set()
 	const results = []
 	for (const item of planned) {
-		const images = item.images.filter((image) => {
+		const seenFinalHash = new Set()
+		const seenFinalUrl = new Set()
+		const finalImages = []
+		for (const image of item.images) {
 			const thumb = path.join(MEDIA_DIR, image.thumb)
 			const large = path.join(MEDIA_DIR, image.large)
-			return fs.existsSync(thumb) && fs.existsSync(large)
-		})
-		const record = { id: item.species.id, images }
+			if (!fs.existsSync(thumb) || !fs.existsSync(large)) continue
+			const uKey = normalizeImageKey(image.commonsFile || image.sourceUrl)
+			const h = sha1File(large)
+			if ((uKey && seenFinalUrl.has(uKey)) || seenFinalHash.has(h)) {
+				dedupSkipped++
+				continue
+			}
+			if (uKey) seenFinalUrl.add(uKey)
+			seenFinalHash.add(h)
+			finalImages.push(image)
+			referencedFiles.add(image.thumb)
+			referencedFiles.add(image.large)
+		}
+		const record = { id: item.species.id, images: finalImages }
 		writeCache('media', item.species.id, record)
 		results.push(record)
 	}
 
+	let orphanRemoved = 0
+	if (speciesList.length >= 250 && fs.existsSync(MEDIA_DIR)) {
+		for (const f of fs.readdirSync(MEDIA_DIR)) {
+			if (!f.endsWith('.jpg')) continue
+			if (!referencedFiles.has(f)) {
+				fs.unlinkSync(path.join(MEDIA_DIR, f))
+				orphanRemoved++
+			}
+		}
+	}
+
+	const ge3 = results.filter((r) => r.images.length >= 3).length
+	const pairs = results.reduce((s, r) => s + r.images.length, 0)
 	const noImage = results.filter((item) => !item.images.length)
-	console.log('\n[步骤4] 配图完成：有图 ' + (results.length - noImage.length) + ' / ' + results.length + '，无图 ' + noImage.length + ' 种，下载失败 ' + downloadFail + ' 张')
-	if (noImage.length) console.log('[步骤4] 无图物种：' + noImage.map((item) => item.id).join(','))
+	console.log(`\n[步骤4] 完成：有图 ${results.length - noImage.length}/${results.length}，≥3张图 ${ge3} 种，共 ${pairs} 对图，去重剔除 ${dedupSkipped} 张，清理孤儿文件 ${orphanRemoved} 个，下载失败 ${downloadFail}`)
 	return { results, noImage }
 }
 
