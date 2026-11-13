@@ -53,6 +53,14 @@
 			<text class="result-text">{{ resultSummary }}</text>
 			<text class="reset-btn" v-if="hasFilter" @click="resetFilter">重置筛选</text>
 		</view>
+
+		<!-- 当关键词被额外的等级/类群/生境条件过滤掉部分物种时，主动提示一键展开全库匹配 -->
+		<view class="hidden-match-banner" v-if="keyword && hasExtraFilter && unfilteredTotal > total" @click="clearExtraFilters">
+			<text class="hidden-match-text">💡 受当前筛选条件限制仅显示 {{ total }} 种，全库共收录 </text>
+			<text class="hidden-match-num">{{ unfilteredTotal }} 种</text>
+			<text class="hidden-match-text">「{{ keyword }}」相关生物</text>
+			<text class="hidden-match-action">查看全部 ›</text>
+		</view>
 		</view>
 
 		<!-- 首屏骨架屏 -->
@@ -121,6 +129,7 @@
 			return {
 				list: [],
 				total: 0,
+				unfilteredTotal: 0,
 				groups: FALLBACK_GROUPS,
 				zoneOptions: ZONE_OPTIONS,
 				zones: HABITAT_ZONES,
@@ -145,8 +154,11 @@
 			isAllGroups() {
 				return !this.activeGroup && !this.activeLocal
 			},
+			hasExtraFilter() {
+				return !!(this.activeGroup || this.activeLocal || this.activeIucn || this.activeZone)
+			},
 			hasFilter() {
-				return !!(this.keyword || this.activeGroup || this.activeLocal || this.activeIucn || this.activeZone)
+				return !!(this.keyword || this.hasExtraFilter)
 			},
 			resultSummary() {
 				const parts = []
@@ -201,12 +213,10 @@
 				return
 			}
 
-			// 首页搜索走的是 switchTab，带不了 query，关键词从 search store 取
+			// 首页搜索走的是 switchTab，带不了 query，关键词从 search store 取；清空旧筛选保证全库命中
 			const pending = this.searchStore.consume()
 			if (pending) {
-				this.searchText = pending
-				this.loaded = true
-				this.applyKeyword(pending)
+				this.applyFilter({ keyword: pending })
 				return
 			}
 			if (!this.loaded) {
@@ -301,6 +311,13 @@
 				this.activeIucn = this.activeIucn === code ? '' : code
 				this.reload()
 			},
+			clearExtraFilters() {
+				this.activeGroup = ''
+				this.activeLocal = false
+				this.activeIucn = ''
+				this.activeZone = ''
+				this.reload()
+			},
 			resetFilter() {
 				if (this._searchTask) this._searchTask.cancel()
 				this.searchText = ''
@@ -309,6 +326,7 @@
 				this.activeLocal = false
 				this.activeIucn = ''
 				this.activeZone = ''
+				this.unfilteredTotal = 0
 				this.reload()
 			},
 			/** 收藏标记：只拼一次 map，模板里 O(1) 判断 */
@@ -353,6 +371,7 @@
 					if (seq !== this._reqSeq) return
 					this.list = this.list.concat(this.decorate(res.data))
 					this.total = res.total
+					this.unfilteredTotal = res.unfilteredTotal !== undefined ? res.unfilteredTotal : res.total
 					this.hasMore = res.hasMore
 					if (this.hasMore) this.page++
 				} catch (error) {
@@ -561,6 +580,36 @@
 	.zone-chip-emoji {
 		margin-right: 6rpx;
 		font-size: 22rpx;
+	}
+
+	.hidden-match-banner {
+		margin-top: 10rpx;
+		padding: 14rpx 20rpx;
+		border-radius: 16rpx;
+		background: linear-gradient(135deg, #FFF4EE 0%, #FFEAE0 100%);
+		border: 1rpx solid rgba(232, 85, 53, 0.28);
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+
+	.hidden-match-text {
+		font-size: 23rpx;
+		color: #7A341E;
+	}
+
+	.hidden-match-num {
+		font-size: 25rpx;
+		font-weight: 700;
+		color: #E85535;
+		margin: 0 4rpx;
+	}
+
+	.hidden-match-action {
+		margin-left: auto;
+		font-size: 23rpx;
+		font-weight: 700;
+		color: #087E8B;
 	}
 
 </style>

@@ -704,35 +704,200 @@ function homeData() {
 	}
 }
 
-function listByZone(options = {}) {
-	const zone = String(options.zone || '').trim()
+/**
+ * 语义搜索评分：消除全文 LIKE 把「头形似鲨鱼（抹香鲸）」「虾夷扇贝」「鲨鳐类群里的魟鱼」误召回的噪音，
+ * 同时补齐「海星纲（多棘海盘车/海燕）」「海龟科（玳瑁/棱皮龟/丽龟）」等学名不含俗字的真实同类物种。
+ * 返回分值：>=60 为精准命中（名称/别名/分类阶元/语义类群），25 为正文描述命中（仅当无精准命中时兜底），0 为不匹配。
+ */
+function scoreSpeciesByKeyword(species, rawKeyword) {
+	const kw = String(rawKeyword || '').trim().toLowerCase()
+	if (!kw) return 1
+
+	const name = String(species.name || '')
+	const nameLower = name.toLowerCase()
+	const aliases = Array.isArray(species.aliases) ? species.aliases.map(String) : []
+	const aliasLowers = aliases.map((a) => a.toLowerCase())
+	const tax = species.taxonomy || {}
+	const taxOrder = String(tax.order || '')
+	const taxFamily = String(tax.family || '')
+	const taxClass = String(tax.class || '')
+	const taxPhylum = String(tax.phylum || '')
+	const group = String(species.group || '')
+	const hasVideoBoost = pickVideo(species) ? 4 : 0
+	const hotBoost = HOT_SPECIES.indexOf(name) >= 0 ? 3 : 0
+	const boost = hasVideoBoost + hotBoost
+
+	// 1. 高频生物门类语义规则（精准召回同类全部物种、剔除比喻词与异类重字）
+	if (kw === '鲨' || kw === '鲨鱼') {
+		if (group !== 'shark_ray') return 0
+		const isShark = /[鲨鲛]/.test(name) || aliases.some((a) => /[鲨鲛鯊鮫]/.test(a)) || /[鲨鲛鯊鮫]/.test(taxOrder + taxFamily)
+		if (!isShark) return 0
+		return (name.indexOf('鲨') >= 0 ? 100 : 88) + boost
+	}
+	if (kw === '鳐' || kw === '鳐鱼' || kw === '魟' || kw === '魟鱼' || kw === '魔鬼鱼' || kw === '蝠鲼' || kw === '鲼') {
+		if (group !== 'shark_ray') return 0
+		const isRay = /[鳐魟鲼鰩鱝]/.test(name) || aliases.some((a) => /[鳐魟鲼鰩鱝]/.test(a)) || /[鳐魟鲼鰩鱝]/.test(taxOrder + taxFamily)
+		if (!isRay) return 0
+		if ((kw === '魔鬼鱼' || kw === '蝠鲼' || kw === '鲼') && name.indexOf('鲼') >= 0) return 108 + boost
+		return (name.indexOf(kw[0]) >= 0 ? 100 : 86) + boost
+	}
+	if (kw === '海星') {
+		const isStar = name.indexOf('海星') >= 0 || aliases.some((a) => a.indexOf('海星') >= 0) || taxClass.indexOf('海星') >= 0 || taxOrder.indexOf('海盘车') >= 0 || name === '多棘海盘车' || name === '海燕'
+		return isStar ? (name.indexOf('海星') >= 0 ? 100 : 90) + boost : 0
+	}
+	if (kw === '海胆') {
+		const isUrchin = name.indexOf('海胆') >= 0 || taxClass.indexOf('海胆') >= 0
+		return isUrchin ? 96 + boost : 0
+	}
+	if (kw === '海参') {
+		const isCucumber = name.indexOf('海参') >= 0 || name.indexOf('刺参') >= 0 || taxClass.indexOf('海参') >= 0
+		return isCucumber ? 96 + boost : 0
+	}
+	if (kw === '海龟' || kw === '乌龟') {
+		const isTurtle = group === 'reptile' && /[龟玳瑁]/.test(name + taxFamily)
+		return isTurtle ? (name.indexOf('海龟') >= 0 ? 102 : 92) + boost : 0
+	}
+	if (kw === '海蛇') {
+		const isSeaSnake = group === 'reptile' && (name.indexOf('蛇') >= 0 || taxFamily.indexOf('蛇') >= 0)
+		return isSeaSnake ? 98 + boost : 0
+	}
+	if (kw === '鲸' || kw === '鲸鱼') {
+		if (name === '鲸鲨') return kw === '鲸' ? 76 + boost : 0
+		if (group !== 'cetacean') return 0
+		return (name.indexOf('鲸') >= 0 ? 102 : 80) + boost
+	}
+	if (kw === '海豚') {
+		if (group !== 'cetacean') return 0
+		const isDolphin = name.indexOf('海豚') >= 0 || name.indexOf('江豚') >= 0 || taxFamily.indexOf('海豚') >= 0 || aliases.some((a) => a.indexOf('海豚') >= 0)
+		return isDolphin ? (name.indexOf('海豚') >= 0 ? 102 : 86) + boost : 0
+	}
+	if (kw === '虾') {
+		if (group !== 'crustacean') return 0
+		const isShrimp = /[虾蛄蝦]/.test(name + ' ' + aliases.join(' ') + ' ' + taxOrder + ' ' + taxFamily)
+		return isShrimp ? (name.indexOf('虾') >= 0 ? 98 : 86) + boost : 0
+	}
+	if (kw === '蟹' || kw === '螃蟹') {
+		if (name.indexOf('鲎') >= 0) return 68 + boost
+		if (group !== 'crustacean') return 0
+		const isCrab = /蟹/.test(name + ' ' + aliases.join(' ') + ' ' + taxFamily)
+		return isCrab ? (name.indexOf('蟹') >= 0 ? 98 : 86) + boost : 0
+	}
+	if (kw === '鱼') {
+		if (group !== 'fish' && group !== 'shark_ray') return 0
+		return (name.indexOf('鱼') >= 0 ? 96 : 82) + boost
+	}
+	if (kw === '水母') {
+		if (group !== 'cnidarian') return 0
+		const isJelly = /水母|海蜇|海刺/.test(name + ' ' + aliases.join(' ') + ' ' + taxClass)
+		return isJelly ? (name.indexOf('水母') >= 0 ? 100 : 88) + boost : 0
+	}
+	if (kw === '珊瑚') {
+		if (group !== 'cnidarian') return 0
+		const isCoral = /珊瑚|海鳃|海笔/.test(name + ' ' + aliases.join(' ') + ' ' + taxClass + ' ' + taxOrder)
+		return isCoral ? (name.indexOf('珊瑚') >= 0 ? 100 : 88) + boost : 0
+	}
+	if (kw === '企鹅') {
+		return (group === 'seabird' && (name.indexOf('企鹅') >= 0 || taxFamily.indexOf('企鹅') >= 0)) ? 100 + boost : 0
+	}
+
+	// 2. 俗称同义词表精确命中
+	const synTarget = EXTRA_SYNONYMS[kw]
+	if (synTarget) {
+		const targets = Array.isArray(synTarget) ? synTarget : [synTarget]
+		if (targets.indexOf(name) >= 0) return 115 + boost
+	}
+
+	// 3. 通用多层级相关性打分
+	if (nameLower === kw) return 120 + boost
+	if (nameLower.indexOf(kw) === 0) return 104 + boost
+	if (nameLower.endsWith(kw)) return 98 + boost
+	if (nameLower.indexOf(kw) >= 0) return 92 + boost
+
+	if (aliasLowers.some((a) => a === kw)) return 88 + boost
+	if (aliasLowers.some((a) => a.indexOf(kw) >= 0)) return 80 + boost
+
+	const isAscii = /^[a-z0-9 .'-]+$/i.test(kw)
+	if (!isAscii || kw.length >= 2) {
+		const latinLower = String(species.latinName || '').toLowerCase()
+		const enLower = String(species.enName || '').toLowerCase()
+		if (latinLower === kw || enLower === kw) return 85 + boost
+		if (isAscii && kw.length >= 3) {
+			const wordRe = new RegExp('\\b' + kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+			if (wordRe.test(latinLower) || wordRe.test(enLower)) return 74 + boost
+		} else if (!isAscii && (latinLower.indexOf(kw) >= 0 || enLower.indexOf(kw) >= 0)) {
+			return 74 + boost
+		}
+	}
+
+	if (kw.length >= 2) {
+		const taxText = [taxPhylum, taxClass, taxOrder, taxFamily, species.groupName].join(' ').toLowerCase()
+		if (taxText.indexOf(kw) >= 0) return 65 + boost
+
+		// 正文描述层（如搜「活化石」「生物发光」「红树林」）：仅在缺少 >=60 精准命中时作为兜底使用
+		const descText = [
+			species.summary,
+			species.intro,
+			species.conservation
+		].concat(species.funFacts || []).join(' ').toLowerCase()
+		if (descText.indexOf(kw) >= 0) return 25 + boost
+	}
+
+	return 0
+}
+
+/**
+ * 统一物种分页检索：支持语义排序、多维筛选，以及返回 unfilteredTotal（用于前端提示被筛选隐藏的同名物种数）。
+ */
+function querySpecies(options = {}) {
 	const idx = getIndex()
-	const keyword = String(options.keyword || '').trim().toLowerCase()
+	const zone = String(options.zone || '').trim()
+	const keyword = String(options.keyword || '').trim()
 	const group = String(options.group || '').trim()
-	const iucn = String(options.iucn || '').trim()
+	const iucn = String(options.iucn || '').trim().toUpperCase()
+	const onlyLocal = Boolean(options.local)
 	const size = Math.min(50, Math.max(1, Number(options.limit) || 10))
 	const offset = Math.max(0, Number(options.offset) || 0)
 
-	const matched = idx.rows.filter((species) => {
-		if (resolveHabitatZone(species).key !== zone) return false
-		if (group && species.group !== group) return false
-		if (options.local && !species.local) return false
-		if (iucn && species.iucn.code !== iucn) return false
-		if (keyword) {
-			const haystack = [
-				species.name, species.latinName, species.enName, species.summary, species.groupName
-			].concat(species.aliases).join(' ').toLowerCase()
-			if (haystack.indexOf(keyword) < 0) return false
+	let keywordPool = idx.rows
+	if (keyword) {
+		const scored = []
+		let primaryCount = 0
+		for (const species of idx.rows) {
+			const score = scoreSpeciesByKeyword(species, keyword)
+			if (score > 0) {
+				scored.push({ species, score })
+				if (score >= 60) primaryCount++
+			}
 		}
+		// 只要有 >=1 条精准名称/别名/分类命中，就剔除仅在简介比喻里提到的 25 分噪音项
+		const effective = primaryCount > 0
+			? scored.filter((item) => item.score >= 60)
+			: scored
+		effective.sort((a, b) => b.score - a.score || a.species.id - b.species.id)
+		keywordPool = effective.map((item) => item.species)
+	}
+
+	const unfilteredTotal = keywordPool.length
+
+	const filtered = keywordPool.filter((species) => {
+		if (zone && resolveHabitatZone(species).key !== zone) return false
+		if (group && species.group !== group) return false
+		if (onlyLocal && !species.local) return false
+		if (iucn && species.iucn.code !== iucn) return false
 		return true
 	})
 
 	return {
-		list: matched.slice(offset, offset + size).map(toSummary),
-		total: matched.length,
+		list: filtered.slice(offset, offset + size).map(toSummary),
+		total: filtered.length,
+		unfilteredTotal: unfilteredTotal,
 		pageSize: size,
 		offset: offset
 	}
+}
+
+function listByZone(options = {}) {
+	return querySpecies(options)
 }
 
 /* ==================== 五大生物群系 ==================== */
@@ -974,6 +1139,7 @@ module.exports = {
 	buildKnowledgePrompt,
 	groupSummary,
 	homeData,
+	querySpecies,
 	listByZone,
 	BIOMES,
 	BIOME_ARTICLE_IDS,

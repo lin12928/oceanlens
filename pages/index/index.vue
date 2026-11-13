@@ -221,11 +221,9 @@
 	import { stop } from '@/utils/tts.js'
 
 	/**
-	 * 主题插画是否已落盘（WP13a 会产出 static/theme/header-*.jpg）。
-	 * 资源还没到位时先关掉，用三套渐变兜底：否则每次进首页都会打三条 404。
-	 * 图片合入后把这里改成 true 即可，不需要动其他代码。
+	 * 主题插画已由 WP13a 生成落盘（static/theme/header-*.jpg），启用沉浸式插画顶栏。
 	 */
-	const THEME_IMG_READY = false
+	const THEME_IMG_READY = true
 
 	/** 五大频道 */
 	const CHANNELS = [

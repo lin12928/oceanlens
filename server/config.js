@@ -96,5 +96,5 @@ module.exports = {
 	VISION_MODEL: String(process.env.VISION_MODEL || 'qwen3.6-plus').trim(),
 	// 游客（未登录）AI 调用的全站每日总上限，防刷
 	AI_GUEST_DAILY_LIMIT: Number(process.env.AI_GUEST_DAILY_LIMIT) || 300,
-	VERSION: '2.2.0'
+	VERSION: '2.3.0'
 }

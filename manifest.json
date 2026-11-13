@@ -97,6 +97,10 @@
     "quickapp" : {},
     /* 小程序特有相关 *//* H5 端特有配置 */
     "h5" : {
+        "router" : {
+            "mode" : "history",
+            "base" : "/"
+        },
         "devServer" : {
             /* 本地后端：只代理接口路径，避免和前端源码目录 api/ 冲突
                （/api/auth.js、/api/user.js 是 Vite 的模块请求，不能被代理）

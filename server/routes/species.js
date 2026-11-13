@@ -365,30 +365,12 @@ async function list(req, res, ctx) {
 	const iucn = params.get('iucn') || ''
 	const zone = String(params.get('zone') || '').trim()
 
-	if (zone) {
-		if (!kb.ZONE_MAP[zone]) {
-			throw new HttpError(CODES.PARAM, '未知的生境分区：' + zone, 400)
-		}
-		const result = kb.listByZone({
-			zone: zone,
-			keyword: keyword,
-			group: group,
-			local: local,
-			iucn: iucn,
-			limit: pageSize,
-			offset: offset
-		})
-		sendOk(res, {
-			list: result.list,
-			total: result.total,
-			page: page,
-			pageSize: pageSize,
-			hasMore: offset + result.list.length < result.total
-		})
-		return
+	if (zone && !kb.ZONE_MAP[zone]) {
+		throw new HttpError(CODES.PARAM, '未知的生境分区：' + zone, 400)
 	}
 
-	const result = db.listSpeciesRows({
+	const result = kb.querySpecies({
+		zone: zone,
 		keyword: keyword,
 		group: group,
 		local: local,
@@ -398,11 +380,12 @@ async function list(req, res, ctx) {
 	})
 
 	sendOk(res, {
-		list: kb.summarizeRows(result.rows),
+		list: result.list,
 		total: result.total,
+		unfilteredTotal: result.unfilteredTotal,
 		page: page,
 		pageSize: pageSize,
-		hasMore: offset + result.rows.length < result.total
+		hasMore: offset + result.list.length < result.total
 	})
 }
 

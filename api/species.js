@@ -1040,22 +1040,19 @@ export async function fetchSpeciesList(pageOrOptions = {}, pageSizeArg, keywordA
 
 	if (zone) {
 		const data = list.map((item) => normalizeSpecies(item, item.id)).filter(Boolean)
-		// 后端若已支持 zone，返回的一定全是该生境，直接用
-		const remoteSupportsZone = data.length > 0 &&
-			data.every((item) => item.habitatZone && item.habitatZone.key === zone)
-
-		if (remoteSupportsZone) {
-			const total = Number(remote && (remote.total !== undefined ? remote.total : remote.count)) || data.length
+		if (remote && remote.total !== undefined) {
+			const total = Number(remote.total) || 0
+			const unfilteredTotal = remote.unfilteredTotal !== undefined ? Number(remote.unfilteredTotal) : total
 			return {
 				data: data,
 				total: total,
+				unfilteredTotal: unfilteredTotal,
 				page: page,
 				pageSize: pageSize,
-				hasMore: remote && remote.hasMore !== undefined ? remote.hasMore === true : page * pageSize < total
+				hasMore: remote.hasMore !== undefined ? remote.hasMore === true : page * pageSize < total
 			}
 		}
 
-		// 后端忽略 zone（返回了别的生境）：拉全量池，按生境 + 其余条件在本地筛
 		const pool = await fetchZonePool()
 		const filtered = pool.filter((item) =>
 			item.habitatZone && item.habitatZone.key === zone && matchLocalFilters(item, opts)
@@ -1065,6 +1062,7 @@ export async function fetchSpeciesList(pageOrOptions = {}, pageSizeArg, keywordA
 		return {
 			data: pageData,
 			total: filtered.length,
+			unfilteredTotal: filtered.length,
 			page: page,
 			pageSize: pageSize,
 			hasMore: start + pageData.length < filtered.length
@@ -1074,10 +1072,11 @@ export async function fetchSpeciesList(pageOrOptions = {}, pageSizeArg, keywordA
 	if (list.length || (remote && Number(remote.total) >= 0)) {
 		const data = list.map((item) => normalizeSpecies(item, item.id)).filter(Boolean)
 		const total = Number(remote && (remote.total !== undefined ? remote.total : remote.count)) || data.length
+		const unfilteredTotal = remote && remote.unfilteredTotal !== undefined ? Number(remote.unfilteredTotal) : total
 		const hasMore = remote && remote.hasMore !== undefined
 			? remote.hasMore === true
 			: page * pageSize < total
-		return { data: data, total: total, page: page, pageSize: pageSize, hasMore: hasMore }
+		return { data: data, total: total, unfilteredTotal: unfilteredTotal, page: page, pageSize: pageSize, hasMore: hasMore }
 	}
 	return localList({ page, pageSize, keyword: opts.keyword, group: opts.group, local: opts.local, iucn: opts.iucn, zone: zone })
 }
