@@ -394,14 +394,23 @@
 					<text class="fact-line">{{ shareFact }}</text>
 				</view>
 
+				<!-- 专属直达链接预览栏 -->
+				<view class="share-link-box" @click="copyShareLinkOnly">
+					<view class="share-link-head">
+						<text class="share-link-tag">🔗 专属分享链接</text>
+						<text class="share-link-copy-hint">点此复制 URL</text>
+					</view>
+					<text class="share-link-url" selectable>{{ shareUrl }}</text>
+				</view>
+
 				<view class="card-sign">观海识物 · 潮间带至深海 AI 生态图鉴</view>
 
 				<view class="share-actions">
 					<view class="share-btn ghost" @click="copyShareCard">
-						<text>📋 复制精美科普文案</text>
+						<text>📋 复制完整名片</text>
 					</view>
-					<view class="share-btn primary" @click="nativeShare">
-						<text>📤 系统原生分享</text>
+					<view class="share-btn primary" @click="shareWithLink">
+						<text>🔗 生成分享链接</text>
 					</view>
 				</view>
 			</view>
@@ -412,6 +421,7 @@
 <script>
 	import { fetchSpeciesDetail } from '@/api/species.js'
 	import { APP_INFO } from '@/config/app.js'
+	import { SERVER_ORIGIN } from '@/config/env.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go, back } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
@@ -561,6 +571,23 @@
 				if (!detail) return ''
 				if (Array.isArray(detail.funFacts) && detail.funFacts.length) return detail.funFacts[0]
 				return ''
+			},
+			/** 专属无 # 号直达分享链接（H5 线上同源优先，App 与本地开发回退公网线上地址） */
+			shareUrl() {
+				const id = (this.detail && this.detail.id) || 1
+				let base = ''
+				// #ifdef H5
+				if (typeof location !== 'undefined' && location.origin && !/localhost|127\.0\.0\.1/i.test(location.origin)) {
+					base = location.origin
+				}
+				// #endif
+				if (!base) {
+					const rawOrigin = String(SERVER_ORIGIN || '')
+					base = (!rawOrigin || /localhost|127\.0\.0\.1/i.test(rawOrigin))
+						? 'http://220.160.32.132:3000'
+						: rawOrigin
+				}
+				return base.replace(/\/+$/, '') + '/pkg-species/detail/detail?id=' + encodeURIComponent(id)
 			},
 			aliases() {
 				return (this.detail && Array.isArray(this.detail.aliases) ? this.detail.aliases : []).slice(0, 4)
@@ -863,32 +890,55 @@
 				if (stats.lifespan) lines.push('寿命：' + stats.lifespan)
 				if (this.shareFact) lines.push('冷知识：' + this.shareFact)
 				if (detail.summary) lines.push('简介：' + detail.summary)
+				lines.push('🔗 图鉴直达：' + this.shareUrl)
 				lines.push('—— 观海识物 · 潮间带至深海 AI 生态图鉴')
 				return lines.join('\n')
 			},
-			/** 按钮一：复制名片全文 */
+			/** 精简版分享邀请链接文案（与左键长名片明确区分） */
+			buildShareLinkInvite() {
+				const detail = this.detail
+				if (!detail) return this.shareUrl
+				const badge = detail.iucn && detail.iucn.code ? ' [' + detail.iucn.code + '·' + detail.iucn.label + ']' : ''
+				return '🌊 我在「观海识物」发现了【' + detail.name + (detail.latinName ? ' ' + detail.latinName : '') + '】' + badge + '，点击直达高清图鉴与生态影像 👉 ' + this.shareUrl
+			},
+			/** 点击链接预览框：仅复制纯 URL */
+			copyShareLinkOnly() {
+				uni.setClipboardData({
+					data: this.shareUrl,
+					success: () => toast('已复制图鉴直达链接：' + this.shareUrl),
+					fail: () => toast('复制失败，可长按链接手动复制')
+				})
+			},
+			/** 按钮一（左）：复制完整多行科普名片 */
 			copyShareCard() {
 				uni.setClipboardData({
 					data: this.buildShareText(),
-					success: () => toast('已复制物种名片，快去粘贴分享吧'),
+					success: () => toast('已复制完整物种科普名片！'),
 					fail: () => toast('复制失败，可长按名片文字手动选择')
 				})
 			},
 			/**
-			 * 按钮二：系统原生分享。
-			 * App 端直接走 plus.android 的 Intent.ACTION_SEND，绕开 HTML5+ Share 模块校验；
-			 * 任何异常都静默回退到剪贴板，绝不把原生报错弹给用户。
+			 * 按钮二（右）：生成专属分享链接并唤起分享（H5 HTTP 下直接生成短邀请链接入剪贴板，App 下同步调起系统分享）。
 			 */
-			nativeShare() {
+			shareWithLink() {
+				const invite = this.buildShareLinkInvite()
 				// #ifdef APP-PLUS
-				const ok = this.shareByAndroidIntent(this.buildShareText())
-				if (!ok) this.copyShareCard()
+				uni.setClipboardData({
+					data: invite,
+					complete: () => {
+						const ok = this.shareByAndroidIntent(invite)
+						if (!ok) toast('已生成专属分享链接并复制，快去发送给好友吧！')
+					}
+				})
 				// #endif
 				// #ifdef H5
-				this.shareInBrowser()
+				this.shareLinkInBrowser(invite)
 				// #endif
 				// #ifndef APP-PLUS || H5
-				this.copyShareCard()
+				uni.setClipboardData({
+					data: invite,
+					success: () => toast('已生成专属分享链接并复制，快去发送给好友吧！')
+				})
 				// #endif
 			},
 			// #ifdef APP-PLUS
@@ -902,7 +952,7 @@
 					intent.setAction(Intent.ACTION_SEND)
 					intent.setType('text/plain')
 					intent.putExtra(Intent.EXTRA_TEXT, text)
-					const chooser = Intent.createChooser(intent, '分享物种科普名片')
+					const chooser = Intent.createChooser(intent, '分享观海识物图鉴链接')
 					main.startActivity(chooser)
 					return true
 				} catch (e) {
@@ -911,14 +961,19 @@
 			},
 			// #endif
 			// #ifdef H5
-			/** 浏览器：支持 navigator.share 调起系统分享，否则复制名片 */
-			shareInBrowser() {
-				const text = this.buildShareText()
+			/** 浏览器：先把精简分享链接写入剪贴板，若支持 Web Share API 再调起系统面板 */
+			shareLinkInBrowser(invite) {
+				const url = this.shareUrl
+				const name = (this.detail && this.detail.name) || '观海识物'
 				if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-					navigator.share({ title: this.detail.name, text: text }).catch(() => this.copyShareCard())
+					navigator.share({ title: '观海识物 · ' + name, text: invite, url: url }).catch(() => {})
 					return
 				}
-				this.copyShareCard()
+				uni.setClipboardData({
+					data: invite,
+					success: () => toast('已生成专属分享链接并复制，快去粘贴发送吧！'),
+					fail: () => toast('复制失败，请点击上方链接栏长按复制')
+				})
 			},
 			// #endif
 			/** 展示图全屏预览：多图可左右切换，从点击的那张开始 */
@@ -2153,5 +2208,43 @@
 	.hl-warn {
 		color: #D92D20;
 		font-weight: 700;
+	}
+
+	/* 分享弹层专属直达链接栏 */
+	.share-link-box {
+		margin-top: 16rpx;
+		padding: 16rpx 20rpx;
+		border-radius: 16rpx;
+		background: linear-gradient(135deg, #EBF7FA 0%, #DFF1F6 100%);
+		border: 1rpx solid rgba(14, 140, 158, 0.24);
+	}
+
+	.share-link-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 6rpx;
+	}
+
+	.share-link-tag {
+		font-size: 22rpx;
+		font-weight: 700;
+		color: #087E8B;
+	}
+
+	.share-link-copy-hint {
+		font-size: 20rpx;
+		color: #0E8C9E;
+		background-color: rgba(255, 255, 255, 0.78);
+		padding: 2rpx 12rpx;
+		border-radius: 999rpx;
+	}
+
+	.share-link-url {
+		display: block;
+		font-size: 21rpx;
+		color: #14304A;
+		word-break: break-all;
+		line-height: 1.45;
 	}
 </style>

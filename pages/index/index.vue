@@ -102,8 +102,8 @@
 
 		<view class="waterfall">
 			<view class="column" v-for="(column, ci) in columns" :key="'col' + ci">
-				<view class="feed-card" :class="'card-' + item.cardType" v-for="item in column"
-					:key="item.cardType + '-' + item.id" @click="onCardClick(item)">
+				<view class="feed-card" :class="'card-' + item.cardType" v-for="(item, idx) in column"
+					:key="item.cardType + '-' + item.id + '-' + ci + '-' + idx" @click="onCardClick(item)">
 					<block v-if="item.cardType === 'video'">
 						<view class="video-cover">
 							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
@@ -346,6 +346,32 @@
 					this.biomes = []
 				}
 			},
+			/** 卡片流前端兜底去重：同一物种（无论视频卡或图文卡）、同一群系、同一文章在当前流中只保留首张 */
+			dedupeFeedCards(incoming, existing) {
+				const seen = new Set()
+				const keyOf = (card) => {
+					if (!card) return ''
+					if (card.cardType === 'biome') return 'biome:' + (card.biomeKey || card.id)
+					if (card.cardType === 'article') return 'article:' + card.id
+					if (card.cardType === 'video') {
+						if (card.speciesId && Number(card.speciesId) > 0) return 'sp:' + card.speciesId
+						return 'bvid:' + (card.biomeKey || card.id)
+					}
+					return 'sp:' + card.id
+				}
+				;(existing || []).forEach((c) => {
+					const k = keyOf(c)
+					if (k) seen.add(k)
+				})
+				const out = []
+				;(incoming || []).forEach((c) => {
+					const k = keyOf(c)
+					if (!k || seen.has(k)) return
+					seen.add(k)
+					out.push(c)
+				})
+				return out
+			},
 			/** 拉第一页（切频道 / 洗牌 / 下拉都会走这里） */
 			async reloadFeed() {
 				const seq = ++this._reqSeq
@@ -355,7 +381,8 @@
 				try {
 					const res = await fetchHomeFeed({ tab: this.tab, page: 1, pageSize: this.pageSize, seed: this.seed })
 					if (seq !== this._reqSeq) return
-					this.feed = Array.isArray(res.list) ? res.list : []
+					const raw = Array.isArray(res.list) ? res.list : []
+					this.feed = this.dedupeFeedCards(raw, [])
 					this.hasMore = res.hasMore !== false
 					this.page = 1
 				} catch (e) {
@@ -378,7 +405,8 @@
 						this.hasMore = false
 						return
 					}
-					this.feed = this.feed.concat(list)
+					const uniqueMore = this.dedupeFeedCards(list, this.feed)
+					this.feed = this.feed.concat(uniqueMore)
 					this.page = nextPage
 					this.hasMore = res.hasMore !== false
 				} finally {
@@ -388,6 +416,7 @@
 			async switchTab(key) {
 				if (this.tab === key) return
 				this.tab = key
+				this.feed = []
 				await this.reloadFeed()
 			},
 			/** 换一批：换 seed 并回到顶部 */

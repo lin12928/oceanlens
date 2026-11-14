@@ -73,21 +73,42 @@ function shuffleList(list, seedText) {
 
 function videoCard(species) {
 	const summary = kb.toSummary(species)
-	const funFact = (species.funFacts && species.funFacts[0]) || summary.summary || ''
+	const images = Array.isArray(species.images) ? species.images : []
+	const altImage = images.length > 1 && images[1] && images[1].large
+		? '/media/' + images[1].large
+		: summary.heroImage
+	const desc = summary.summary || (species.funFacts && species.funFacts[0]) || ''
 	return {
 		feedId: 'vid-' + summary.id,
 		cardType: 'video',
 		id: summary.id,
 		speciesId: summary.id,
 		title: summary.name + ' · 生态实录',
-		subtitle: funFact,
-		cover: summary.heroImage,
+		subtitle: desc,
+		cover: altImage,
 		videoUrl: summary.videoUrl,
-		durationText: '00:05',
+		durationText: species.videoDuration || '00:15',
 		groupName: summary.groupName,
 		habitatZone: summary.habitatZone,
 		iucn: summary.iucn,
 		viewsText: (((summary.id * 7) % 90 + 10) / 10).toFixed(1) + '万次观看'
+	}
+}
+
+function biomeVideoCard(biome, index) {
+	return {
+		feedId: 'vid-biome-' + biome.key,
+		cardType: 'video',
+		id: 'biome-' + biome.key,
+		speciesId: 0,
+		biomeKey: biome.key,
+		title: biome.name + ' · 全景纪录片',
+		subtitle: biome.subtitle || biome.intro || '',
+		cover: biome.coverImage,
+		videoUrl: biome.videoUrl,
+		durationText: biome.videoDuration || '00:48',
+		groupName: biome.badge || '群系纪录',
+		viewsText: ((index + 2) * 1.8).toFixed(1) + '万次观看'
 	}
 }
 
@@ -103,6 +124,7 @@ function biomeCard(biome) {
 		badge: biome.badge,
 		cover: biome.coverImage,
 		videoUrl: biome.videoUrl,
+		durationText: biome.videoDuration || '00:48',
 		speciesCount: biome.speciesCount,
 		metricPreview: firstMetric ? firstMetric.value : ''
 	}
@@ -184,50 +206,108 @@ function interleaveByGroup(rows) {
 
 function buildFeedPool(tab, seed) {
 	const rows = kb.getIndex().rows
+	const biomesList = kb.listBiomes()
+
 	if (tab === 'video') {
-		return interleaveByGroup(rows.filter((species) => kb.pickVideo(species))).map(videoCard)
+		const biomeVids = shuffleList(biomesList.map(biomeVideoCard), 'bvid:' + seed)
+		const spVids = shuffleList(
+			interleaveByGroup(rows.filter((species) => kb.pickVideo(species))).map(videoCard),
+			'svid:' + seed
+		)
+		// 群系长纪录片与物种实录交错排布
+		const out = []
+		let bi = 0
+		let si = 0
+		while (bi < biomeVids.length || si < spVids.length) {
+			if (bi < biomeVids.length) out.push(biomeVids[bi++])
+			if (si < spVids.length) out.push(spVids[si++])
+			if (si < spVids.length) out.push(spVids[si++])
+		}
+		return out
 	}
 
 	if (tab === 'biome') {
-		const pool = []
-		for (const biome of kb.listBiomes()) {
-			pool.push(biomeCard(biome))
-			const speciesPage = kb.listBiomeSpecies(biome.key, { page: 1, pageSize: 6 })
+		// 群系奇观频道：首屏优先展示 5 大生物群系专题卡与群系纪录片，随后展示严格去重的各群系代表物种
+		const topBiomeCards = shuffleList(biomesList.map(biomeCard), 'biome-top:' + seed)
+		const topBiomeVideos = shuffleList(biomesList.map(biomeVideoCard), 'biome-vid:' + seed)
+		const seenSpecies = new Set()
+		const repSpecies = []
+		for (const biome of biomesList) {
+			const speciesPage = kb.listBiomeSpecies(biome.key, { page: 1, pageSize: 10 })
 			;(speciesPage.list || []).forEach((summary) => {
+				if (!summary || seenSpecies.has(summary.id)) return
 				const species = kb.getSpeciesById(summary.id)
-				if (species) pool.push(speciesCard(species))
+				if (species) {
+					seenSpecies.add(species.id)
+					repSpecies.push(speciesCard(species))
+				}
 			})
 		}
-		return shuffleList(pool, 'biome:' + seed)
+		const shuffledSpecies = shuffleList(repSpecies, 'biome-sp:' + seed)
+		const head = []
+		for (let i = 0; i < topBiomeCards.length; i++) {
+			head.push(topBiomeCards[i])
+			if (i < topBiomeVideos.length) head.push(topBiomeVideos[i])
+		}
+		return head.concat(shuffledSpecies)
 	}
 
 	if (tab === 'article') {
-		const pool = []
+		// 科普专栏频道：首屏固定优先展示全部科普专栏长文卡，下方附严格去重的关联物种卡（绝不让重复海豚卡霸占首屏）
+		const artCards = shuffleList(articlesData.ARTICLES.map(articleCard), 'art-top:' + seed)
+		const seenSpecies = new Set()
+		const relSpecies = []
 		for (const article of articlesData.ARTICLES) {
-			pool.push(articleCard(article))
-			kb.getRowsByIds(article.relatedIds || []).slice(0, 4).forEach((species) => {
-				pool.push(speciesCard(species))
+			kb.getRowsByIds(article.relatedIds || []).forEach((species) => {
+				if (!species || seenSpecies.has(species.id)) return
+				seenSpecies.add(species.id)
+				relSpecies.push(speciesCard(species))
 			})
 		}
-		return shuffleList(pool, 'article:' + seed)
+		return artCards.concat(shuffleList(relSpecies, 'art-sp:' + seed))
 	}
 
 	if (tab === 'local') {
-		const pool = []
-		for (const species of rows.filter((item) => item.local)) {
-			if (kb.pickVideo(species)) pool.push(videoCard(species))
-			pool.push(speciesCard(species))
+		// 闽海生灵频道：每个福建本土物种只出现 1 次（有专属视频的优先间隔穿插视频卡，绝不把同物种的 vid 与 sp 同时塞进流中）
+		const localRows = shuffleList(rows.filter((item) => item.local), 'local:' + seed)
+		const withVideo = []
+		const onlySpecies = []
+		for (const species of localRows) {
+			if (kb.pickVideo(species)) withVideo.push(videoCard(species))
+			else onlySpecies.push(speciesCard(species))
 		}
-		return shuffleList(pool, 'local:' + seed)
+		const out = []
+		let vi = 0
+		let si = 0
+		while (vi < withVideo.length || si < onlySpecies.length) {
+			if (vi < withVideo.length) out.push(withVideo[vi++])
+			for (let k = 0; k < 3 && si < onlySpecies.length; k++) {
+				out.push(onlySpecies[si++])
+			}
+		}
+		return out
 	}
 
-	// all：每 4 张 = 1 张视频卡 + 1 张群系/专栏卡 + 2 张物种卡
-	const videos = shuffleList(representativeVideoSpecies().map(videoCard), 'video:' + seed)
+	// all（综合推荐）：将已入选视频卡的物种从普通物种卡前排剔除，彻底杜绝同一物种的视频卡与图文卡在同屏撞车！
+	const repVideos = representativeVideoSpecies()
+	const videoSpeciesIds = new Set(repVideos.map((s) => s.id))
+	const videos = shuffleList(
+		biomesList.map(biomeVideoCard).concat(repVideos.map(videoCard)),
+		'video:' + seed
+	)
 	const features = shuffleList(
-		kb.listBiomes().map(biomeCard).concat(articlesData.ARTICLES.map(articleCard)),
+		biomesList.map(biomeCard).concat(articlesData.ARTICLES.map(articleCard)),
 		'feature:' + seed
 	)
-	const speciesCards = shuffleList(rows.map(speciesCard), 'species:' + seed)
+	const nonVideoSpeciesCards = shuffleList(
+		rows.filter((s) => !videoSpeciesIds.has(s.id)).map(speciesCard),
+		'species-main:' + seed
+	)
+	const tailSpeciesCards = shuffleList(
+		rows.filter((s) => videoSpeciesIds.has(s.id)).map(speciesCard),
+		'species-tail:' + seed
+	)
+	const speciesCards = nonVideoSpeciesCards.concat(tailSpeciesCards)
 
 	const pool = []
 	let videoIndex = 0

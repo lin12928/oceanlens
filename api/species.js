@@ -2016,16 +2016,21 @@ function normalizeRemoteFeedCard(item) {
 	if (!item || typeof item !== 'object') return null
 	const type = item.cardType || 'species'
 	if (type === 'video') {
+		const spId = Number(item.speciesId !== undefined ? item.speciesId : item.id) || 0
+		const bKey = item.biomeKey || (item.habitatZone && item.habitatZone.key) || ''
+		const vUrl = (!spId && bKey)
+			? resolveBiomeVideoUrl(item.videoUrl, item.videoGroup || 'cetacean')
+			: resolveSpeciesVideoUrl(item.videoUrl, spId || item.id)
 		return {
 			cardType: 'video',
 			id: item.feedId || ('vid-' + item.id),
-			speciesId: Number(item.speciesId !== undefined ? item.speciesId : item.id) || 0,
-			biomeKey: item.biomeKey || (item.habitatZone && item.habitatZone.key) || '',
+			speciesId: spId,
+			biomeKey: bKey,
 			title: item.title || item.name || '',
 			subtitle: item.subtitle || item.funFact || item.summary || '',
-			cover: resolveMediaUrl(item.cover || item.heroImage || item.thumb, item.id),
-			videoUrl: resolveSpeciesVideoUrl(item.videoUrl, item.id),
-			duration: item.duration || item.durationText || '00:05',
+			cover: resolveMediaUrl(item.cover || item.heroImage || item.thumb, spId || item.id),
+			videoUrl: vUrl,
+			duration: item.duration || item.durationText || '00:15',
 			groupName: item.groupName || '',
 			viewsText: item.viewsText || ''
 		}
