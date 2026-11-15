@@ -22,6 +22,7 @@ function resolveArticle(article, withSections) {
 	const relatedSpecies = kb.getSummariesByIds(article.relatedIds || [])
 	const base = {
 		id: article.id,
+		slug: article.slug || '',
 		title: article.title,
 		subtitle: article.subtitle,
 		category: article.category,
@@ -87,7 +88,7 @@ function videoCard(species) {
 		subtitle: desc,
 		cover: altImage,
 		videoUrl: summary.videoUrl,
-		durationText: species.videoDuration || '00:15',
+		durationText: summary.videoDuration || species.videoDuration || '00:15',
 		groupName: summary.groupName,
 		habitatZone: summary.habitatZone,
 		iucn: summary.iucn,
@@ -106,7 +107,7 @@ function biomeVideoCard(biome, index) {
 		subtitle: biome.subtitle || biome.intro || '',
 		cover: biome.coverImage,
 		videoUrl: biome.videoUrl,
-		durationText: biome.videoDuration || '00:48',
+		durationText: biome.durationText || biome.videoDuration || '00:48',
 		groupName: biome.badge || '群系纪录',
 		viewsText: ((index + 2) * 1.8).toFixed(1) + '万次观看'
 	}
@@ -117,6 +118,7 @@ function biomeCard(biome) {
 	return {
 		feedId: 'biome-' + biome.key,
 		cardType: 'biome',
+		id: 'biome-' + biome.key,
 		key: biome.key,
 		biomeKey: biome.key,
 		title: biome.name,
@@ -124,7 +126,7 @@ function biomeCard(biome) {
 		badge: biome.badge,
 		cover: biome.coverImage,
 		videoUrl: biome.videoUrl,
-		durationText: biome.videoDuration || '00:48',
+		durationText: biome.durationText || biome.videoDuration || '00:48',
 		speciesCount: biome.speciesCount,
 		metricPreview: firstMetric ? firstMetric.value : ''
 	}
@@ -135,6 +137,7 @@ function articleCard(article) {
 		feedId: 'art-' + article.id,
 		cardType: 'article',
 		id: article.id,
+		slug: article.slug || '',
 		title: article.title,
 		subtitle: article.summary,
 		category: article.category,
@@ -230,12 +233,15 @@ function buildFeedPool(tab, seed) {
 		// 群系奇观频道：首屏优先展示 5 大生物群系专题卡与群系纪录片，随后展示严格去重的各群系代表物种
 		const topBiomeCards = shuffleList(biomesList.map(biomeCard), 'biome-top:' + seed)
 		const topBiomeVideos = shuffleList(biomesList.map(biomeVideoCard), 'biome-vid:' + seed)
+		const biomeVideoCovers = new Set(topBiomeVideos.map((card) => card.cover))
 		const seenSpecies = new Set()
 		const repSpecies = []
 		for (const biome of biomesList) {
 			const speciesPage = kb.listBiomeSpecies(biome.key, { page: 1, pageSize: 10 })
 			;(speciesPage.list || []).forEach((summary) => {
 				if (!summary || seenSpecies.has(summary.id)) return
+				// 同屏去重：已经作为群系纪录片封面出现过的图片不再重复出现在物种卡
+				if (biomeVideoCovers.has(summary.heroImage)) return
 				const species = kb.getSpeciesById(summary.id)
 				if (species) {
 					seenSpecies.add(species.id)

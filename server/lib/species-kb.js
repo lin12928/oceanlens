@@ -288,6 +288,67 @@ function videoFileExists(filename) {
 	return mediaExists('videos/' + name)
 }
 
+/** 秒 → MM:SS */
+function formatDurationText(rawSeconds) {
+	const total = Math.max(0, Math.round(Number(rawSeconds) || 0))
+	const minutes = Math.floor(total / 60)
+	const seconds = total % 60
+	return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0')
+}
+
+/** MM:SS → 秒，解析失败返回 0 */
+function parseDurationText(text) {
+	const parts = String(text || '').split(':').map((item) => Number(item))
+	if (parts.length !== 2 || !parts.every((item) => Number.isFinite(item) && item >= 0)) return 0
+	return parts[0] * 60 + parts[1]
+}
+
+/** 读取可选的 server/seed/biome-videos.json；不存在/损坏时安全返回 {} */
+function readBiomeVideoMeta() {
+	try {
+		const file = path.join(config.SEED_DIR, 'biome-videos.json')
+		if (!fs.existsSync(file)) return {}
+		const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+		return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+	} catch (error) {
+		return {}
+	}
+}
+
+/**
+ * 群系长纪录片动态探测（兼容 WP14a 合入前后）：
+ * - 有 videos/biome-<key>.mp4 时优先使用，否则回退群系原有类群视频；
+ * - 时长/署名来自 biome-videos.json；未合入且回退旧短片时显示 00:05。
+ */
+function pickBiomeVideo(biome) {
+	const meta = readBiomeVideoMeta()
+	const entry = meta[biome.key] && typeof meta[biome.key] === 'object' ? meta[biome.key] : {}
+	const hasDoc = mediaExists('videos/biome-' + biome.key + '.mp4')
+
+	let durationSec = Number(entry.durationSec)
+	let videoDuration = String(entry.videoDuration || entry.durationText || '').trim()
+	if ((!Number.isFinite(durationSec) || durationSec <= 0) && videoDuration) {
+		durationSec = parseDurationText(videoDuration)
+	}
+	if (!Number.isFinite(durationSec) || durationSec <= 0) {
+		durationSec = hasDoc ? 48 : 5
+	}
+	if (!videoDuration) videoDuration = formatDurationText(durationSec)
+
+	const durationText = String(entry.durationText || videoDuration || '').trim() || formatDurationText(durationSec)
+	const videoSources = Array.isArray(entry.videoSources)
+		? entry.videoSources.filter(Boolean)
+		: []
+
+	return {
+		videoUrl: hasDoc ? '/media/videos/biome-' + biome.key + '.mp4' : biome.videoUrl,
+		durationSec: durationSec,
+		videoDuration: videoDuration,
+		durationText: durationText,
+		videoSources: videoSources
+	}
+}
+
 /**
  * 严格专种专片：只认 http(s) 外链、species.video 明确指向的非类群 mp4、或 <id>.mp4。
  * 已废除 <group>.mp4 与 ocean-default.mp4 兜底；没有专属视频的物种返回 ''。
@@ -387,6 +448,7 @@ function toSummary(species) {
 	const summary = species.summary || ''
 	const image = pickImage(species)
 	const heroImage = pickHeroImage(species)
+	const videoUrl = pickVideo(species)
 	return {
 		id: species.id,
 		name: species.name,
@@ -407,7 +469,8 @@ function toSummary(species) {
 		thumb: image,
 		heroImage: heroImage,
 		bigImage: heroImage,
-		videoUrl: pickVideo(species)
+		videoUrl: videoUrl,
+		videoDuration: String(species.videoDuration || (videoUrl ? '00:15' : ''))
 	}
 }
 
@@ -478,6 +541,9 @@ function toDetail(species) {
 		identifyTips: Array.isArray(species.identifyTips) ? species.identifyTips : [],
 		images: images,
 		videoUrl: pickVideo(species),
+		videoDuration: summary.videoDuration,
+		videoAuthor: String(species.videoAuthor || ''),
+		videoLicense: String(species.videoLicense || ''),
 		sources: Array.isArray(species.sources) ? species.sources : [],
 		updatedAt: species.updatedAt || '',
 		similarSpecies: resolveSimilar(species.similar),
@@ -1047,11 +1113,11 @@ const BIOMES = [
 ]
 
 const BIOME_ARTICLE_IDS = {
-	intertidal: [1, 6],
-	coastal_air: [3],
-	reef_shallow: [2],
-	pelagic_deep: [5],
-	fujian_coast: [4]
+	intertidal: [1, 6, 7, 11],
+	coastal_air: [3, 11, 12],
+	reef_shallow: [2, 8, 9],
+	pelagic_deep: [5, 8, 9, 10],
+	fujian_coast: [4, 7, 11]
 }
 
 function biomeRows(biome) {
@@ -1061,13 +1127,18 @@ function biomeRows(biome) {
 }
 
 function toPublicBiome(biome) {
+	const video = pickBiomeVideo(biome)
 	return {
 		key: biome.key,
 		name: biome.name,
 		subtitle: biome.subtitle,
 		badge: biome.badge,
 		coverImage: biome.coverImage,
-		videoUrl: biome.videoUrl,
+		videoUrl: video.videoUrl,
+		durationSec: video.durationSec,
+		videoDuration: video.videoDuration,
+		durationText: video.durationText,
+		videoSources: video.videoSources,
 		speciesCount: biomeRows(biome).length,
 		intro: biome.intro,
 		ttsText: biome.ttsText,
