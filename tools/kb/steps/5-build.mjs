@@ -5,10 +5,61 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { SEED_DIR, MEDIA_DIR, ROOT, ensureDir } from '../lib/env.mjs'
+import { execFileSync } from 'node:child_process'
+import { KB_DIR, SEED_DIR, MEDIA_DIR, ROOT, ensureDir } from '../lib/env.mjs'
 import { readOk } from '../lib/cache.mjs'
 import { GROUPS, IUCN, readSpeciesCsv, readLegacyAliases, groupOf } from '../lib/data.mjs'
 import { normalizeImageKey } from './2c-media-alt.mjs'
+
+function formatMmSs(sec) {
+	const total = Math.max(1, Math.round(Number(sec) || 0))
+	const mm = String(Math.floor(total / 60)).padStart(2, '0')
+	const ss = String(total % 60).padStart(2, '0')
+	return mm + ':' + ss
+}
+
+function probeVideoDurationText(videoPath) {
+	const raw = execFileSync(
+		'ffprobe',
+		['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', videoPath],
+		{ encoding: 'utf8' }
+	).trim()
+	return formatMmSs(parseFloat(raw))
+}
+
+let _videoManifestCache = { mtimeMs: -1, species: {} }
+
+function loadVideoManifest() {
+	const file = path.join(KB_DIR, 'videos-manifest.json')
+	if (!fs.existsSync(file)) return {}
+	try {
+		const mtimeMs = fs.statSync(file).mtimeMs
+		if (_videoManifestCache.mtimeMs !== mtimeMs) {
+			_videoManifestCache = {
+				mtimeMs,
+				species: JSON.parse(fs.readFileSync(file, 'utf8')).species || {},
+			}
+		}
+		return _videoManifestCache.species
+	} catch {
+		return {}
+	}
+}
+
+function buildSpeciesVideoFields(speciesId) {
+	const videoName = speciesId + '.mp4'
+	const videoPath = path.join(MEDIA_DIR, 'videos', videoName)
+	if (!fs.existsSync(videoPath)) {
+		return { video: '', videoDuration: '', videoAuthor: '', videoLicense: '' }
+	}
+	const meta = loadVideoManifest()[String(speciesId)] || {}
+	return {
+		video: videoName,
+		videoDuration: probeVideoDurationText(videoPath),
+		videoAuthor: String(meta.author || 'Wikimedia Commons'),
+		videoLicense: String(meta.license || 'CC0'),
+	}
+}
 
 function pad(n) {
 	return n < 10 ? '0' + n : '' + n
@@ -213,7 +264,7 @@ export function buildSpecies(speciesList) {
 			})),
 			sources,
 			updatedAt: today(),
-			video: fs.existsSync(path.join(MEDIA_DIR, 'videos', species.id + '.mp4')) ? (species.id + '.mp4') : ''
+			...buildSpeciesVideoFields(species.id)
 		})
 	}
 	return output.sort((a, b) => a.id - b.id)
