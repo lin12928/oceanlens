@@ -24,8 +24,13 @@
 				<view class="theater-stage">
 					<!-- 视频模式 -->
 					<video v-if="hasVideo && mediaMode === 'video'" class="hero-video" :src="detail.videoUrl"
-						:poster="detail.bigImage || detail.image" controls autoplay loop muted show-mute-btn object-fit="cover"
-						@play="onVideoPlay" @error="onVideoError"></video>
+						:poster="detail.bigImage || detail.image" controls autoplay loop :muted="videoMuted" show-mute-btn
+						object-fit="cover" @play="onVideoPlay" @error="onVideoError"></video>
+
+					<!-- 视频模式左下角轻巧原声开关（避开右上角切换胶囊与原生控件） -->
+					<view v-if="hasVideo && mediaMode === 'video'" class="video-audio" @click="toggleVideoMuted">
+						<text class="video-audio-text">{{ videoMuted ? '🔇 开启原声' : '🔊 原声' }}</text>
+					</view>
 
 					<!-- 图集模式 -->
 					<swiper v-else class="gallery-swiper" :current="currentImage" circular @change="onSwiperChange">
@@ -43,7 +48,7 @@
 					<!-- 毛玻璃切换胶囊：只有存在专属短片时才露出「生态视频」 -->
 					<view class="mode-capsule" v-if="hasVideo">
 						<view class="mode-pill" :class="{ active: mediaMode === 'video' }" @click="switchMode('video')">
-							🎬 生态视频
+							🎬 生态实拍{{ detail.videoDuration ? ' (' + detail.videoDuration + ')' : '' }}
 						</view>
 						<view class="mode-pill" :class="{ active: mediaMode === 'gallery' }" @click="switchMode('gallery')">
 							🖼️ 高清图集 ({{ galleryImages.length }})
@@ -54,6 +59,11 @@
 						<view class="dot" v-for="(img, index) in galleryImages" :key="index"
 							:class="{ active: index === currentImage }"></view>
 					</view>
+				</view>
+
+				<!-- 开源实拍署名：与图片署名同样严谨（Wikimedia Commons / CC 许可） -->
+				<view class="video-credit" v-if="hasVideo && (detail.videoAuthor || detail.videoLicense)">
+					<text class="video-credit-text">📽️ 实拍影像：{{ detail.videoAuthor || 'Wikimedia Commons' }} · {{ detail.videoLicense || 'CC 开放许可' }}</text>
 				</view>
 
 				<!-- 缩略图：2~4 张等分铺满整行（真机 7.jpg 的右侧黑底空洞），>=5 张退回横向胶片 -->
@@ -513,6 +523,8 @@
 				// 双模剧场：默认图集；有视频时用户可以切过去，视频报错自动退回
 				mediaMode: 'gallery',
 				videoFailed: false,
+				// 自动播放先静音（移动端策略），用户点一下开原声
+				videoMuted: true,
 				shareVisible: false,
 				scrolled: false,
 				iucnScale: IUCN_SCALE,
@@ -819,6 +831,11 @@
 			/** 视频开播：自动停掉正在朗读的语音，避免两路声音打架 */
 			onVideoPlay() {
 				stop()
+			},
+			/** 原声开关：开声音时先停语音讲解，两条音轨绝不同时响 */
+			toggleVideoMuted() {
+				this.videoMuted = !this.videoMuted
+				if (!this.videoMuted) stop()
 			},
 			/** 视频缺失或解码失败：平滑切回图集，不黑屏 */
 			onVideoError() {
@@ -2246,5 +2263,30 @@
 		color: #14304A;
 		word-break: break-all;
 		line-height: 1.45;
+	}
+	.video-audio {
+		position: absolute;
+		left: 20rpx;
+		bottom: 20rpx;
+		padding: 8rpx 18rpx;
+		border-radius: 999rpx;
+		background-color: rgba(7, 30, 46, 0.55);
+		border: 1rpx solid rgba(111, 211, 227, 0.5);
+	}
+
+	.video-audio-text {
+		font-size: 20rpx;
+		font-weight: 600;
+		color: #FFFFFF;
+	}
+
+	.video-credit {
+		padding: 10rpx 24rpx 12rpx;
+		background-color: #071E2E;
+	}
+
+	.video-credit-text {
+		font-size: 18rpx;
+		color: rgba(200, 236, 243, 0.6);
 	}
 </style>

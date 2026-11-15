@@ -191,18 +191,32 @@
 			<view class="modal-box" @click.stop>
 				<view class="modal-head">
 					<view class="modal-titles">
-						<text class="modal-title">{{ activeVideo.title }}</text>
+						<view class="modal-title-row">
+							<text class="modal-title">{{ activeVideo.title }}</text>
+							<text class="modal-duration">{{ activeVideo.duration || '00:15' }}</text>
+						</view>
 						<text class="modal-sub">{{ activeVideo.subtitle }}</text>
 					</view>
 					<text class="modal-close" @click="closeVideo">✕</text>
 				</view>
-				<video class="modal-video" :src="activeVideo.videoUrl" :poster="activeVideo.cover" controls autoplay loop muted
-					object-fit="cover" @error="onModalVideoError"></video>
+				<video class="modal-video" :src="activeVideo.videoUrl" :poster="activeVideo.cover" controls autoplay loop
+					:muted="modalMuted" object-fit="cover" @error="onModalVideoError"></video>
 				<view class="modal-foot">
-					<TtsButton v-if="activeVideo.readText" :tts-id="'feed-' + activeVideo.id" :text="activeVideo.readText"
-						label="语音解说" compact></TtsButton>
-					<view class="modal-enter" @click="goFromVideo">
-						<text>{{ activeVideo.speciesId ? '查看物种完整图鉴 →' : '进入群系专题馆 →' }}</text>
+					<view class="modal-source" v-if="activeVideo.videoAuthor || activeVideo.videoLicense">
+						<text class="modal-source-text">📽️ {{ activeVideo.videoAuthor || 'Wikimedia Commons' }} · {{ activeVideo.videoLicense || 'CC 开放许可' }}</text>
+					</view>
+					<view class="modal-actions">
+						<view class="modal-mute" @click="toggleModalMuted">
+							<text class="modal-mute-text">{{ modalMuted ? '🔇 开启声音' : '🔊 已开声音' }}</text>
+						</view>
+						<!-- 点语音解说时先把视频静音，避免两路声音打架 -->
+						<view @click="muteForTts">
+							<TtsButton v-if="activeVideo.readText" :tts-id="'feed-' + activeVideo.id" :text="activeVideo.readText"
+								label="语音解说" compact></TtsButton>
+						</view>
+						<view class="modal-enter" @click="goFromVideo">
+							<text>{{ activeVideo.speciesId ? '查看物种完整图鉴 →' : '进入群系专题馆 →' }}</text>
+						</view>
 					</view>
 				</view>
 			</view>
@@ -264,7 +278,9 @@
 				hasMore: true,
 				loading: true,
 				loadingMore: false,
-				activeVideo: null
+				activeVideo: null,
+				// 自动播放默认静音：移动端浏览器会拦截"有声自动播放"
+				modalMuted: true
 			}
 		},
 		computed: {
@@ -514,12 +530,16 @@
 					return
 				}
 				stop()
+				this.modalMuted = true
 				this.activeVideo = {
 					id: item.id,
 					title: item.title,
 					subtitle: item.subtitle,
 					cover: item.cover,
 					videoUrl: item.videoUrl,
+					duration: item.duration || item.videoDuration || '00:15',
+					videoAuthor: item.videoAuthor || '',
+					videoLicense: item.videoLicense || '',
 					speciesId: item.speciesId || 0,
 					biomeKey: item.biomeKey || '',
 					readText: item.subtitle ? item.title + '。' + item.subtitle : item.title
@@ -543,6 +563,15 @@
 					biomeKey: '',
 					readText: this.dailyTtsText
 				}
+			},
+			/** 一键原声：开声音时先停语音解说，两条音轨绝不同时响 */
+			toggleModalMuted() {
+				this.modalMuted = !this.modalMuted
+				if (!this.modalMuted) stop()
+			},
+			/** 点语音解说前先把视频静音 */
+			muteForTts() {
+				this.modalMuted = true
 			},
 			closeVideo() {
 				this.activeVideo = null
@@ -1511,5 +1540,50 @@
 		border: 1px solid rgba(8, 126, 139, 0.2);
 		padding: 3rpx 10rpx;
 		border-radius: 8rpx;
+	}
+	.modal-title-row {
+		display: flex;
+		align-items: center;
+		gap: 10rpx;
+	}
+
+	.modal-duration {
+		font-size: 19rpx;
+		font-weight: 600;
+		color: #CFF3F7;
+		background-color: rgba(111, 211, 227, 0.22);
+		border: 1rpx solid rgba(111, 211, 227, 0.4);
+		padding: 2rpx 10rpx;
+		border-radius: 8rpx;
+	}
+
+	.modal-source {
+		padding: 0 22rpx 8rpx;
+	}
+
+	.modal-source-text {
+		font-size: 17rpx;
+		color: rgba(200, 236, 243, 0.58);
+	}
+
+	.modal-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12rpx;
+	}
+
+	.modal-mute {
+		flex-shrink: 0;
+		padding: 10rpx 18rpx;
+		border-radius: 999rpx;
+		background-color: rgba(14, 140, 158, 0.28);
+		border: 1rpx solid rgba(111, 211, 227, 0.5);
+	}
+
+	.modal-mute-text {
+		font-size: 20rpx;
+		font-weight: 600;
+		color: #FFFFFF;
 	}
 </style>

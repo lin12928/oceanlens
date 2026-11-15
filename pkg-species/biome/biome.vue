@@ -10,7 +10,7 @@
 			<!-- 一、巨幕视频 / 头图 -->
 			<view class="hero">
 				<video v-if="playVideo" class="hero-video" :src="biome.videoUrl" :poster="biome.coverImage" controls
-					autoplay loop muted show-mute-btn object-fit="cover" @error="onVideoError"></video>
+					autoplay loop :muted="videoMuted" show-mute-btn object-fit="cover" @error="onVideoError"></video>
 				<image v-else class="hero-cover" :src="biome.coverImage" mode="aspectFill"></image>
 
 				<!-- 播放时遮罩与大字全部隐藏，绝不压住画面与进度条（真机 8.jpg） -->
@@ -20,8 +20,13 @@
 					<text class="hero-back-icon">‹</text>
 				</view>
 
-				<view class="hero-collapse" v-if="playVideo" @click="playVideo = false">
-					<text class="hero-collapse-text">✕ 收起视频</text>
+				<view class="hero-controls" v-if="playVideo">
+					<view class="hero-audio" @click="toggleMuted">
+						<text class="hero-audio-text">{{ videoMuted ? '🔇 开启原声' : '🔊 原声播放' }}</text>
+					</view>
+					<view class="hero-collapse" @click="playVideo = false">
+						<text class="hero-collapse-text">✕ 收起视频</text>
+					</view>
 				</view>
 
 				<view class="hero-body" v-if="!playVideo">
@@ -34,9 +39,9 @@
 					</view>
 					<view class="hero-actions">
 						<TtsButton :tts-id="'biome-' + biome.key" :text="biome.ttsText" label="群系语音导览"></TtsButton>
-						<view class="hero-play" @click="playVideo = true">
+						<view class="hero-play" @click="startPlayVideo">
 							<text class="hero-play-icon">▶</text>
-							<text>播放群系短片</text>
+							<text>播放群系实拍纪录片 ({{ biome.durationText || '00:48' }})</text>
 						</view>
 					</view>
 				</view>
@@ -52,6 +57,10 @@
 					<view class="info-meta">
 						<text class="info-pill">🐠 {{ biome.speciesCount }} 种收录</text>
 						<text class="info-pill">🌊 {{ biome.depthLabel }}</text>
+						<text class="info-pill">🎬 {{ biome.durationText || '00:48' }}</text>
+					</view>
+					<view class="info-credit" v-if="biome.videoSources && biome.videoSources.length">
+						<text class="info-credit-text">📽️ 实拍素材来源：Wikimedia Commons（{{ biome.videoSources[0].license || 'CC 开放许可' }}）</text>
 					</view>
 				</view>
 				<TtsButton :tts-id="'biome-' + biome.key" :text="biome.ttsText" label="语音导览" compact></TtsButton>
@@ -208,6 +217,11 @@
 				biome: null,
 				loading: true,
 				playVideo: false,
+				/**
+				 * 自动播放默认静音：移动端浏览器/WebView 会拦截"有声自动播放"，
+				 * 先静音起播、用户点一下再开原声，是行业通用做法。
+				 */
+				videoMuted: true,
 				iucnOptions: IUCN_OPTIONS,
 				iucn: '',
 				speciesList: [],
@@ -232,6 +246,20 @@
 			stop()
 		},
 		methods: {
+			/**
+			 * 原声开关。
+			 * 开声音时先停掉语音导览：两路声音同时响就是灾难。
+			 */
+			/** 进入播放态：先停语音导览，再静音起播 */
+			startPlayVideo() {
+				stop()
+				this.videoMuted = true
+				this.playVideo = true
+			},
+			toggleMuted() {
+				this.videoMuted = !this.videoMuted
+				if (!this.videoMuted) stop()
+			},
 			/**
 			 * 把群系文案拆成「普通 / 数字 / 保护 / 警示」片段，用 <text :class> 渲染。
 			 * 和详情页同一套思路：纯字符串切分，不拼 HTML。
@@ -822,14 +850,43 @@
 		color: #B0C0CE;
 	}
 	/* 播放态：右上角收起胶囊 */
-	.hero-collapse {
+	/* 播放态右上角控制区：原声开关 + 收起，并排不重叠 */
+	.hero-controls {
 		position: absolute;
 		right: 24rpx;
 		top: 60rpx;
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+	}
+
+	.hero-collapse {
 		padding: 8rpx 20rpx;
 		border-radius: 999rpx;
 		background-color: rgba(3, 12, 20, 0.62);
 		border: 1rpx solid rgba(255, 255, 255, 0.28);
+	}
+
+	.hero-audio {
+		padding: 8rpx 20rpx;
+		border-radius: 999rpx;
+		background-color: rgba(14, 140, 158, 0.72);
+		border: 1rpx solid rgba(111, 211, 227, 0.6);
+	}
+
+	.hero-audio-text {
+		font-size: 21rpx;
+		font-weight: 600;
+		color: #FFFFFF;
+	}
+
+	.info-credit {
+		margin-top: 6rpx;
+	}
+
+	.info-credit-text {
+		font-size: 17rpx;
+		color: rgba(200, 236, 243, 0.62);
 	}
 
 	.hero-collapse-text {

@@ -38,6 +38,7 @@
 						<view class="card-badge">{{ item.badge }}</view>
 						<view class="card-count">🐠 {{ item.speciesCount }} 种</view>
 					</view>
+					<view class="card-duration">🎬 实拍纪录片 · {{ item.durationText || '00:48' }}</view>
 					<view class="card-title-wrap">
 						<view class="card-name">{{ item.name }}</view>
 						<view class="card-sub">{{ item.subtitle }}</view>
@@ -564,5 +565,18 @@
 		text-align: center;
 		font-size: 20rpx;
 		color: #B0C0CE;
+	}
+	/* 纪录片时长徽章：左下角，强化“每个群系都有一部独立纪录长片”的仪式感 */
+	.card-duration {
+		position: absolute;
+		left: 24rpx;
+		bottom: 26rpx;
+		padding: 5rpx 16rpx;
+		border-radius: 999rpx;
+		background-color: rgba(3, 12, 20, 0.62);
+		border: 1rpx solid rgba(111, 211, 227, 0.45);
+		font-size: 18rpx;
+		font-weight: 600;
+		color: #CFF3F7;
 	}
 </style>
