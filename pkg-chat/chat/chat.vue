@@ -28,7 +28,41 @@
 				<view class="message-item" v-for="item in messageList" :key="item.id" :id="'msg-' + item.id" :class="item.type">
 					<view class="avatar">{{ item.type === 'user' ? '🧑' : '🐬' }}</view>
 					<view class="message-content">
-						<text v-if="item.content" class="message-text" :class="{ 'is-error': item.error, 'is-typing': item.typing }" selectable user-select>{{ item.content }}</text>
+						<!-- AI 长回答右上角：随时可点播/停止，不用滚到底部 -->
+						<view class="bubble-tts" v-if="item.type === 'ai' && item.content && !item.error && !item.welcome">
+							<TtsButton compact :tts-id="'chat-' + item.id" :text="item.content" label="朗读" :title="'AI 回答'"></TtsButton>
+						</view>
+
+						<!-- 思考过程：生成中自动展开，正文出来后自动折叠 -->
+						<view class="thinking-card" v-if="item.type === 'ai' && (item.reasoning || item.statusText) && !item.error">
+							<view class="thinking-head" @click="toggleThinking(item)">
+								<text class="thinking-title">💭 思考过程</text>
+								<text class="thinking-toggle">{{ item.thinkingOpen ? '收起 ▲' : '展开 ▼' }}</text>
+							</view>
+							<text class="thinking-status" v-if="item.statusText">{{ item.statusText }}</text>
+							<text class="thinking-body" v-if="item.thinkingOpen && item.reasoning" selectable>{{ item.reasoning }}</text>
+						</view>
+
+						<!-- AI 正文走轻量 Markdown 渲染；用户消息、错误信息保持纯文本 -->
+						<view v-if="item.type === 'ai' && item.mdBlocks && item.mdBlocks.length && !item.error"
+							class="message-text md-body" :class="{ 'is-typing': item.typing }">
+							<block v-for="(block, bi) in item.mdBlocks" :key="'md' + bi">
+								<text v-if="block.type === 'h'" class="md-h" selectable>
+									<text v-for="(seg, si) in block.segments" :key="'hs' + si" :class="{ 'md-bold': seg.bold }">{{ seg.text }}</text>
+								</text>
+								<view v-else-if="block.type === 'li'" class="md-li">
+									<text class="md-dot">•</text>
+									<text class="md-li-text" selectable>
+										<text v-for="(seg, si) in block.segments" :key="'ls' + si" :class="{ 'md-bold': seg.bold }">{{ seg.text }}</text>
+									</text>
+								</view>
+								<text v-else class="md-p" selectable>
+									<text v-for="(seg, si) in block.segments" :key="'ps' + si" :class="{ 'md-bold': seg.bold }">{{ seg.text }}</text>
+								</text>
+							</block>
+						</view>
+
+						<text v-else-if="item.content" class="message-text" :class="{ 'is-error': item.error, 'is-typing': item.typing }" selectable user-select>{{ item.content }}</text>
 						<text v-else-if="item.stopped" class="message-text stopped-text">已停止</text>
 						<!-- 知识库引用：AI 回答里提到的词条，点卡片直接进详情 -->
 						<view v-if="item.refs && item.refs.length" class="refs-block">
@@ -51,7 +85,7 @@
 							<text v-if="item.stopped && item.content" class="stopped-tag">已停止</text>
 							<text class="message-time">{{ item.createTime }}</text>
 							<TtsButton v-if="item.type === 'ai' && item.content && !item.error && !item.welcome" compact
-								:tts-id="'chat-' + item.id" :text="item.content" label="朗读"></TtsButton>
+								:tts-id="'chat-' + item.id" :text="item.content" label="朗读" :title="'AI 回答'"></TtsButton>
 						</view>
 						<view v-if="item.error" class="error-actions">
 							<text class="error-link" @click="retry(item)">重试</text>
@@ -70,10 +104,18 @@
 				<view class="list-pad"></view>
 			</scroll-view>
 
+			<!-- 全局朗读控制条：吸在输入栏上方，长回答滚到哪儿都能暂停/重听/停止 -->
+			<TtsFloatBar :bottom="kbBottomPad > 0 ? kbBottomPad + 96 : 96"></TtsFloatBar>
+
 			<!-- 建议问题：只在没聊过时出现 -->
 			<view v-if="showSuggest" class="suggest-bar">
-				<text class="suggest-label">试试问我：</text>
-				<view class="suggest-chip" v-for="(q, index) in suggestions" :key="index" @click="useSuggestion(q)">{{ q }}</view>
+				<view class="suggest-head">
+					<text class="suggest-label">试试问我：</text>
+					<view class="suggest-refresh" @click="rotateSuggestions">↻ 换一批</view>
+				</view>
+				<view class="suggest-list">
+					<view class="suggest-chip" v-for="(q, index) in suggestions" :key="index" @click="useSuggestion(q)">{{ q }}</view>
+				</view>
 			</view>
 
 			<!-- 未登录内测算力门禁引导条 -->
@@ -417,7 +459,7 @@
 			protocol: 'openai', // 'openai' | 'anthropic'
 			baseUrl: 'https://api.deepseek.com/v1'
 		},
-		hostedModel: 'glm-5.3',
+		hostedModel: 'deepseek-v4.1-flash',
 		customModel: 'deepseek-chat',
 		customModelInput: '',
 		enableRag: true,
@@ -441,7 +483,7 @@
 
 		// 彻底隔离 hostedModel 与 customModel，杜绝 deepseek-chat 污染云端托管
 		if (saved.hostedModel) {
-			base.hostedModel = HOSTED_WHITELIST.includes(saved.hostedModel) ? saved.hostedModel : 'glm-5.3'
+			base.hostedModel = HOSTED_WHITELIST.includes(saved.hostedModel) ? saved.hostedModel : 'deepseek-v4.1-flash'
 		} else if (saved.model && HOSTED_WHITELIST.includes(saved.model)) {
 			base.hostedModel = saved.model
 		} else {
@@ -506,13 +548,26 @@
 				wsStatus: 'closed',
 				wasLoggedIn: false,
 				pendingAsk: '',
-				suggestions: [
+				// 16 条高频科普问题，每次只展示 4 条，点「换一批」轮换
+				quickPool: [
 					'藤壶为什么粘在礁石上不会掉？',
 					'寄居蟹为什么要一直换壳？',
 					'珊瑚到底是动物还是植物？',
+					'珊瑚白化到底是怎么发生的？',
 					'黑脸琵鹭为什么被列为濒危？',
-					'中华白海豚为什么是粉红色的？'
-				]
+					'中华白海豚主要分布在哪些海域？',
+					'蓝环章鱼咬伤后该怎么急救？',
+					'红树林为什么能在咸水里活？',
+					'大白鲨和鲸鲨有什么区别？',
+					'水母蜇伤后第一时间该怎么做？',
+					'中国鲎为什么被称为活化石？',
+					'海龟为什么会把塑料当成水母吃？',
+					'潮间带的藤壶和牡蛎怎么抢地盘？',
+					'鲸落为什么被称为深海绿洲？',
+					'赶海时哪些螺和蟹不能随便抓？',
+					'福建沿海常见的大黄鱼为什么越来越少？'
+				],
+				suggestionOffset: 0
 			}
 		},
 		computed: {
@@ -536,7 +591,7 @@
 				if (this.config.providerMode === 'custom') {
 					return this.config.customModelInput || this.config.customModel || 'deepseek-chat'
 				}
-				return this.config.hostedModel || 'glm-5.3'
+				return this.config.hostedModel || 'deepseek-v4.1-flash'
 			},
 			currentModelList() {
 				if (this.config.providerMode === 'custom') {
@@ -583,6 +638,18 @@
 			},
 			showSuggest() {
 				return this.messageList.filter((item) => item.type === 'user').length === 0
+			},
+			/** 从 16 条池子按 offset 取 4 条轮换展示 */
+			suggestions() {
+				const pool = this.quickPool || []
+				if (!pool.length) return []
+				const size = 4
+				const start = this.suggestionOffset % pool.length
+				const list = []
+				for (let i = 0; i < size; i++) {
+					list.push(pool[(start + i) % pool.length])
+				}
+				return list
 			},
 			echoPreview() {
 				return this.echo(String(this.inputText).trim() || '我是一条消息')
@@ -674,6 +741,7 @@
 			}
 		},
 		onHide() {
+			// 离开对话页立即停播，杜绝"退出页面还在念"
 			stopTts()
 		},
 		onUnload() {
@@ -992,8 +1060,62 @@
 				if (style === 'question') return '你是说「' + text + '」吗？'
 				return text
 			},
+			/**
+			 * 轻量安全 Markdown 解析。
+			 *
+			 * 只认三种最常用的语法：`## 标题`、`- 列表`、`**加粗**`。
+			 * 输出的是「块 + 片段」结构，模板用 <text :class> 渲染，
+			 * 全程不拼 innerHTML —— 回答来自大模型，任何 HTML 拼接都是 XSS 风险。
+			 */
+			parseMarkdown(text) {
+				const source = String(text || '')
+				if (!source) return []
+				const lines = source.split('\n')
+				const blocks = []
+				lines.forEach((rawLine) => {
+					const line = rawLine.replace(/\r$/, '').trim()
+					if (!line) return
+					if (/^#{2,4}\s+/.test(line)) {
+						blocks.push({ type: 'h', segments: this.parseInline(line.replace(/^#{2,4}\s+/, '')) })
+						return
+					}
+					if (/^[-*]\s+/.test(line)) {
+						blocks.push({ type: 'li', segments: this.parseInline(line.replace(/^[-*]\s+/, '')) })
+						return
+					}
+					blocks.push({ type: 'p', segments: this.parseInline(line) })
+				})
+				return blocks
+			},
+			/** 行内加粗：`**xxx**` → 片段数组，其余原样 */
+			parseInline(line) {
+				const text = String(line || '')
+				const segments = []
+				const regex = /\*\*([^*]+)\*\*/g
+				let last = 0
+				let match = regex.exec(text)
+				while (match) {
+					if (match.index > last) segments.push({ text: text.slice(last, match.index), bold: false })
+					segments.push({ text: match[1], bold: true })
+					last = match.index + match[0].length
+					match = regex.exec(text)
+				}
+				if (last < text.length) segments.push({ text: text.slice(last), bold: false })
+				return segments.length ? segments : [{ text: text, bold: false }]
+			},
+			/** 思考卡片展开/收起 */
+			toggleThinking(item) {
+				if (!item) return
+				item.thinkingOpen = !item.thinkingOpen
+			},
 			useSuggestion(question) {
 				this.inputText = question
+			},
+			/** ↻ 换一批：轮换 4 条，带动画的是快捷胶囊本身，这里只挪下标 */
+			rotateSuggestions() {
+				const total = (this.quickPool || []).length
+				if (!total) return
+				this.suggestionOffset = (this.suggestionOffset + 4) % total
 			},
 
 			/* ================= 发送 / 停止 ================= */
@@ -1135,6 +1257,28 @@
 					this._wsFallbackTimer = null
 				}
 
+				if (type === 'status') {
+					// 后端阶段提示：正在检索知识库 / 正在思考
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						item.statusText = String(frame.text || frame.message || frame.stage || '').trim()
+						this.scrollToBottom('msg-' + item.id)
+					}
+					return
+				}
+
+				if (type === 'reasoning') {
+					// 思考过程：累积到气泡上方的折叠卡片里
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						const piece = String(frame.delta || frame.content || frame.text || '')
+						if (piece) item.reasoning = (item.reasoning || '') + piece
+						item.thinkingOpen = true
+						this.scrollToBottom('msg-' + item.id)
+					}
+					return
+				}
+
 				if (type === 'refs') {
 					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
 					if (item) {
@@ -1147,6 +1291,8 @@
 				if (type === 'delta') {
 					const delta = frame.content || ''
 					if (!delta) return
+					const target = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (target && !target.content) target.statusText = 'DeepSeek 正在组织回答…'
 					this._pendingDelta = (this._pendingDelta || '') + delta
 					if (!this._throttleTimer) {
 						this._throttleTimer = setInterval(() => {
@@ -1167,6 +1313,8 @@
 						if (frame.reply && !item.content) {
 							item.content = frame.reply
 						}
+						item.mdBlocks = this.parseMarkdown(item.content)
+						item.statusText = ''
 						if (frame.refs && (!item.refs || !item.refs.length)) {
 							item.refs = this.normalizeRefs(frame.refs)
 						}
@@ -1243,6 +1391,9 @@
 				if (item) {
 					item.content = (item.content || '') + chunk
 					item.typing = true
+					// 正文一开始输出，思考卡片自动折叠，正文优先
+					item.thinkingOpen = false
+					item.mdBlocks = this.parseMarkdown(item.content)
 					this.scrollToBottom('msg-' + item.id)
 				}
 			},
@@ -1253,8 +1404,15 @@
 					this._pendingDelta = ''
 					this.requesting = true
 
-					// 立即挂载 AI 专属气泡，展示思考与流式吐字状态
-					const targetId = this.pushMessage('ai', '', { typing: true, refs: [] })
+					// 立即挂载 AI 专属气泡，展示思考与流式吐字状态。
+					// 后端若没有下发 status 消息，就用本地阶段文案兜底，
+					// 保证"先看到正在检索 → 再看到正文"的节奏始终存在。
+					const targetId = this.pushMessage('ai', '', {
+						typing: true,
+						refs: [],
+						statusText: '正在检索海洋图鉴知识库…',
+						thinkingOpen: true
+					})
 					this._currentWsTargetMsgId = targetId
 					this.typingId = targetId
 					this.typing = false
@@ -2512,4 +2670,123 @@
 		color: #14304A;
 	}
 
+	.suggest-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 4rpx 8rpx;
+	}
+
+	.suggest-refresh {
+		font-size: 21rpx;
+		font-weight: 600;
+		color: #087E8B;
+		background-color: #E8F7FA;
+		border: 1rpx solid rgba(8, 126, 139, 0.22);
+		padding: 4rpx 16rpx;
+		border-radius: 999rpx;
+	}
+
+	.suggest-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12rpx;
+	}
+	/* ================= 气泡右上角朗读入口 ================= */
+	.message-content {
+		position: relative;
+	}
+
+	.bubble-tts {
+		position: absolute;
+		right: 0;
+		top: -6rpx;
+		z-index: 3;
+		transform: scale(0.92);
+		transform-origin: right top;
+	}
+
+	/* ================= 思考过程折叠卡 ================= */
+	.thinking-card {
+		margin: 4rpx 0 10rpx;
+		padding: 14rpx 16rpx;
+		border-radius: 14rpx;
+		background-color: rgba(232, 247, 250, 0.9);
+		border: 1rpx solid rgba(8, 126, 139, 0.18);
+	}
+
+	.thinking-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.thinking-title {
+		font-size: 21rpx;
+		font-weight: 700;
+		color: #087E8B;
+	}
+
+	.thinking-toggle {
+		font-size: 19rpx;
+		color: #5A7C86;
+	}
+
+	.thinking-status {
+		display: block;
+		margin-top: 8rpx;
+		font-size: 20rpx;
+		color: #3E6B78;
+	}
+
+	.thinking-body {
+		display: block;
+		margin-top: 8rpx;
+		font-size: 20rpx;
+		line-height: 1.6;
+		color: #5A7C86;
+		white-space: pre-wrap;
+	}
+
+	/* ================= 轻量 Markdown 排版 ================= */
+	.md-body {
+		white-space: normal;
+	}
+
+	.md-h {
+		display: block;
+		margin: 10rpx 0 6rpx;
+		font-size: 28rpx;
+		font-weight: 700;
+		color: #0A2438;
+	}
+
+	.md-p {
+		display: block;
+		margin: 6rpx 0;
+		line-height: 1.7;
+	}
+
+	.md-li {
+		display: flex;
+		align-items: flex-start;
+		margin: 6rpx 0;
+	}
+
+	.md-dot {
+		width: 22rpx;
+		flex-shrink: 0;
+		color: #0E8C9E;
+		font-weight: 700;
+	}
+
+	.md-li-text {
+		flex: 1;
+		line-height: 1.7;
+	}
+
+	.md-bold {
+		font-weight: 700;
+		color: #0A2438;
+	}
 </style>

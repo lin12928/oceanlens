@@ -30,12 +30,15 @@
 			ttsId: { type: String, required: true },
 			text: { type: String, default: '' },
 			label: { type: String, default: '语音讲解' },
-			compact: { type: Boolean, default: false }
+			compact: { type: Boolean, default: false },
+			/** 播报标题：悬浮控制条左上方展示（物种名 / 文章标题 / "AI 回答"） */
+			title: { type: String, default: '' }
 		},
 		data() {
 			return {
 				activeId: '',
 				playing: false,
+				paused: false,
 				loading: false,
 				unsubscribe: null
 			}
@@ -47,12 +50,16 @@
 			isPlaying() {
 				return this.isActive && this.playing
 			},
+			isPaused() {
+				return this.isActive && this.paused
+			},
 			showLabel() {
 				// 紧凑模式也保留文案：气泡旁的「朗读」必须一眼能看到
 				return !!this.displayLabel
 			},
 			displayLabel() {
 				if (this.isActive && this.loading) return '准备中…'
+				if (this.isActive && this.paused) return '已暂停'
 				if (this.isActive && this.playing) return '停止播报'
 				return this.label
 			}
@@ -61,6 +68,7 @@
 			this.unsubscribe = subscribe((state) => {
 				this.activeId = state.activeId
 				this.playing = state.playing
+				this.paused = state.paused
 				this.loading = state.loading
 			})
 		},
@@ -84,7 +92,7 @@
 					uni.showToast({ title: '暂无可朗读的内容', icon: 'none' })
 					return
 				}
-				toggle(this.ttsId, this.text)
+				toggle(this.ttsId, this.text, this.title)
 			}
 		}
 	}

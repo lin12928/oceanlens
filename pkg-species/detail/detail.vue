@@ -12,6 +12,9 @@
 		</view>
 		<view class="nav-spacer" :style="{ height: (statusBarHeight + 44) + 'px' }"></view>
 
+		<!-- 全局朗读控制条：吸在导航栏下方，长页面滚到哪里都能暂停/重听/停止 -->
+		<TtsFloatBar :top="statusBarHeight + 56"></TtsFloatBar>
+
 		<!-- 加载态：详情骨架屏 -->
 		<SkeletonList v-if="!detail && loading" :count="1" variant="detail"></SkeletonList>
 
@@ -117,7 +120,7 @@
 					</view>
 
 					<view class="tts-row">
-						<TtsButton :tts-id="'detail-' + detail.id" :text="ttsSummaryText" label="语音讲解"></TtsButton>
+						<TtsButton :tts-id="'detail-' + detail.id" :text="ttsSummaryText" label="语音讲解" :title="detail.name"></TtsButton>
 						<text class="tts-tip">离开本页会自动停止播报</text>
 					</view>
 				</view>

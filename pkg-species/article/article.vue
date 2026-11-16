@@ -15,13 +15,16 @@
 			</view>
 		</view>
 
+		<!-- 全局朗读控制条：长文阅读时吸顶（本页为默认导航，52px 让开原生标题栏） -->
+		<TtsFloatBar :top="52"></TtsFloatBar>
+
 		<view class="body-wrap" v-if="article">
 			<!-- 导语引言框 + 听全文 -->
 			<view class="lead-card">
 				<view class="lead-quote">“</view>
 				<view class="lead-text">{{ article.lead }}</view>
 				<view class="lead-actions">
-					<TtsButton :tts-id="'article-' + article.id" :text="articleTtsText" label="听全文"></TtsButton>
+					<TtsButton :tts-id="'article-' + article.id" :text="articleTtsText" :title="article.title" label="听全文"></TtsButton>
 					<text class="lead-tip">语音由设备合成，离线也能听</text>
 				</view>
 			</view>
