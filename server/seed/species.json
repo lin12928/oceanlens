@@ -115,8 +115,11 @@
         "url": "https://www.wikidata.org/wiki/Q174199"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "1.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "1.mp4",
+    "videoDuration": "00:05",
+    "videoAuthor": "OceanLens 科普媒体库（过渡参考）",
+    "videoLicense": "内部合成参考"
   },
   {
     "id": 2,
@@ -238,8 +241,11 @@
         "url": "https://www.wikidata.org/wiki/Q42196"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "2.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "2.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Blagoj Klincharski",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 3,
@@ -359,8 +365,11 @@
         "url": "https://www.wikidata.org/wiki/Q713853"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "3.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "3.mp4",
+    "videoDuration": "00:05",
+    "videoAuthor": "OceanLens 科普媒体库（过渡参考）",
+    "videoLicense": "内部合成参考"
   },
   {
     "id": 4,
@@ -469,8 +478,11 @@
         "url": "https://www.wikidata.org/wiki/Q22286308"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 5,
@@ -579,8 +591,11 @@
         "url": "https://www.wikidata.org/wiki/Q81214"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 6,
@@ -698,8 +713,11 @@
         "url": "https://www.wikidata.org/wiki/Q26843"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "6.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "6.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Fair Projects",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 7,
@@ -817,8 +835,11 @@
         "url": "https://www.wikidata.org/wiki/Q132905"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "7.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "7.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Adam Fish",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 8,
@@ -931,8 +952,11 @@
         "url": "https://www.wikidata.org/wiki/Q179154"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "8.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "National Park Service",
+    "videoLicense": "CC0"
   },
   {
     "id": 9,
@@ -1049,8 +1073,11 @@
         "url": "https://www.wikidata.org/wiki/Q179020"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 10,
@@ -1162,8 +1189,11 @@
         "url": "https://www.wikidata.org/wiki/Q201808"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 11,
@@ -1271,8 +1301,11 @@
         "url": "https://www.wikidata.org/wiki/Q207114"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "11.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Edoddridge",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 12,
@@ -1378,8 +1411,11 @@
         "url": "https://www.wikidata.org/wiki/Q208132"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "12.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Ricardo Fernandes",
+    "videoLicense": "CC BY-SA 3.0"
   },
   {
     "id": 13,
@@ -1487,8 +1523,11 @@
         "url": "https://www.wikidata.org/wiki/Q735210"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 14,
@@ -1597,8 +1636,11 @@
         "url": "https://www.wikidata.org/wiki/Q221056"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 15,
@@ -1704,8 +1746,11 @@
         "url": "https://www.wikidata.org/wiki/Q494968"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 16,
@@ -1811,8 +1856,11 @@
         "url": "https://www.wikidata.org/wiki/Q379732"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "16.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "yaquina",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 17,
@@ -1918,8 +1966,11 @@
         "url": "https://www.wikidata.org/wiki/Q40994"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 18,
@@ -2025,8 +2076,11 @@
         "url": "https://www.wikidata.org/wiki/Q431981"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "18.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "brigachtal",
+    "videoLicense": "CC0"
   },
   {
     "id": 19,
@@ -2132,8 +2186,11 @@
         "url": "https://www.wikidata.org/wiki/Q27370"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "19.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Neil Rickards",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 20,
@@ -2241,8 +2298,11 @@
         "url": "https://www.wikidata.org/wiki/Q203208"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 21,
@@ -2348,8 +2408,11 @@
         "url": "https://www.wikidata.org/wiki/Q41407"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "21.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Missvain",
+    "videoLicense": "CC BY 4.0"
   },
   {
     "id": 22,
@@ -2457,8 +2520,11 @@
         "url": "https://www.wikidata.org/wiki/Q33609"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 23,
@@ -2576,8 +2642,11 @@
         "url": "https://www.wikidata.org/wiki/Q129026"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "23.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "23.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Gremly Media",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 24,
@@ -2685,8 +2754,11 @@
         "url": "https://www.wikidata.org/wiki/Q188212"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "24.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Christian Townsend",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 25,
@@ -2802,8 +2874,11 @@
         "url": "https://www.wikidata.org/wiki/Q321976"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "25.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "25.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "NiTeChiLLeR",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 26,
@@ -2919,8 +2994,11 @@
         "url": "https://www.wikidata.org/wiki/Q80378"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "26.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "26.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "WIDTTF [1]",
+    "videoLicense": "CC BY-SA 2.0"
   },
   {
     "id": 27,
@@ -3030,8 +3108,11 @@
         "url": "https://www.wikidata.org/wiki/Q192158"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 28,
@@ -3145,8 +3226,11 @@
         "url": "https://www.wikidata.org/wiki/Q499461"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 29,
@@ -3258,8 +3342,11 @@
         "url": "https://www.wikidata.org/wiki/Q757353"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "29.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Mark Pfleghar",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 30,
@@ -3367,8 +3454,11 @@
         "url": "https://www.wikidata.org/wiki/Q163523"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "30.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "EMMA TOLMIE",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 31,
@@ -3476,8 +3566,11 @@
         "url": "https://www.wikidata.org/wiki/Q125236"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "31.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "John Sanders",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 32,
@@ -3586,8 +3679,11 @@
         "url": "https://www.wikidata.org/wiki/Q212694"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 33,
@@ -3695,8 +3791,11 @@
         "url": "https://www.wikidata.org/wiki/Q28875"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 34,
@@ -3802,8 +3901,11 @@
         "url": "https://www.wikidata.org/wiki/Q28776833"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 35,
@@ -3897,8 +3999,11 @@
         "url": "https://www.wikidata.org/wiki/Q4668667"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 36,
@@ -4006,8 +4111,11 @@
         "url": "https://www.wikidata.org/wiki/Q655565"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "36.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 37,
@@ -4099,8 +4207,11 @@
         "url": "https://www.wikidata.org/wiki/Q1049891"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 38,
@@ -4217,8 +4328,11 @@
         "url": "https://www.wikidata.org/wiki/Q1126155"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "38.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "38.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "LenaWild",
+    "videoLicense": "CC BY-SA 3.0"
   },
   {
     "id": 39,
@@ -4326,8 +4440,11 @@
         "url": "https://www.wikidata.org/wiki/Q2633511"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 40,
@@ -4435,8 +4552,11 @@
         "url": "https://www.wikidata.org/wiki/Q580920"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "40.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 41,
@@ -4546,8 +4666,11 @@
         "url": "https://www.wikidata.org/wiki/Q2781521"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 42,
@@ -4653,8 +4776,11 @@
         "url": "https://www.wikidata.org/wiki/Q1072528"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 43,
@@ -4763,8 +4889,11 @@
         "url": "https://www.wikidata.org/wiki/Q1139971"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 44,
@@ -4870,8 +4999,11 @@
         "url": "https://www.wikidata.org/wiki/Q2291088"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 45,
@@ -4977,8 +5109,11 @@
         "url": "https://www.wikidata.org/wiki/Q1186232"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 46,
@@ -5086,8 +5221,11 @@
         "url": "https://www.wikidata.org/wiki/Q1140081"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 47,
@@ -5196,8 +5334,11 @@
         "url": "https://www.wikidata.org/wiki/Q847747"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 48,
@@ -5303,8 +5444,11 @@
         "url": "https://www.wikidata.org/wiki/Q672389"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 49,
@@ -5413,8 +5557,11 @@
         "url": "https://www.wikidata.org/wiki/Q234014"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "49.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 50,
@@ -5525,8 +5672,11 @@
         "url": "https://www.wikidata.org/wiki/Q465261"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 51,
@@ -5635,8 +5785,11 @@
         "url": "https://www.wikidata.org/wiki/Q833940"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 52,
@@ -5742,8 +5895,11 @@
         "url": "https://www.wikidata.org/wiki/Q887029"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 53,
@@ -5852,8 +6008,11 @@
         "url": "https://www.wikidata.org/wiki/Q1766955"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 54,
@@ -5961,8 +6120,11 @@
         "url": "https://www.wikidata.org/wiki/Q269781"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 55,
@@ -6070,8 +6232,11 @@
         "url": "https://www.wikidata.org/wiki/Q694527"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 56,
@@ -6182,8 +6347,11 @@
         "url": "https://www.wikidata.org/wiki/Q164327"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 57,
@@ -6303,8 +6471,11 @@
         "url": "https://www.wikidata.org/wiki/Q192285"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "57.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "57.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Nesnad",
+    "videoLicense": "CC BY 4.0"
   },
   {
     "id": 58,
@@ -6412,8 +6583,11 @@
         "url": "https://www.wikidata.org/wiki/Q1065355"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 59,
@@ -6525,8 +6699,11 @@
         "url": "https://www.wikidata.org/wiki/Q1151311"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 60,
@@ -6640,8 +6817,11 @@
         "url": "https://www.wikidata.org/wiki/Q1374240"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 61,
@@ -6751,8 +6931,11 @@
         "url": "https://www.wikidata.org/wiki/Q846950"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 62,
@@ -6861,8 +7044,11 @@
         "url": "https://www.wikidata.org/wiki/Q13403032"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 63,
@@ -6972,8 +7158,11 @@
         "url": "https://www.wikidata.org/wiki/Q516676"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 64,
@@ -7092,8 +7281,11 @@
         "url": "https://www.wikidata.org/wiki/Q867673"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 65,
@@ -7201,8 +7393,11 @@
         "url": "https://www.wikidata.org/wiki/Q703335"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 66,
@@ -7304,8 +7499,11 @@
         "url": "https://www.wikidata.org/wiki/Q2634226"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 67,
@@ -7435,8 +7633,11 @@
         "url": "https://www.wikidata.org/wiki/Q1196387"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 68,
@@ -7544,8 +7745,11 @@
         "url": "https://www.wikidata.org/wiki/Q10398535"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 69,
@@ -7661,8 +7865,11 @@
         "url": "https://www.wikidata.org/wiki/Q199458"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "69.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "69.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Piyush Kumar",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 70,
@@ -7771,8 +7978,11 @@
         "url": "https://www.wikidata.org/wiki/Q182599"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 71,
@@ -7895,8 +8105,11 @@
         "url": "https://www.wikidata.org/wiki/Q203538"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "71.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 72,
@@ -8008,8 +8221,11 @@
         "url": "https://www.wikidata.org/wiki/Q192095"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "72.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Robert Davenport",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 73,
@@ -8115,8 +8331,11 @@
         "url": "https://www.wikidata.org/wiki/Q120043"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 74,
@@ -8222,8 +8441,11 @@
         "url": "https://www.wikidata.org/wiki/Q282385"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 75,
@@ -8329,8 +8551,11 @@
         "url": "https://www.wikidata.org/wiki/Q2355580"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 76,
@@ -8441,8 +8666,11 @@
         "url": "https://www.wikidata.org/wiki/Q208796"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "76.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Nobsch",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 77,
@@ -8562,8 +8790,11 @@
         "url": "https://www.wikidata.org/wiki/Q161829"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "77.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "77.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Discovering Antarctica",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 78,
@@ -8681,8 +8912,11 @@
         "url": "https://www.wikidata.org/wiki/Q131709"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "78.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "78.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Nesnad",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 79,
@@ -8799,8 +9033,11 @@
         "url": "https://www.wikidata.org/wiki/Q494544"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "79.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "79.mp4",
+    "videoDuration": "00:05",
+    "videoAuthor": "OceanLens 科普媒体库（过渡参考）",
+    "videoLicense": "内部合成参考"
   },
   {
     "id": 80,
@@ -8908,8 +9145,11 @@
         "url": "https://www.wikidata.org/wiki/Q457267"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 81,
@@ -9015,8 +9255,11 @@
         "url": "https://www.wikidata.org/wiki/Q26685"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "81.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Nesnad",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 82,
@@ -9122,8 +9365,11 @@
         "url": "https://www.wikidata.org/wiki/Q934841"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "82.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "USFWS - Pacific Region",
+    "videoLicense": "CC0"
   },
   {
     "id": 83,
@@ -9229,8 +9475,11 @@
         "url": "https://www.wikidata.org/wiki/Q28236"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 84,
@@ -9338,8 +9587,11 @@
         "url": "https://www.wikidata.org/wiki/Q18866"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 85,
@@ -9456,8 +9708,11 @@
         "url": "https://www.wikidata.org/wiki/Q651361"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "85.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "85.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Ericsfr",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 86,
@@ -9563,8 +9818,11 @@
         "url": "https://www.wikidata.org/wiki/Q2285607"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 87,
@@ -9672,8 +9930,11 @@
         "url": "https://www.wikidata.org/wiki/Q780352"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 88,
@@ -9779,8 +10040,11 @@
         "url": "https://www.wikidata.org/wiki/Q1870469"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 89,
@@ -9886,8 +10150,11 @@
         "url": "https://www.wikidata.org/wiki/Q2129566"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 90,
@@ -10003,8 +10270,11 @@
         "url": "https://www.wikidata.org/wiki/Q13429441"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 91,
@@ -10112,8 +10382,11 @@
         "url": "https://www.wikidata.org/wiki/Q1123809"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 92,
@@ -10219,8 +10492,11 @@
         "url": "https://www.wikidata.org/wiki/Q13537131"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 93,
@@ -10326,8 +10602,11 @@
         "url": "https://www.wikidata.org/wiki/Q139053"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 94,
@@ -10431,8 +10710,11 @@
         "url": "https://www.wikidata.org/wiki/Q2577502"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 95,
@@ -10546,8 +10828,11 @@
         "url": "https://www.wikidata.org/wiki/Q11282677"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 96,
@@ -10655,8 +10940,11 @@
         "url": "https://www.wikidata.org/wiki/Q11128398"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 97,
@@ -10762,8 +11050,11 @@
         "url": "https://www.wikidata.org/wiki/Q13837036"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 98,
@@ -10871,8 +11162,11 @@
         "url": "https://www.wikidata.org/wiki/Q1132485"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 99,
@@ -10981,8 +11275,11 @@
         "url": "https://www.wikidata.org/wiki/Q3011996"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 100,
@@ -11090,8 +11387,11 @@
         "url": "https://www.wikidata.org/wiki/Q5711586"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 101,
@@ -11209,8 +11509,11 @@
         "url": "https://www.wikidata.org/wiki/Q751784"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "101.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "101.mp4",
+    "videoDuration": "00:10",
+    "videoAuthor": "TANAKA Juuyoh (田中十洋)",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 102,
@@ -11312,8 +11615,11 @@
         "url": "https://www.wikidata.org/wiki/Q420600"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 103,
@@ -11419,8 +11725,11 @@
         "url": "https://www.wikidata.org/wiki/Q547125"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 104,
@@ -11530,8 +11839,11 @@
         "url": "https://www.wikidata.org/wiki/Q27855"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "104.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Thesupermat",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 105,
@@ -11637,8 +11949,11 @@
         "url": "https://www.wikidata.org/wiki/Q1186447"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 106,
@@ -11747,8 +12062,11 @@
         "url": "https://www.wikidata.org/wiki/Q2246660"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 107,
@@ -11859,8 +12177,11 @@
         "url": "https://www.wikidata.org/wiki/Q3544834"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 108,
@@ -11969,8 +12290,11 @@
         "url": "https://www.wikidata.org/wiki/Q3002537"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 109,
@@ -12078,8 +12402,11 @@
         "url": "https://www.wikidata.org/wiki/Q3295077"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 110,
@@ -12189,8 +12516,11 @@
         "url": "https://www.wikidata.org/wiki/Q5367522"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 111,
@@ -12300,8 +12630,11 @@
         "url": "https://www.wikidata.org/wiki/Q578204"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 112,
@@ -12412,8 +12745,11 @@
         "url": "https://www.wikidata.org/wiki/Q1051753"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 113,
@@ -12524,8 +12860,11 @@
         "url": "https://www.wikidata.org/wiki/Q571443"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 114,
@@ -12634,8 +12973,11 @@
         "url": "https://www.wikidata.org/wiki/Q206070"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 115,
@@ -12745,8 +13087,11 @@
         "url": "https://www.wikidata.org/wiki/Q1049402"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "115.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "115.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Ericsfr",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 116,
@@ -12852,8 +13197,11 @@
         "url": "https://www.wikidata.org/wiki/Q3612969"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 117,
@@ -12966,8 +13314,11 @@
         "url": "https://www.wikidata.org/wiki/Q823941"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 118,
@@ -13081,8 +13432,11 @@
         "url": "https://www.wikidata.org/wiki/Q3808835"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "118.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "118.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Rhetos",
+    "videoLicense": "CC0"
   },
   {
     "id": 119,
@@ -13196,8 +13550,11 @@
         "url": "https://www.wikidata.org/wiki/Q26864"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "119.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "119.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Gh5046",
+    "videoLicense": "CC0"
   },
   {
     "id": 120,
@@ -13307,8 +13664,11 @@
         "url": "https://www.wikidata.org/wiki/Q618452"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "120.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "120.mp4",
+    "videoDuration": "00:05",
+    "videoAuthor": "OceanLens 科普媒体库（过渡参考）",
+    "videoLicense": "内部合成参考"
   },
   {
     "id": 121,
@@ -13414,8 +13774,11 @@
         "url": "https://www.wikidata.org/wiki/Q1551988"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 122,
@@ -13521,8 +13884,11 @@
         "url": "https://www.wikidata.org/wiki/Q522939"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "122.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "hauntedLuminous",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 123,
@@ -13636,8 +14002,11 @@
         "url": "https://www.wikidata.org/wiki/Q310432"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "123.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "123.mp4",
+    "videoDuration": "00:05",
+    "videoAuthor": "OceanLens 科普媒体库（过渡参考）",
+    "videoLicense": "内部合成参考"
   },
   {
     "id": 124,
@@ -13745,8 +14114,11 @@
         "url": "https://www.wikidata.org/wiki/Q202526"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 125,
@@ -13852,8 +14224,11 @@
         "url": "https://www.wikidata.org/wiki/Q3322541"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 126,
@@ -13955,8 +14330,11 @@
         "url": "https://www.wikidata.org/wiki/Q1354572"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "126.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Francesco Ranieri",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 127,
@@ -14062,8 +14440,11 @@
         "url": "https://www.wikidata.org/wiki/Q2710086"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 128,
@@ -14169,8 +14550,11 @@
         "url": "https://www.wikidata.org/wiki/Q531601"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 129,
@@ -14272,8 +14656,11 @@
         "url": "https://www.wikidata.org/wiki/Q3942169"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 130,
@@ -14379,8 +14766,11 @@
         "url": "https://www.wikidata.org/wiki/Q1626154"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 131,
@@ -14494,8 +14884,11 @@
         "url": "https://www.wikidata.org/wiki/Q1140786"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "131.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "131.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Museums Victoria",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 132,
@@ -14604,8 +14997,11 @@
         "url": "https://www.wikidata.org/wiki/Q2198517"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 133,
@@ -14711,8 +15107,11 @@
         "url": "https://www.wikidata.org/wiki/Q16029539"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 134,
@@ -14818,8 +15217,11 @@
         "url": "https://www.wikidata.org/wiki/Q2409706"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 135,
@@ -14925,8 +15327,11 @@
         "url": "https://www.wikidata.org/wiki/Q882716"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 136,
@@ -15032,8 +15437,11 @@
         "url": "https://www.wikidata.org/wiki/Q1306833"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 137,
@@ -15135,8 +15543,11 @@
         "url": "https://www.wikidata.org/wiki/Q2008443"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 138,
@@ -15238,8 +15649,11 @@
         "url": "https://www.wikidata.org/wiki/Q2223690"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 139,
@@ -15345,8 +15759,11 @@
         "url": "https://www.wikidata.org/wiki/Q5035399"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 140,
@@ -15452,8 +15869,11 @@
         "url": "https://www.wikidata.org/wiki/Q2270025"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 141,
@@ -15571,8 +15991,11 @@
         "url": "https://www.wikidata.org/wiki/Q1328469"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "141.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "141.mp4",
+    "videoDuration": "00:05",
+    "videoAuthor": "OceanLens 科普媒体库（过渡参考）",
+    "videoLicense": "内部合成参考"
   },
   {
     "id": 142,
@@ -15680,8 +16103,11 @@
         "url": "https://www.wikidata.org/wiki/Q10434681"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 143,
@@ -15771,8 +16197,11 @@
         "url": "https://www.wikidata.org/wiki/Q34141049"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 144,
@@ -15880,8 +16309,11 @@
         "url": "https://www.wikidata.org/wiki/Q11260230"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 145,
@@ -15992,8 +16424,11 @@
         "url": "https://www.wikidata.org/wiki/Q2641342"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 146,
@@ -16095,8 +16530,11 @@
         "url": "https://www.wikidata.org/wiki/Q2567701"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 147,
@@ -16206,8 +16644,11 @@
         "url": "https://www.wikidata.org/wiki/Q21128"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 148,
@@ -16316,8 +16757,11 @@
         "url": "https://www.wikidata.org/wiki/Q852879"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 149,
@@ -16423,8 +16867,11 @@
         "url": "https://www.wikidata.org/wiki/Q1204264"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 150,
@@ -16530,8 +16977,11 @@
         "url": "https://www.wikidata.org/wiki/Q5785484"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 151,
@@ -16651,8 +17101,11 @@
         "url": "https://www.wikidata.org/wiki/Q159426"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "151.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "151.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Dietz R, Shapiro A, Bakhtiari M, Orr J, Tyack P, Richard P, Eskesen I, Marshall G",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 152,
@@ -16762,8 +17215,11 @@
         "url": "https://www.wikidata.org/wiki/Q132072"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 153,
@@ -16878,8 +17334,11 @@
         "url": "https://www.wikidata.org/wiki/Q174652"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "153.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kiliii Yuyan",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 154,
@@ -16997,8 +17456,11 @@
         "url": "https://www.wikidata.org/wiki/Q185097"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 155,
@@ -17109,8 +17571,11 @@
         "url": "https://www.wikidata.org/wiki/Q207744"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 156,
@@ -17216,8 +17681,11 @@
         "url": "https://www.wikidata.org/wiki/Q724349"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 157,
@@ -17325,8 +17793,11 @@
         "url": "https://www.wikidata.org/wiki/Q244300"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 158,
@@ -17434,8 +17905,11 @@
         "url": "https://www.wikidata.org/wiki/Q506604"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 159,
@@ -17541,8 +18015,11 @@
         "url": "https://www.wikidata.org/wiki/Q27027"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "159.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Peter van Rodijnen",
+    "videoLicense": "CC BY-SA 3.0"
   },
   {
     "id": 160,
@@ -17651,8 +18128,11 @@
         "url": "https://www.wikidata.org/wiki/Q215332"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "160.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Francois Poisson (Ifremer, France)",
+    "videoLicense": "CC BY 4.0"
   },
   {
     "id": 161,
@@ -17762,8 +18242,11 @@
         "url": "https://www.wikidata.org/wiki/Q186663"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 162,
@@ -17872,8 +18355,11 @@
         "url": "https://www.wikidata.org/wiki/Q215343"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 163,
@@ -17986,8 +18472,11 @@
         "url": "https://www.wikidata.org/wiki/Q313166"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 164,
@@ -18098,8 +18587,11 @@
         "url": "https://www.wikidata.org/wiki/Q209324"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 165,
@@ -18207,8 +18699,11 @@
         "url": "https://www.wikidata.org/wiki/Q214287"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 166,
@@ -18316,8 +18811,11 @@
         "url": "https://www.wikidata.org/wiki/Q40261"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "166.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "SURFit",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 167,
@@ -18426,8 +18924,11 @@
         "url": "https://www.wikidata.org/wiki/Q129544"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "167.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 168,
@@ -18533,8 +19034,11 @@
         "url": "https://www.wikidata.org/wiki/Q744392"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 169,
@@ -18644,8 +19148,11 @@
         "url": "https://www.wikidata.org/wiki/Q185260"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 170,
@@ -18756,8 +19263,11 @@
         "url": "https://www.wikidata.org/wiki/Q190469"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 171,
@@ -18863,8 +19373,11 @@
         "url": "https://www.wikidata.org/wiki/Q206495"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 172,
@@ -18970,8 +19483,11 @@
         "url": "https://www.wikidata.org/wiki/Q756859"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 173,
@@ -19082,8 +19598,11 @@
         "url": "https://www.wikidata.org/wiki/Q194312"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 174,
@@ -19189,8 +19708,11 @@
         "url": "https://www.wikidata.org/wiki/Q370444"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 175,
@@ -19299,8 +19821,11 @@
         "url": "https://www.wikidata.org/wiki/Q1274522"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "175.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Bo Mancao",
+    "videoLicense": "CC0"
   },
   {
     "id": 176,
@@ -19413,8 +19938,11 @@
         "url": "https://www.wikidata.org/wiki/Q726384"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "176.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Barry Smith",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 177,
@@ -19524,8 +20052,11 @@
         "url": "https://www.wikidata.org/wiki/Q695344"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "177.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Blane Henderson",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 178,
@@ -19631,8 +20162,11 @@
         "url": "https://www.wikidata.org/wiki/Q964954"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "178.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 179,
@@ -19738,8 +20272,11 @@
         "url": "https://www.wikidata.org/wiki/Q1094698"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 180,
@@ -19845,8 +20382,11 @@
         "url": "https://www.wikidata.org/wiki/Q1546632"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 181,
@@ -19956,8 +20496,11 @@
         "url": "https://www.wikidata.org/wiki/Q106728"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 182,
@@ -20063,8 +20606,11 @@
         "url": "https://www.wikidata.org/wiki/Q169403"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 183,
@@ -20172,8 +20718,11 @@
         "url": "https://www.wikidata.org/wiki/Q310390"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 184,
@@ -20283,8 +20832,11 @@
         "url": "https://www.wikidata.org/wiki/Q668921"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 185,
@@ -20401,8 +20953,11 @@
         "url": "https://www.wikidata.org/wiki/Q824672"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "185.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "185.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 186,
@@ -20508,8 +21063,11 @@
         "url": "https://www.wikidata.org/wiki/Q2330446"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 187,
@@ -20620,8 +21178,11 @@
         "url": "https://www.wikidata.org/wiki/Q1120403"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 188,
@@ -20732,8 +21293,11 @@
         "url": "https://www.wikidata.org/wiki/Q501644"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 189,
@@ -20839,8 +21403,11 @@
         "url": "https://www.wikidata.org/wiki/Q1232721"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 190,
@@ -20948,8 +21515,11 @@
         "url": "https://www.wikidata.org/wiki/Q179377"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "190.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 191,
@@ -21055,8 +21625,11 @@
         "url": "https://www.wikidata.org/wiki/Q882618"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "191.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "fenderstyler",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 192,
@@ -21168,8 +21741,11 @@
         "url": "https://www.wikidata.org/wiki/Q941448"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 193,
@@ -21278,8 +21854,11 @@
         "url": "https://www.wikidata.org/wiki/Q2437382"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 194,
@@ -21387,8 +21966,11 @@
         "url": "https://www.wikidata.org/wiki/Q847501"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "194.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 195,
@@ -21496,8 +22078,11 @@
         "url": "https://www.wikidata.org/wiki/Q1294790"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 196,
@@ -21605,8 +22190,11 @@
         "url": "https://www.wikidata.org/wiki/Q2343773"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 197,
@@ -21714,8 +22302,11 @@
         "url": "https://www.wikidata.org/wiki/Q1331593"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "197.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 198,
@@ -21821,8 +22412,11 @@
         "url": "https://www.wikidata.org/wiki/Q587799"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "198.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Kora27",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 199,
@@ -21930,8 +22524,11 @@
         "url": "https://www.wikidata.org/wiki/Q14443"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 200,
@@ -22037,8 +22634,11 @@
         "url": "https://www.wikidata.org/wiki/Q1195079"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 201,
@@ -22146,8 +22746,11 @@
         "url": "https://www.wikidata.org/wiki/Q188879"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 202,
@@ -22253,8 +22856,11 @@
         "url": "https://www.wikidata.org/wiki/Q783575"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 203,
@@ -22363,8 +22969,11 @@
         "url": "https://www.wikidata.org/wiki/Q1322753"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 204,
@@ -22472,8 +23081,11 @@
         "url": "https://www.wikidata.org/wiki/Q311730"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 205,
@@ -22555,8 +23167,11 @@
         "url": "https://www.gbif.org/species/2399642"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 206,
@@ -22665,8 +23280,11 @@
         "url": "https://www.wikidata.org/wiki/Q2002638"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 207,
@@ -22772,8 +23390,11 @@
         "url": "https://www.wikidata.org/wiki/Q1065067"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 208,
@@ -22879,8 +23500,11 @@
         "url": "https://www.wikidata.org/wiki/Q830466"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 209,
@@ -22978,8 +23602,11 @@
         "url": "https://www.gbif.org/species/2399776"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 210,
@@ -23085,8 +23712,11 @@
         "url": "https://www.wikidata.org/wiki/Q659613"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "210.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Deepmarinescenes",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 211,
@@ -23192,8 +23822,11 @@
         "url": "https://www.wikidata.org/wiki/Q2096590"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 212,
@@ -23308,8 +23941,11 @@
         "url": "https://www.wikidata.org/wiki/Q1332088"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 213,
@@ -23415,8 +24051,11 @@
         "url": "https://www.wikidata.org/wiki/Q2424239"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 214,
@@ -23522,8 +24161,11 @@
         "url": "https://www.wikidata.org/wiki/Q2556566"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 215,
@@ -23629,8 +24271,11 @@
         "url": "https://www.wikidata.org/wiki/Q93600"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 216,
@@ -23728,8 +24373,11 @@
         "url": "https://www.gbif.org/species/5207932"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 217,
@@ -23835,8 +24483,11 @@
         "url": "https://www.wikidata.org/wiki/Q301089"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 218,
@@ -23942,8 +24593,11 @@
         "url": "https://www.wikidata.org/wiki/Q372997"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 219,
@@ -24049,8 +24703,11 @@
         "url": "https://www.wikidata.org/wiki/Q2372555"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 220,
@@ -24168,8 +24825,11 @@
         "url": "https://www.wikidata.org/wiki/Q2703260"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 221,
@@ -24277,8 +24937,11 @@
         "url": "https://www.wikidata.org/wiki/Q1247379"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 222,
@@ -24386,8 +25049,11 @@
         "url": "https://www.wikidata.org/wiki/Q383702"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "222.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "operation blue",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 223,
@@ -24493,8 +25159,11 @@
         "url": "https://www.wikidata.org/wiki/Q430191"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 224,
@@ -24603,8 +25272,11 @@
         "url": "https://www.wikidata.org/wiki/Q28065684"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 225,
@@ -24712,8 +25384,11 @@
         "url": "https://www.wikidata.org/wiki/Q26147"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "225.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "gails_pictures (Flickr)",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 226,
@@ -24822,8 +25497,11 @@
         "url": "https://www.wikidata.org/wiki/Q178821"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "226.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Pristurus",
+    "videoLicense": "CC BY-SA 3.0"
   },
   {
     "id": 227,
@@ -24929,8 +25607,11 @@
         "url": "https://www.wikidata.org/wiki/Q25273"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "227.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Nesnad",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 228,
@@ -25044,8 +25725,11 @@
         "url": "https://www.wikidata.org/wiki/Q25634"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "228.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "228.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Marc Plomp",
+    "videoLicense": "CC BY-SA 3.0"
   },
   {
     "id": 229,
@@ -25151,8 +25835,11 @@
         "url": "https://www.wikidata.org/wiki/Q182209"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 230,
@@ -25260,8 +25947,11 @@
         "url": "https://www.wikidata.org/wiki/Q187958"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 231,
@@ -25367,8 +26057,11 @@
         "url": "https://www.wikidata.org/wiki/Q688641"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 232,
@@ -25487,8 +26180,11 @@
         "url": "https://www.wikidata.org/wiki/Q203628"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 233,
@@ -25594,8 +26290,11 @@
         "url": "https://www.wikidata.org/wiki/Q208682"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 234,
@@ -25701,8 +26400,11 @@
         "url": "https://www.wikidata.org/wiki/Q648494"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 235,
@@ -25808,8 +26510,11 @@
         "url": "https://www.wikidata.org/wiki/Q208714"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "235.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "IseFire",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 236,
@@ -25915,8 +26620,11 @@
         "url": "https://www.wikidata.org/wiki/Q26896"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 237,
@@ -26022,8 +26730,11 @@
         "url": "https://www.wikidata.org/wiki/Q571268"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 238,
@@ -26129,8 +26840,11 @@
         "url": "https://www.wikidata.org/wiki/Q686600"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 239,
@@ -26244,8 +26958,11 @@
         "url": "https://www.wikidata.org/wiki/Q872853"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "239.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "239.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Barord G, Dooley F, Dunstan A, Ilano A, Keister K, Neumeister H, Preuss T, Schoepfer S, Ward P",
+    "videoLicense": "CC BY 4.0"
   },
   {
     "id": 240,
@@ -26351,8 +27068,11 @@
         "url": "https://www.wikidata.org/wiki/Q132999"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 241,
@@ -26442,8 +27162,11 @@
         "url": "https://www.wikidata.org/wiki/Q2861587"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 242,
@@ -26549,8 +27272,11 @@
         "url": "https://www.wikidata.org/wiki/Q2509902"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 243,
@@ -26656,8 +27382,11 @@
         "url": "https://www.wikidata.org/wiki/Q378330"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 244,
@@ -26763,8 +27492,11 @@
         "url": "https://www.wikidata.org/wiki/Q133273013"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 245,
@@ -26873,8 +27605,11 @@
         "url": "https://www.wikidata.org/wiki/Q303718"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 246,
@@ -26984,8 +27719,11 @@
         "url": "https://www.wikidata.org/wiki/Q912404"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "246.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "John",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 247,
@@ -27091,8 +27829,11 @@
         "url": "https://www.wikidata.org/wiki/Q1472765"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 248,
@@ -27198,8 +27939,11 @@
         "url": "https://www.wikidata.org/wiki/Q948739"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 249,
@@ -27308,8 +28052,11 @@
         "url": "https://www.wikidata.org/wiki/Q1780734"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 250,
@@ -27415,8 +28162,11 @@
         "url": "https://www.wikidata.org/wiki/Q131757"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 251,
@@ -27522,8 +28272,11 @@
         "url": "https://www.wikidata.org/wiki/Q5175068"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 252,
@@ -27629,8 +28382,11 @@
         "url": "https://www.wikidata.org/wiki/Q2563660"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "252.mp4",
+    "videoDuration": "00:13",
+    "videoAuthor": "Christopher Rabotin",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 253,
@@ -27736,8 +28492,11 @@
         "url": "https://www.wikidata.org/wiki/Q151201"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 254,
@@ -27848,8 +28607,11 @@
         "url": "https://www.wikidata.org/wiki/Q1068209"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 255,
@@ -27961,8 +28723,11 @@
         "url": "https://www.wikidata.org/wiki/Q3271979"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 256,
@@ -28070,8 +28835,11 @@
         "url": "https://www.wikidata.org/wiki/Q5053783"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 257,
@@ -28179,8 +28947,11 @@
         "url": "https://www.wikidata.org/wiki/Q15703958"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 258,
@@ -28278,8 +29049,11 @@
         "url": "https://www.gbif.org/species/4373766"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 259,
@@ -28388,8 +29162,11 @@
         "url": "https://www.wikidata.org/wiki/Q1056124"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 260,
@@ -28481,8 +29258,11 @@
         "url": "https://www.wikidata.org/wiki/Q2035827"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 261,
@@ -28591,8 +29371,11 @@
         "url": "https://www.wikidata.org/wiki/Q273655"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 262,
@@ -28704,8 +29487,11 @@
         "url": "https://www.wikidata.org/wiki/Q721171"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 263,
@@ -28822,8 +29608,11 @@
         "url": "https://www.wikidata.org/wiki/Q43735"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "263.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "263.mp4",
+    "videoDuration": "00:11",
+    "videoAuthor": "jeff~",
+    "videoLicense": "CC BY 2.0"
   },
   {
     "id": 264,
@@ -28929,8 +29718,11 @@
         "url": "https://www.wikidata.org/wiki/Q107086649"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 265,
@@ -29040,8 +29832,11 @@
         "url": "https://www.wikidata.org/wiki/Q710994"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 266,
@@ -29149,8 +29944,11 @@
         "url": "https://www.wikidata.org/wiki/Q5035994"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 267,
@@ -29258,8 +30056,11 @@
         "url": "https://www.wikidata.org/wiki/Q5233977"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 268,
@@ -29368,8 +30169,11 @@
         "url": "https://www.wikidata.org/wiki/Q37668"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "268.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Justin Pater",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 269,
@@ -29478,8 +30282,11 @@
         "url": "https://www.wikidata.org/wiki/Q1366514"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "269.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "NOAA",
+    "videoLicense": "CC0"
   },
   {
     "id": 270,
@@ -29585,8 +30392,11 @@
         "url": "https://www.wikidata.org/wiki/Q1661787"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 271,
@@ -29692,8 +30502,11 @@
         "url": "https://www.wikidata.org/wiki/Q27690"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 272,
@@ -29799,8 +30612,11 @@
         "url": "https://www.wikidata.org/wiki/Q1824789"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 273,
@@ -29906,8 +30722,11 @@
         "url": "https://www.wikidata.org/wiki/Q30914702"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "273.mp4",
+    "videoDuration": "00:16",
+    "videoAuthor": "Chen-Pan Liao",
+    "videoLicense": "CC BY-SA 3.0"
   },
   {
     "id": 274,
@@ -30016,8 +30835,11 @@
         "url": "https://www.wikidata.org/wiki/Q387364"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 275,
@@ -30134,8 +30956,11 @@
         "url": "https://www.wikidata.org/wiki/Q133055"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": "275.mp4"
+    "updatedAt": "2026-11-15",
+    "video": "275.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Eric Polk",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 276,
@@ -30243,8 +31068,11 @@
         "url": "https://www.wikidata.org/wiki/Q1509691"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 277,
@@ -30350,8 +31178,11 @@
         "url": "https://www.wikidata.org/wiki/Q2004162"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "277.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Francesco Ranieri",
+    "videoLicense": "CC BY-SA 4.0"
   },
   {
     "id": 278,
@@ -30460,8 +31291,11 @@
         "url": "https://www.wikidata.org/wiki/Q140799"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 279,
@@ -30567,8 +31401,11 @@
         "url": "https://www.wikidata.org/wiki/Q3320168"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 280,
@@ -30666,8 +31503,11 @@
         "url": "https://www.gbif.org/species/2258697"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 281,
@@ -30773,8 +31613,11 @@
         "url": "https://www.wikidata.org/wiki/Q1273757"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 282,
@@ -30884,8 +31727,11 @@
         "url": "https://www.wikidata.org/wiki/Q881805"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 283,
@@ -30991,8 +31837,11 @@
         "url": "https://www.wikidata.org/wiki/Q1811545"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 284,
@@ -31101,8 +31950,11 @@
         "url": "https://www.wikidata.org/wiki/Q133389"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 285,
@@ -31200,8 +32052,11 @@
         "url": "https://www.wikidata.org/wiki/Q21091022"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 286,
@@ -31307,8 +32162,11 @@
         "url": "https://www.wikidata.org/wiki/Q876386"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 287,
@@ -31414,8 +32272,11 @@
         "url": "https://www.wikidata.org/wiki/Q26634"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "287.mp4",
+    "videoDuration": "00:18",
+    "videoAuthor": "Australian Institute of Marine Science",
+    "videoLicense": "CC BY 3.0"
   },
   {
     "id": 288,
@@ -31521,8 +32382,11 @@
         "url": "https://www.wikidata.org/wiki/Q2491419"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 289,
@@ -31628,8 +32492,11 @@
         "url": "https://www.wikidata.org/wiki/Q260571"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 290,
@@ -31737,8 +32604,11 @@
         "url": "https://www.wikidata.org/wiki/Q1811877"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 291,
@@ -31844,8 +32714,11 @@
         "url": "https://www.wikidata.org/wiki/Q1954511"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 292,
@@ -31951,8 +32824,11 @@
         "url": "https://www.wikidata.org/wiki/Q2794954"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 293,
@@ -32063,8 +32939,11 @@
         "url": "https://www.wikidata.org/wiki/Q312094"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 294,
@@ -32178,8 +33057,11 @@
         "url": "https://www.wikidata.org/wiki/Q4320452"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 295,
@@ -32289,8 +33171,11 @@
         "url": "https://www.wikidata.org/wiki/Q15386544"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 296,
@@ -32399,8 +33284,11 @@
         "url": "https://www.wikidata.org/wiki/Q2304985"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 297,
@@ -32508,8 +33396,11 @@
         "url": "https://www.wikidata.org/wiki/Q1434787"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 298,
@@ -32615,8 +33506,11 @@
         "url": "https://www.wikidata.org/wiki/Q15240740"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 299,
@@ -32722,8 +33616,11 @@
         "url": "https://www.wikidata.org/wiki/Q1523518"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   },
   {
     "id": 300,
@@ -32832,7 +33729,10 @@
         "url": "https://www.wikidata.org/wiki/Q864682"
       }
     ],
-    "updatedAt": "2026-11-13",
-    "video": ""
+    "updatedAt": "2026-11-15",
+    "video": "",
+    "videoDuration": "",
+    "videoAuthor": "",
+    "videoLicense": ""
   }
 ]

@@ -15,6 +15,7 @@ import { runStep2b } from './steps/2b-numeric.mjs'
 import { runStep3 } from './steps/3-llm.mjs'
 import { runStep3b } from './steps/3b-stats.mjs'
 import { runStep4 } from './steps/4-media.mjs'
+import { runStep6 } from './steps/6-videos.mjs'
 import { writeSeed } from './steps/5-build.mjs'
 import { validate, writeReport } from './validate.mjs'
 
@@ -30,7 +31,7 @@ const ids = argValue('ids')
 	.map((item) => Number(item.trim()))
 	.filter(Boolean)
 const force = process.argv.includes('--force')
-const stepsArg = argValue('steps', '1,2,2b,3,3b,4,5,validate')
+const stepsArg = argValue('steps', '1,2,2b,3,3b,4,6,5,validate')
 const steps = new Set(stepsArg.split(',').map((item) => item.trim()))
 
 async function main() {
@@ -64,6 +65,10 @@ async function main() {
 	if (steps.has('4')) {
 		console.log('\n=== 步骤 4：配图 ===')
 		await runStep4(target, { force })
+	}
+	if (steps.has('6')) {
+		console.log('\n=== 步骤 6：采集与制作群系/专种视频 ===')
+		await runStep6({ force, ids: ids.length ? ids : [] })
 	}
 	if (steps.has('5')) {
 		console.log('\n=== 步骤 5：拼装产物 ===')

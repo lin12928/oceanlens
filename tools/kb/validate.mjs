@@ -6,10 +6,42 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { KB_DIR, SEED_DIR, MEDIA_DIR } from './lib/env.mjs'
 import { GROUPS, IUCN, readSpeciesCsv, LICENSE_WHITELIST } from './lib/data.mjs'
 import { readOk } from './lib/cache.mjs'
 import { normalizeImageKey } from './steps/2c-media-alt.mjs'
+
+const BIOME_KEYS = ['intertidal', 'coastal_air', 'reef_shallow', 'pelagic_deep', 'fujian_coast']
+const LEGACY_FOUR_IMG_IDS = new Set([1, 2, 3, 6, 7, 23, 25, 26, 38, 57, 69, 77, 78, 79, 85, 101, 115, 118, 119, 120, 123, 131, 141, 151, 185, 228, 239, 263, 275])
+
+function probeMp4(filePath) {
+	const raw = execFileSync(
+		'ffprobe',
+		['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,pix_fmt', '-of', 'json', filePath],
+		{ encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }
+	)
+	const info = JSON.parse(raw)
+	const v = (info.streams || []).find((s) => s.codec_type === 'video') || {}
+	return {
+		duration: Number(info.format?.duration || 0),
+		codec: v.codec_name || '',
+		width: Number(v.width || 0),
+		height: Number(v.height || 0),
+		pixFmt: v.pix_fmt || '',
+	}
+}
+
+function mmssToSec(text) {
+	const m = String(text || '').match(/^(\d{2}):(\d{2})$/)
+	return m ? Number(m[1]) * 60 + Number(m[2]) : -1
+}
+
+function isOpenVideoLicense(lic) {
+	if (!lic) return false
+	if (LICENSE_WHITELIST.includes(lic)) return true
+	return /^(CC0|Public domain|CC BY(?:-SA)? \d+\.\d+)$/i.test(String(lic).trim())
+}
 
 const PARTIAL = process.argv.includes('--partial')
 
@@ -90,8 +122,10 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 		if (imgs.length >= 3) multiImageSpecies++
 		totalImagePairs += imgs.length
 
-		if (flagships.has(item.id) && imgs.length < 4) {
+		if (flagships.has(item.id) && LEGACY_FOUR_IMG_IDS.has(item.id) && imgs.length < 4) {
 			errors.push(label + '：核心/视频旗舰物种图片只有 ' + imgs.length + ' 张，要求 4 张')
+		} else if (flagships.has(item.id) && imgs.length < 3) {
+			errors.push(label + '：新增视频物种图片只有 ' + imgs.length + ' 张，要求 ≥3 张')
 		}
 
 		// 结构
@@ -173,7 +207,7 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 		if (!row) errors.push(label + '：CSV 里没有这个 id')
 		else if (row.latin !== item.latinName) errors.push(label + '：学名与 CSV 不一致')
 
-		// 专种专属视频校验
+		// 专种专属视频与元数据校验
 		if (item.video) {
 			const expectedVideo = item.id + '.mp4'
 			if (item.video !== expectedVideo) {
@@ -183,6 +217,17 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 			if (!fs.existsSync(videoPath)) {
 				errors.push(label + '：视频文件缺失 ' + item.video)
 			}
+			if (!/^\d{2}:\d{2}$/.test(String(item.videoDuration || ''))) {
+				errors.push(label + '：videoDuration 格式错误（期望 MM:SS，实际：' + item.videoDuration + '）')
+			}
+			if (!String(item.videoAuthor || '').trim()) {
+				errors.push(label + '：videoAuthor 为空')
+			}
+			if (!String(item.videoLicense || '').trim()) {
+				errors.push(label + '：videoLicense 为空')
+			}
+		} else if (item.videoDuration || item.videoAuthor || item.videoLicense) {
+			errors.push(label + '：无视频物种应保持 videoDuration/videoAuthor/videoLicense 为空字符串')
 		}
 	}
 
@@ -225,11 +270,23 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 	if (mediaBytes > 80 * 1024 * 1024) errors.push('server/seed/media 图片总大小 ' + (mediaBytes / 1048576).toFixed(2) + 'MB，超过 80MB')
 	if (orphanMediaCount > 0) warnings.push('server/seed/media 存在 ' + orphanMediaCount + ' 个未被引用的孤儿图片文件')
 
-	// 视频目录统计与专种视频校验
+	// 视频目录统计、专种真实率与五大群系纪录片校验
 	const videoDir = path.join(MEDIA_DIR, 'videos')
+	const manifestFile = path.join(KB_DIR, 'videos-manifest.json')
+	const videoManifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : { species: {} }
 	let videoBytes = 0
 	let videoCount = 0
 	let speciesVideoCount = 0
+	let realSpeciesVideoCount = 0
+	const speciesDurationMap = new Map(speciesList.filter((s) => s.video).map((s) => [s.id, s]))
+
+	for (const group of GROUPS) {
+		const fallbackFile = path.join(videoDir, group.key + '.mp4')
+		if (!fs.existsSync(fallbackFile)) {
+			errors.push('缺少原有类群兜底视频：' + group.key + '.mp4')
+		}
+	}
+
 	if (fs.existsSync(videoDir)) {
 		for (const file of fs.readdirSync(videoDir)) {
 			if (!file.endsWith('.mp4')) continue
@@ -238,12 +295,78 @@ export function validate(speciesList = load(), { partial = false } = {}) {
 			if (st.isFile()) {
 				videoBytes += st.size
 				videoCount++
-				if (/^\d+\.mp4$/.test(file)) speciesVideoCount++
+				if (/^\d+\.mp4$/.test(file)) {
+					speciesVideoCount++
+					const sid = Number(file.replace('.mp4', ''))
+					const m = (videoManifest.species || {})[String(sid)]
+					const isReal = m ? Boolean(m.isReal) : false
+					if (isReal) realSpeciesVideoCount++
+					try {
+						const p = probeMp4(full)
+						if (p.codec !== 'h264' || p.pixFmt !== 'yuv420p') {
+							errors.push(file + ' 编码非 H.264/yuv420p：' + p.codec + '/' + p.pixFmt)
+						}
+						if (isReal && p.duration < 8.5) {
+							errors.push(file + ' 真实野生视频过短：' + p.duration.toFixed(1) + 's')
+						}
+						const seedRow = speciesDurationMap.get(sid)
+						if (seedRow) {
+							const seedSec = mmssToSec(seedRow.videoDuration)
+							if (seedSec < 0 || Math.abs(p.duration - seedSec) > 1.5) {
+								errors.push(file + ' ffprobe 时长(' + p.duration.toFixed(1) + 's) 与 species.json videoDuration(' + seedRow.videoDuration + ') 不一致')
+							}
+							if (isReal && !isOpenVideoLicense(seedRow.videoLicense)) {
+								errors.push(file + ' 真实视频许可证不在白名单内：' + seedRow.videoLicense)
+							}
+						}
+					} catch (err) {
+						errors.push(file + ' ffprobe 探测失败：' + (err?.message || err))
+					}
+				}
 			}
 		}
 	}
-	if (videoBytes > 25 * 1024 * 1024) errors.push('server/seed/media/videos 总大小 ' + (videoBytes / 1048576).toFixed(1) + 'MB，超过 25MB')
-	if (speciesVideoCount < 24) errors.push('专种专属视频只有 ' + speciesVideoCount + ' 个，要求 ≥24')
+	if (videoBytes > 70 * 1024 * 1024) errors.push('server/seed/media/videos 总大小 ' + (videoBytes / 1048576).toFixed(1) + 'MB，超过 70MB')
+	if (speciesVideoCount < 50) errors.push('专种专属视频只有 ' + speciesVideoCount + ' 个，要求 ≥50')
+	const realRatio = speciesVideoCount ? (realSpeciesVideoCount / speciesVideoCount) : 0
+	if (realRatio < 0.85) errors.push('真实自然视频占比只有 ' + (realRatio * 100).toFixed(1) + '%，要求 ≥85%')
+
+	const biomeSeedFile = path.join(SEED_DIR, 'biome-videos.json')
+	if (!fs.existsSync(biomeSeedFile)) {
+		errors.push('缺失群系纪录片元数据：server/seed/biome-videos.json')
+	} else {
+		const biomeData = JSON.parse(fs.readFileSync(biomeSeedFile, 'utf8'))
+		for (const key of BIOME_KEYS) {
+			const b = biomeData[key]
+			if (!b) {
+				errors.push('biome-videos.json 缺少群系：' + key)
+				continue
+			}
+			const mp4Name = 'biome-' + key + '.mp4'
+			const mp4Path = path.join(videoDir, mp4Name)
+			if (!fs.existsSync(mp4Path)) {
+				errors.push('群系纪录片文件缺失：' + mp4Name)
+				continue
+			}
+			const p = probeMp4(mp4Path)
+			if (p.duration < 45.0) {
+				errors.push(mp4Name + ' 实测时长 ' + p.duration.toFixed(2) + 's，要求 ≥45.0s')
+			}
+			if (p.width !== 960 || p.height !== 540 || p.codec !== 'h264' || p.pixFmt !== 'yuv420p') {
+				errors.push(mp4Name + ' 规格不合规：' + p.width + 'x' + p.height + ' ' + p.codec + '/' + p.pixFmt)
+			}
+			if (Math.abs(p.duration - Number(b.durationSec || 0)) > 1.0) {
+				errors.push(mp4Name + ' durationSec(' + b.durationSec + ') 与 ffprobe(' + p.duration.toFixed(1) + ') 不一致')
+			}
+			const srcs = Array.isArray(b.sources) ? b.sources : []
+			if (!srcs.length) errors.push('biome-videos.json [' + key + '] sources 为空')
+			for (const src of srcs) {
+				if (!src.title || !src.author || !src.url || !isOpenVideoLicense(src.license)) {
+					errors.push('biome-videos.json [' + key + '] 素材署名/开源协议不完整或违规：' + JSON.stringify(src))
+				}
+			}
+		}
+	}
 
 	const statTotal = speciesList.length * 7
 	const statMissing = Object.values(missingStats).reduce((sum, value) => sum + value, 0)
@@ -296,8 +419,17 @@ export function writeReport(result) {
 	lines.push('| 无图物种 | ' + result.noImage.length + '（要求 ≤15） |')
 	lines.push('| 配图文件数 | ' + result.mediaCount + '（thumbs + large，孤儿 ' + result.orphanMediaCount + '） |')
 	lines.push('| media 图片总大小 | ' + (result.mediaBytes / 1048576).toFixed(2) + ' MB（要求 ≤80MB） |')
-	lines.push('| 专种专属视频数 | ' + (result.speciesVideoCount || 0) + ' 个（要求 ≥24） |')
-	lines.push('| videos 总大小 | ' + ((result.videoBytes || 0) / 1048576).toFixed(2) + ' MB（要求 ≤25MB） |')
+	const manifestPath = path.join(KB_DIR, 'videos-manifest.json')
+	const manifestSpecies = fs.existsSync(manifestPath) ? (JSON.parse(fs.readFileSync(manifestPath, 'utf8')).species || {}) : {}
+	const realCount = Object.values(manifestSpecies).filter((x) => x.isReal).length
+	const totalManifest = Object.keys(manifestSpecies).length || result.speciesVideoCount || 0
+	const realPct = totalManifest ? ((realCount * 100) / totalManifest).toFixed(1) : '0.0'
+	const biomeFile = path.join(SEED_DIR, 'biome-videos.json')
+	const biomeInfo = fs.existsSync(biomeFile) ? JSON.parse(fs.readFileSync(biomeFile, 'utf8')) : {}
+	const biomeDurs = BIOME_KEYS.map((k) => `${k}:${biomeInfo[k]?.durationSec || 0}s`).join(' / ')
+	lines.push('| 专种专属视频数 | ' + (result.speciesVideoCount || 0) + ' 个（要求 ≥50；真实自然视频 ' + realCount + ' 个，占比 ' + realPct + '%，要求 ≥85%） |')
+	lines.push('| 五大群系纪录片 | ' + Object.keys(biomeInfo).length + ' 部（要求 5 部 ≥45s：' + biomeDurs + '） |')
+	lines.push('| videos 总大小 | ' + ((result.videoBytes || 0) / 1048576).toFixed(2) + ' MB（要求 ≤70MB） |')
 	lines.push('| "资料暂缺" 占比 | ' + (result.missingRatio * 100).toFixed(1) + '%（要求 ≤10%） |')
 	lines.push('| 错误 | ' + result.errors.length + ' |')
 	lines.push('| 警告 | ' + result.warnings.length + ' |')

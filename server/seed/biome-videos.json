@@ -1,0 +1,297 @@
+{
+  "intertidal": {
+    "name": "潮间带岩礁",
+    "videoUrl": "/media/videos/biome-intertidal.mp4",
+    "durationSec": 51.8,
+    "durationText": "00:52",
+    "videoDuration": "00:52",
+    "sources": [
+      {
+        "title": "Hafentiere (Wangerooge).webm",
+        "author": "Rhetos",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Hafentiere_(Wangerooge).webm"
+      },
+      {
+        "title": "Anthopleura sola-encrusted.webm",
+        "author": "@PeterChenW",
+        "license": "CC BY 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Anthopleura_sola-encrusted.webm"
+      },
+      {
+        "title": "Barnacles in Cape Elizabeth Maine.ogv",
+        "author": "Photo by and (c)2014 Derek Ramsey ( Ram-Man )",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Barnacles_in_Cape_Elizabeth_Maine.ogv"
+      },
+      {
+        "title": "Hermit crab.webm",
+        "author": "Bramfab",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Hermit_crab.webm"
+      }
+    ],
+    "videoSources": [
+      {
+        "title": "Hafentiere (Wangerooge).webm",
+        "author": "Rhetos",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Hafentiere_(Wangerooge).webm"
+      },
+      {
+        "title": "Anthopleura sola-encrusted.webm",
+        "author": "@PeterChenW",
+        "license": "CC BY 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Anthopleura_sola-encrusted.webm"
+      },
+      {
+        "title": "Barnacles in Cape Elizabeth Maine.ogv",
+        "author": "Photo by and (c)2014 Derek Ramsey ( Ram-Man )",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Barnacles_in_Cape_Elizabeth_Maine.ogv"
+      },
+      {
+        "title": "Hermit crab.webm",
+        "author": "Bramfab",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Hermit_crab.webm"
+      }
+    ]
+  },
+  "coastal_air": {
+    "name": "滨海湿地与海鸟",
+    "videoUrl": "/media/videos/biome-coastal_air.mp4",
+    "durationSec": 54.5,
+    "durationText": "00:55",
+    "videoDuration": "00:55",
+    "sources": [
+      {
+        "title": "California Brown Pelican B ROLL (26070876996).webm",
+        "author": "USFWS Pacific Southwest Region",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:California_Brown_Pelican_B_ROLL_(26070876996).webm"
+      },
+      {
+        "title": "Atlantic puffins (Fratercula arctica) in Iceland.webm",
+        "author": "buffy goodman",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Atlantic_puffins_(Fratercula_arctica)_in_Iceland.webm"
+      },
+      {
+        "title": "Egret-1012375. Dingle Peninsula, Co. Kerry, Ireland.webm",
+        "author": "Maoileann",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Egret-1012375._Dingle_Peninsula,_Co._Kerry,_Ireland.webm"
+      },
+      {
+        "title": "Curlew-1013816, Dingle Peninsula, Co. Kerry, Ireland.webm",
+        "author": "Maoileann",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Curlew-1013816,_Dingle_Peninsula,_Co._Kerry,_Ireland.webm"
+      }
+    ],
+    "videoSources": [
+      {
+        "title": "California Brown Pelican B ROLL (26070876996).webm",
+        "author": "USFWS Pacific Southwest Region",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:California_Brown_Pelican_B_ROLL_(26070876996).webm"
+      },
+      {
+        "title": "Atlantic puffins (Fratercula arctica) in Iceland.webm",
+        "author": "buffy goodman",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Atlantic_puffins_(Fratercula_arctica)_in_Iceland.webm"
+      },
+      {
+        "title": "Egret-1012375. Dingle Peninsula, Co. Kerry, Ireland.webm",
+        "author": "Maoileann",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Egret-1012375._Dingle_Peninsula,_Co._Kerry,_Ireland.webm"
+      },
+      {
+        "title": "Curlew-1013816, Dingle Peninsula, Co. Kerry, Ireland.webm",
+        "author": "Maoileann",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Curlew-1013816,_Dingle_Peninsula,_Co._Kerry,_Ireland.webm"
+      }
+    ]
+  },
+  "reef_shallow": {
+    "name": "浅海珊瑚礁",
+    "videoUrl": "/media/videos/biome-reef_shallow.mp4",
+    "durationSec": 55,
+    "durationText": "00:55",
+    "videoDuration": "00:55",
+    "sources": [
+      {
+        "title": "Unterwasserwelt, Korallenriff im Roten Meer DSCF1654.webm",
+        "author": "Kora27",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Unterwasserwelt,_Korallenriff_im_Roten_Meer_DSCF1654.webm"
+      },
+      {
+        "title": "Tropical Fish Banner Fish on Coral Reef.webm",
+        "author": "underwatercam",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Tropical_Fish_Banner_Fish_on_Coral_Reef.webm"
+      },
+      {
+        "title": "First records of the species Centropyge loricula at the Chesterfield-Bellona reef complex in the Coral Sea Marine Park (Ifremer 00675-78689).webm",
+        "author": "Dominique Pelletier",
+        "license": "CC BY 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:First_records_of_the_species_Centropyge_loricula_at_the_Chesterfield-Bellona_reef_complex_in_the_Coral_Sea_Marine_Park_(Ifremer_00675-78689).webm"
+      },
+      {
+        "title": "Aerial view of a green sea turtle (Chelonia mydas) swimming in the reef at Lady Musgrave Island, Queensland, Australia.webm",
+        "author": "Adam Fish",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_a_green_sea_turtle_(Chelonia_mydas)_swimming_in_the_reef_at_Lady_Musgrave_Island,_Queensland,_Australia.webm"
+      }
+    ],
+    "videoSources": [
+      {
+        "title": "Unterwasserwelt, Korallenriff im Roten Meer DSCF1654.webm",
+        "author": "Kora27",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Unterwasserwelt,_Korallenriff_im_Roten_Meer_DSCF1654.webm"
+      },
+      {
+        "title": "Tropical Fish Banner Fish on Coral Reef.webm",
+        "author": "underwatercam",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Tropical_Fish_Banner_Fish_on_Coral_Reef.webm"
+      },
+      {
+        "title": "First records of the species Centropyge loricula at the Chesterfield-Bellona reef complex in the Coral Sea Marine Park (Ifremer 00675-78689).webm",
+        "author": "Dominique Pelletier",
+        "license": "CC BY 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:First_records_of_the_species_Centropyge_loricula_at_the_Chesterfield-Bellona_reef_complex_in_the_Coral_Sea_Marine_Park_(Ifremer_00675-78689).webm"
+      },
+      {
+        "title": "Aerial view of a green sea turtle (Chelonia mydas) swimming in the reef at Lady Musgrave Island, Queensland, Australia.webm",
+        "author": "Adam Fish",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_a_green_sea_turtle_(Chelonia_mydas)_swimming_in_the_reef_at_Lady_Musgrave_Island,_Queensland,_Australia.webm"
+      }
+    ]
+  },
+  "pelagic_deep": {
+    "name": "远洋与深海",
+    "videoUrl": "/media/videos/biome-pelagic_deep.mp4",
+    "durationSec": 54.5,
+    "durationText": "00:55",
+    "videoDuration": "00:55",
+    "sources": [
+      {
+        "title": "Sound of the Whales underwater.webm",
+        "author": "Anticommons",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Sound_of_the_Whales_underwater.webm"
+      },
+      {
+        "title": "Dive 7- March 10, 2016- 2016 Hohonu Moana.webm",
+        "author": "oceanexplorergov",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:Dive_7-_March_10,_2016-_2016_Hohonu_Moana.webm"
+      },
+      {
+        "title": "Jellyfish- 2016 Deepwater Exploration of the Marianas.webm",
+        "author": "oceanexplorergov",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:Jellyfish-_2016_Deepwater_Exploration_of_the_Marianas.webm"
+      },
+      {
+        "title": "Ex1402-dive06 red animal.webm",
+        "author": "NOAA Okeanos Explorer",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:Ex1402-dive06_red_animal.webm"
+      }
+    ],
+    "videoSources": [
+      {
+        "title": "Sound of the Whales underwater.webm",
+        "author": "Anticommons",
+        "license": "CC BY 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Sound_of_the_Whales_underwater.webm"
+      },
+      {
+        "title": "Dive 7- March 10, 2016- 2016 Hohonu Moana.webm",
+        "author": "oceanexplorergov",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:Dive_7-_March_10,_2016-_2016_Hohonu_Moana.webm"
+      },
+      {
+        "title": "Jellyfish- 2016 Deepwater Exploration of the Marianas.webm",
+        "author": "oceanexplorergov",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:Jellyfish-_2016_Deepwater_Exploration_of_the_Marianas.webm"
+      },
+      {
+        "title": "Ex1402-dive06 red animal.webm",
+        "author": "NOAA Okeanos Explorer",
+        "license": "CC0",
+        "url": "https://commons.wikimedia.org/wiki/File:Ex1402-dive06_red_animal.webm"
+      }
+    ]
+  },
+  "fujian_coast": {
+    "name": "福建近海滩涂与红树林",
+    "videoUrl": "/media/videos/biome-fujian_coast.mp4",
+    "durationSec": 54.5,
+    "durationText": "00:55",
+    "videoDuration": "00:55",
+    "sources": [
+      {
+        "title": "Mangrove trees in South Africa.webm",
+        "author": "Amada44",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Mangrove_trees_in_South_Africa.webm"
+      },
+      {
+        "title": "Video of a Mudskipper.ogv",
+        "author": "Amada44",
+        "license": "CC BY-SA 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Video_of_a_Mudskipper.ogv"
+      },
+      {
+        "title": "Lepelaar op het wad-4714708.webm",
+        "author": "Marc Plomp",
+        "license": "CC BY-SA 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Lepelaar_op_het_wad-4714708.webm"
+      },
+      {
+        "title": "Egret-1012373, Dingle Peninsula, Co. Kerry, Ireland.webm",
+        "author": "Maoileann",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Egret-1012373,_Dingle_Peninsula,_Co._Kerry,_Ireland.webm"
+      }
+    ],
+    "videoSources": [
+      {
+        "title": "Mangrove trees in South Africa.webm",
+        "author": "Amada44",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Mangrove_trees_in_South_Africa.webm"
+      },
+      {
+        "title": "Video of a Mudskipper.ogv",
+        "author": "Amada44",
+        "license": "CC BY-SA 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Video_of_a_Mudskipper.ogv"
+      },
+      {
+        "title": "Lepelaar op het wad-4714708.webm",
+        "author": "Marc Plomp",
+        "license": "CC BY-SA 3.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Lepelaar_op_het_wad-4714708.webm"
+      },
+      {
+        "title": "Egret-1012373, Dingle Peninsula, Co. Kerry, Ireland.webm",
+        "author": "Maoileann",
+        "license": "CC BY-SA 4.0",
+        "url": "https://commons.wikimedia.org/wiki/File:Egret-1012373,_Dingle_Peninsula,_Co._Kerry,_Ireland.webm"
+      }
+    ]
+  }
+}
