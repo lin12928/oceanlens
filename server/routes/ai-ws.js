@@ -151,12 +151,28 @@ async function handleChat(conn, state, msg) {
 		.filter((message) => message.role === 'user')
 		.slice(-2)
 		.map((message) => message.content)
+
+	if (enableRag) {
+		conn.sendJson({
+			type: 'status',
+			reqId: reqId,
+			stage: 'rag',
+			message: '正在检索海洋图鉴知识库…'
+		})
+	}
+
 	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
 	const knowledge = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
 	const refs = mentioned.map(speciesKb.toMatched)
 
 	// 契约要求先推 refs，再开始流式正文
 	conn.sendJson({ type: 'refs', reqId: reqId, refs: refs })
+	conn.sendJson({
+		type: 'status',
+		reqId: reqId,
+		stage: 'thinking',
+		message: 'DeepSeek 正在深度思考与组织回答…'
+	})
 
 	const controller = new AbortController()
 	const record = { controller: controller, aborted: false }
@@ -175,6 +191,10 @@ async function handleChat(conn, state, msg) {
 			onDelta: (piece) => {
 				if (record.aborted) return
 				conn.sendJson({ type: 'delta', reqId: reqId, content: piece })
+			},
+			onReasoning: (piece) => {
+				if (record.aborted || !piece) return
+				conn.sendJson({ type: 'reasoning', reqId: reqId, content: piece })
 			}
 		})
 		if (record.aborted) return
@@ -183,7 +203,8 @@ async function handleChat(conn, state, msg) {
 			reqId: reqId,
 			reply: result.reply,
 			model: result.model,
-			refs: refs
+			refs: refs,
+			reasoning: result.reasoning || ''
 		})
 	} catch (error) {
 		if (record.aborted || (error && error.code === 'CLIENT_ABORT')) {

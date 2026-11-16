@@ -50,9 +50,9 @@ const originList = splitList(
 	'http://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:8080,http://localhost:8080'
 )
 
-const defaultModel = String(process.env.LLM_MODEL || 'glm-5.3').trim()
+const defaultModel = String(process.env.LLM_MODEL || 'deepseek-v4.1-flash').trim()
 const modelList = splitList(
-	process.env.LLM_MODELS || 'glm-5.3,glm-5.3-flash,kimi-k3,deepseek-v4.1-flash'
+	process.env.LLM_MODELS || 'deepseek-v4.1-flash,glm-5.3,glm-5.3-flash,kimi-k3'
 )
 // 默认模型必须可用，否则前端拿到的 default 会被后端判成"不在白名单"。
 if (defaultModel && modelList.indexOf(defaultModel) < 0) modelList.unshift(defaultModel)
@@ -77,7 +77,7 @@ module.exports = {
 		.trim()
 		.replace(/\/+$/, ''),
 	LLM_API_KEY: String(process.env.LLM_API_KEY || '').trim(),
-	LLM_MODEL: defaultModel || 'glm-5.3',
+	LLM_MODEL: defaultModel || 'deepseek-v4.1-flash',
 	LLM_MODELS: modelList,
 	LLM_SYSTEM_PROMPT:
 		process.env.LLM_SYSTEM_PROMPT ||
@@ -96,5 +96,8 @@ module.exports = {
 	VISION_MODEL: String(process.env.VISION_MODEL || 'qwen3.6-plus').trim(),
 	// 游客（未登录）AI 调用的全站每日总上限，防刷
 	AI_GUEST_DAILY_LIMIT: Number(process.env.AI_GUEST_DAILY_LIMIT) || 300,
-	VERSION: '2.3.0'
+	// 独立管理后台账号（仅服务端校验，密钥不进入前端/仓库）
+	ADMIN_USER: String(process.env.ADMIN_USER || 'admin').trim(),
+	ADMIN_PASS: String(process.env.ADMIN_PASS || 'OceanAdmin@2026').trim(),
+	VERSION: '2.5.0'
 }

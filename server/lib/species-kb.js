@@ -304,14 +304,32 @@ function parseDurationText(text) {
 }
 
 /** 读取可选的 server/seed/biome-videos.json；不存在/损坏时安全返回 {} */
+const BIOME_META_TTL = 3000
+let biomeMetaCache = { signature: '', data: {}, checkedAt: 0, loaded: false }
+
 function readBiomeVideoMeta() {
+	const file = path.join(config.SEED_DIR, 'biome-videos.json')
+	if (!fs.existsSync(file)) return {}
+
+	const now = Date.now()
+	// 3 秒内且已加载过：直接复用内存对象，避免每次接口请求都同步读盘
+	if (biomeMetaCache.loaded && now - biomeMetaCache.checkedAt < BIOME_META_TTL) {
+		return biomeMetaCache.data
+	}
+
 	try {
-		const file = path.join(config.SEED_DIR, 'biome-videos.json')
-		if (!fs.existsSync(file)) return {}
+		const stat = fs.statSync(file)
+		const signature = String(stat.mtimeMs)
+		if (biomeMetaCache.loaded && biomeMetaCache.signature === signature) {
+			biomeMetaCache.checkedAt = now
+			return biomeMetaCache.data
+		}
 		const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
-		return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+		const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+		biomeMetaCache = { signature: signature, data: data, checkedAt: now, loaded: true }
+		return data
 	} catch (error) {
-		return {}
+		return biomeMetaCache.loaded ? biomeMetaCache.data : {}
 	}
 }
 

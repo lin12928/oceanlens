@@ -93,6 +93,9 @@ CREATE TABLE IF NOT EXISTS feedbacks (
 	content TEXT NOT NULL,
 	contact TEXT NOT NULL DEFAULT '',
 	client_ip TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT 'pending',
+	admin_reply TEXT NOT NULL DEFAULT '',
+	handled_at INTEGER,
 	created_at INTEGER NOT NULL
 );
 
@@ -171,7 +174,20 @@ function migrate() {
 		CREATE UNIQUE INDEX IF NOT EXISTS idx_recognitions_client
 		ON recognitions(user_id, client_id)
 	`)
-	db.exec('PRAGMA user_version = 2')
+
+	// 管理后台：旧库 feedbacks 表安全补充处理状态与管理员回复列
+	const feedbackColumns = db.prepare("SELECT name FROM pragma_table_info('feedbacks')").all()
+		.map((row) => row.name)
+	if (!feedbackColumns.includes('status')) {
+		db.exec("ALTER TABLE feedbacks ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
+	}
+	if (!feedbackColumns.includes('admin_reply')) {
+		db.exec("ALTER TABLE feedbacks ADD COLUMN admin_reply TEXT NOT NULL DEFAULT ''")
+	}
+	if (!feedbackColumns.includes('handled_at')) {
+		db.exec('ALTER TABLE feedbacks ADD COLUMN handled_at INTEGER')
+	}
+	db.exec('PRAGMA user_version = 3')
 }
 
 function seedAccount(account, options = {}) {
@@ -685,6 +701,147 @@ function insertFeedback({ userId, type, content, contact, clientIp }) {
 	return { id: Number(info.lastInsertRowid), createdAt }
 }
 
+/* ==================== 管理后台聚合 / 列表 ==================== */
+
+const FEEDBACK_STATUSES = ['pending', 'replied', 'resolved']
+
+function countValue(sql) {
+	const row = db.prepare(sql).get()
+	return row ? Number(Object.values(row)[0]) || 0 : 0
+}
+
+function getAdminOverview() {
+	const topSpecies = db.prepare(`
+		SELECT species_name AS name, COUNT(*) AS count
+		FROM recognitions
+		GROUP BY species_name
+		ORDER BY count DESC, name ASC
+		LIMIT 10
+	`).all().map((row) => ({ name: String(row.name), count: Number(row.count) }))
+
+	return {
+		userCount: countValue('SELECT COUNT(*) AS n FROM users'),
+		recognitionCount: countValue('SELECT COUNT(*) AS n FROM recognitions'),
+		favoriteCount: countValue('SELECT COUNT(*) AS n FROM favorites'),
+		pendingFeedbackCount: countValue("SELECT COUNT(*) AS n FROM feedbacks WHERE status = 'pending'"),
+		totalFeedbackCount: countValue('SELECT COUNT(*) AS n FROM feedbacks'),
+		inviteUsedCount: countValue('SELECT COALESCE(SUM(used_count), 0) AS n FROM invite_codes'),
+		inviteTotalCount: countValue('SELECT COUNT(*) AS n FROM invite_codes'),
+		topSpecies: topSpecies
+	}
+}
+
+function listFeedbacksAdmin(options = {}) {
+	const status = String(options.status || '').trim()
+	if (status && FEEDBACK_STATUSES.indexOf(status) < 0) {
+		throw new HttpError(CODES.PARAM, 'status 只能是 pending / replied / resolved', 400)
+	}
+	const limit = Math.min(100, Math.max(1, Number(options.limit) || 20))
+	const offset = Math.max(0, Number(options.offset) || 0)
+	const where = status ? ' WHERE f.status = ?' : ''
+	const params = status ? [status] : []
+
+	const totalRow = db.prepare('SELECT COUNT(*) AS n FROM feedbacks f' + where).get(...params)
+	const rows = db.prepare(`
+		SELECT f.id, f.user_id, f.type, f.content, f.contact, f.client_ip,
+		       f.status, f.admin_reply, f.handled_at, f.created_at,
+		       u.username, u.nickname
+		FROM feedbacks f
+		LEFT JOIN users u ON u.id = f.user_id
+		${where}
+		ORDER BY f.created_at DESC
+		LIMIT ? OFFSET ?
+	`).all(...params, limit, offset)
+
+	return {
+		total: Number(totalRow && totalRow.n) || 0,
+		list: rows.map((row) => ({
+			id: Number(row.id),
+			userId: row.user_id || '',
+			username: row.username || '游客',
+			nickname: row.nickname || '游客',
+			type: row.type,
+			content: row.content,
+			contact: row.contact,
+			clientIp: row.client_ip,
+			status: row.status,
+			adminReply: row.admin_reply,
+			handledAt: row.handled_at || 0,
+			createdAt: row.created_at
+		}))
+	}
+}
+
+function updateFeedbackAdmin(id, patch = {}) {
+	const numericId = Number(id)
+	const row = db.prepare('SELECT * FROM feedbacks WHERE id = ?').get(numericId)
+	if (!row) return null
+
+	const status = patch.status === undefined ? row.status : String(patch.status)
+	if (FEEDBACK_STATUSES.indexOf(status) < 0) {
+		throw new HttpError(CODES.PARAM, 'status 只能是 pending / replied / resolved', 400)
+	}
+	const adminReply = patch.adminReply === undefined
+		? row.admin_reply
+		: String(patch.adminReply).slice(0, 1000)
+	const handledAt = status === 'pending' && !adminReply ? row.handled_at : Date.now()
+
+	db.prepare(`
+		UPDATE feedbacks
+		SET status = ?, admin_reply = ?, handled_at = ?
+		WHERE id = ?
+	`).run(status, adminReply, handledAt, numericId)
+
+	return {
+		id: numericId,
+		status: status,
+		adminReply: adminReply,
+		handledAt: handledAt
+	}
+}
+
+function listUsersAdmin(limit = 50) {
+	const size = Math.min(200, Math.max(1, Number(limit) || 50))
+	const rows = db.prepare(`
+		SELECT u.id, u.username, u.nickname, u.student_id, u.created_at, u.last_login_at,
+		       (SELECT COUNT(*) FROM recognitions r WHERE r.user_id = u.id) AS recognition_count,
+		       (SELECT COUNT(*) FROM favorites f WHERE f.user_id = u.id) AS favorite_count
+		FROM users u
+		ORDER BY u.created_at DESC
+		LIMIT ?
+	`).all(size)
+
+	// 只返回脱敏字段，绝不带 password_hash / password_salt
+	return rows.map((row) => ({
+		id: row.id,
+		username: row.username,
+		nickname: row.nickname,
+		student_id: row.student_id,
+		created_at: row.created_at,
+		last_login_at: row.last_login_at || 0,
+		recognitionCount: Number(row.recognition_count) || 0,
+		favoriteCount: Number(row.favorite_count) || 0
+	}))
+}
+
+function listInvitesAdmin() {
+	const rows = db.prepare(`
+		SELECT code, batch, max_uses, used_count, used_by, used_at, created_at
+		FROM invite_codes
+		ORDER BY created_at ASC, code ASC
+	`).all()
+	return rows.map((row) => ({
+		code: row.code,
+		batch: row.batch,
+		maxUses: Number(row.max_uses),
+		usedCount: Number(row.used_count),
+		remaining: Math.max(0, Number(row.max_uses) - Number(row.used_count)),
+		usedBy: row.used_by || '',
+		usedAt: row.used_at || 0,
+		createdAt: row.created_at
+	}))
+}
+
 function healthCheck() {
 	const row = db.prepare('SELECT 1 AS ok').get()
 	return !!(row && Number(row.ok) === 1)
@@ -736,6 +893,11 @@ module.exports = {
 	getSpeciesRowsByIds,
 	listSpeciesRows,
 	insertFeedback,
+	getAdminOverview,
+	listFeedbacksAdmin,
+	updateFeedbackAdmin,
+	listUsersAdmin,
+	listInvitesAdmin,
 	healthCheck,
 	close
 }
