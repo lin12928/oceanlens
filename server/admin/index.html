@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+	<title>观海识物 · 运营管理后台</title>
+	<link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+	<!-- 深海背景光晕装饰 -->
+	<div class="ocean-bg" aria-hidden="true">
+		<div class="ocean-glow ocean-glow-1"></div>
+		<div class="ocean-glow ocean-glow-2"></div>
+		<div class="ocean-grid"></div>
+	</div>
+
+	<!-- 全局 Toast 通知 -->
+	<div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+	<!-- 视图 1：专属管理员登录页（未登录态） -->
+	<main id="login-view" class="login-view">
+		<section class="login-card glass-panel" aria-labelledby="login-title">
+			<div class="login-brand">
+				<div class="brand-badge" aria-hidden="true">🌊</div>
+				<h1 id="login-title" class="login-title">观海识物 · 运营管理后台</h1>
+				<p class="login-subtitle">OceanLens Admin Console · v2.5.0</p>
+			</div>
+
+			<form id="login-form" class="login-form" novalidate>
+				<div class="form-group">
+					<label for="login-username" class="form-label">管理员账号</label>
+					<input
+						id="login-username"
+						name="username"
+						type="text"
+						class="form-input"
+						placeholder="admin"
+						autocomplete="username"
+						required
+					/>
+				</div>
+
+				<div class="form-group">
+					<label for="login-password" class="form-label">管理员密码</label>
+					<div class="password-wrap">
+						<input
+							id="login-password"
+							name="password"
+							type="password"
+							class="form-input password-input"
+							placeholder="请输入管理员密码"
+							autocomplete="current-password"
+							required
+						/>
+						<button
+							type="button"
+							id="toggle-password-btn"
+							class="password-toggle"
+							aria-label="显示密码"
+							title="显示/隐藏密码"
+						>
+							<svg id="eye-icon-open" class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+								<circle cx="12" cy="12" r="3"></circle>
+							</svg>
+							<svg id="eye-icon-closed" class="eye-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+								<path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+								<line x1="1" y1="1" x2="23" y2="23"></line>
+							</svg>
+						</button>
+					</div>
+				</div>
+
+				<p id="login-error" class="login-error hidden" role="alert"></p>
+
+				<button type="submit" id="login-submit-btn" class="btn btn-primary btn-block">
+					<span id="login-submit-text">安全登录控制台</span>
+				</button>
+			</form>
+
+			<p class="login-footnote">仅限授权管理员访问 · 会话令牌仅存当前标签页（sessionStorage）</p>
+		</section>
+	</main>
+
+	<!-- 视图 2：管理控制台（已登录态） -->
+	<div id="dashboard-view" class="dashboard-view hidden">
+		<header class="topbar glass-panel">
+			<div class="topbar-inner">
+				<div class="topbar-brand">
+					<span class="topbar-title">🌊 观海识物管理后台 v2.5.0</span>
+					<span class="topbar-pill">OceanLens Ops</span>
+				</div>
+				<div class="topbar-actions">
+					<div class="admin-badge" title="当前登录管理员">
+						<span class="status-dot" aria-hidden="true"></span>
+						<span>管理员：</span>
+						<strong id="admin-identity">admin</strong>
+					</div>
+					<button type="button" id="refresh-all-btn" class="btn btn-ghost">
+						<span id="refresh-icon" aria-hidden="true">↻</span>
+						<span>刷新数据</span>
+					</button>
+					<button type="button" id="logout-btn" class="btn btn-danger-outline">退出登录</button>
+				</div>
+			</div>
+		</header>
+
+		<main class="dashboard-main">
+			<!-- 第一区：4 张核心数据指标卡 -->
+			<section class="section-block" aria-label="核心运营指标">
+				<div class="kpi-grid">
+					<article class="kpi-card glass-panel">
+						<div class="kpi-head">
+							<span class="kpi-label">注册用户总数</span>
+							<span class="kpi-icon kpi-icon-cyan" aria-hidden="true">👥</span>
+						</div>
+						<div id="kpi-user-count" class="kpi-value">--</div>
+						<p class="kpi-sub">含演示账号与内测注册用户</p>
+					</article>
+
+					<article class="kpi-card glass-panel">
+						<div class="kpi-head">
+							<span class="kpi-label">累计 AI 识图次数</span>
+							<span class="kpi-icon kpi-icon-blue" aria-hidden="true">📷</span>
+						</div>
+						<div id="kpi-recognition-count" class="kpi-value">--</div>
+						<p class="kpi-sub">全站识图记录累计汇总</p>
+					</article>
+
+					<article class="kpi-card glass-panel">
+						<div class="kpi-head">
+							<span class="kpi-label">累计物种收藏数</span>
+							<span class="kpi-icon kpi-icon-teal" aria-hidden="true">⭐</span>
+						</div>
+						<div id="kpi-favorite-count" class="kpi-value">--</div>
+						<p class="kpi-sub">图鉴高频收藏生物热度</p>
+					</article>
+
+					<article class="kpi-card glass-panel kpi-card-alert">
+						<div class="kpi-head">
+							<span class="kpi-label">待处理意见反馈</span>
+							<span id="kpi-pending-badge" class="alert-badge">0 待办</span>
+						</div>
+						<div class="kpi-value-row">
+							<span id="kpi-pending-count" class="kpi-value kpi-value-warn">--</span>
+							<span id="kpi-total-feedback" class="kpi-total-hint">/ 共 -- 条</span>
+						</div>
+						<div class="invite-mini">
+							<div class="invite-mini-row">
+								<span>内测邀请码核销</span>
+								<strong id="kpi-invite-progress">-- / --</strong>
+							</div>
+							<div class="progress-track">
+								<div id="kpi-invite-bar" class="progress-fill" style="width: 0%"></div>
+							</div>
+						</div>
+					</article>
+				</div>
+			</section>
+
+			<!-- 第二区：意见反馈处理工作台 -->
+			<section class="section-block glass-panel panel-card" aria-labelledby="feedback-heading">
+				<div class="panel-header">
+					<div>
+						<h2 id="feedback-heading" class="panel-title">意见反馈处理工作台</h2>
+						<p class="panel-desc">支持按状态筛选、行内填写处理回复并实时同步用户反馈状态</p>
+					</div>
+					<div id="feedback-filter-tabs" class="tab-group" role="tablist" aria-label="反馈状态筛选">
+						<button type="button" class="tab-btn active" data-status="all" role="tab" aria-selected="true">全部</button>
+						<button type="button" class="tab-btn" data-status="pending" role="tab" aria-selected="false">待处理 (pending)</button>
+						<button type="button" class="tab-btn" data-status="replied" role="tab" aria-selected="false">已回复 (replied)</button>
+						<button type="button" class="tab-btn" data-status="resolved" role="tab" aria-selected="false">已解决 (resolved)</button>
+					</div>
+				</div>
+
+				<div id="feedback-list" class="feedback-list">
+					<div class="empty-state">正在加载反馈列表…</div>
+				</div>
+			</section>
+
+			<!-- 第三区：两栏关键运营看板 -->
+			<section class="section-block two-col-grid" aria-label="关键运营看板">
+				<!-- 左栏：热门识别物种 Top 10 排行榜 -->
+				<article class="glass-panel panel-card" aria-labelledby="top-species-heading">
+					<div class="panel-header compact">
+						<div>
+							<h2 id="top-species-heading" class="panel-title">热门识别物种 Top 10</h2>
+							<p class="panel-desc">基于全站识图频次实时聚合排行</p>
+						</div>
+					</div>
+					<div id="top-species-list" class="rank-list">
+						<div class="empty-state">正在加载排行数据…</div>
+					</div>
+				</article>
+
+				<!-- 右栏：注册用户明细 & 内测邀请码核销状态 -->
+				<article class="glass-panel panel-card" aria-labelledby="ops-detail-heading">
+					<div class="panel-header compact">
+						<div>
+							<h2 id="ops-detail-heading" class="panel-title">用户与邀请码监控</h2>
+							<p class="panel-desc">脱敏用户明细与内测邀请码核销追踪</p>
+						</div>
+						<div id="ops-sub-tabs" class="tab-group" role="tablist" aria-label="用户与邀请码切换">
+							<button type="button" class="tab-btn active" data-panel="users" role="tab" aria-selected="true">注册用户明细</button>
+							<button type="button" class="tab-btn" data-panel="invites" role="tab" aria-selected="false">内测邀请码核销状态</button>
+						</div>
+					</div>
+
+					<div id="users-panel" class="table-wrap">
+						<table class="data-table">
+							<thead>
+								<tr>
+									<th>用户名</th>
+									<th>昵称</th>
+									<th>学号</th>
+									<th>识图 / 收藏</th>
+									<th>注册 / 最近登录</th>
+								</tr>
+							</thead>
+							<tbody id="users-tbody">
+								<tr>
+									<td colspan="5" class="empty-cell">正在加载用户数据…</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+
+					<div id="invites-panel" class="table-wrap hidden">
+						<table class="data-table">
+							<thead>
+								<tr>
+									<th>邀请码</th>
+									<th>批次</th>
+									<th>核销进度</th>
+									<th>使用者</th>
+									<th>核销时间</th>
+								</tr>
+							</thead>
+							<tbody id="invites-tbody">
+								<tr>
+									<td colspan="5" class="empty-cell">正在加载邀请码数据…</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</article>
+			</section>
+		</main>
+	</div>
+
+	<script src="/admin/admin.js" defer></script>
+</body>
+</html>
