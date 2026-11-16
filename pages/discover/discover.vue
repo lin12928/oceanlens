@@ -54,7 +54,42 @@
 		</view>
 
 		<view class="content-body">
-			<!-- 2. 赶海与海边高危生物避坑速查 -->
+			<!-- 2. 五大群系实拍纪录长片展映（45~70s 沉浸纪录长片） -->
+			<view class="section-card docu-section" v-if="biomes.length">
+				<view class="section-header">
+					<view class="section-title-wrap">
+						<text class="section-icon">🎬</text>
+						<text class="section-title">五大群系实拍纪录长片展映</text>
+					</view>
+					<text class="section-tag">45~70s 全景短片</text>
+				</view>
+				<view class="section-subtitle">横滑点播海疆五大生态实拍长片，点击卡片进入群系专题馆与食物链图谱</view>
+
+				<scroll-view scroll-x class="docu-scroll" :show-scrollbar="false">
+					<view class="docu-track">
+						<view class="docu-card" v-for="item in biomes" :key="item.key" @click="goBiome(item.key)">
+							<view class="docu-cover-wrap">
+								<image lazy-load class="docu-cover" :src="item.coverImage" mode="aspectFill" @error="onBiomeImgError(item)"></image>
+								<view class="docu-mask"></view>
+								<text class="docu-badge">{{ item.badge || '实拍长片' }}</text>
+								<view class="docu-play">
+									<text class="docu-play-icon">▶</text>
+								</view>
+								<text class="docu-duration">⏱ {{ item.durationText || '00:50+' }}</text>
+							</view>
+							<view class="docu-body">
+								<view class="docu-name">{{ item.name }}</view>
+								<view class="docu-meta">
+									<text class="docu-depth" v-if="item.depthLabel">{{ item.depthLabel }}</text>
+									<text class="docu-count">🐠 {{ item.speciesCount }} 种</text>
+								</view>
+							</view>
+						</view>
+					</view>
+				</scroll-view>
+			</view>
+
+			<!-- 3. 赶海与海边高危生物避坑速查 -->
 			<view class="section-card danger-section">
 				<view class="section-header">
 					<view class="section-title-wrap">
@@ -94,13 +129,51 @@
 							<text class="aid-text">{{ item.aid }}</text>
 						</view>
 						<view class="danger-foot">
-							<text class="foot-hint">点击查看 150 种百科详细特征 ›</text>
+							<text class="foot-hint">点击查看 300 种百科详细特征 ›</text>
 						</view>
 					</view>
 				</view>
 			</view>
 
-			<!-- 3. 海洋有声科普电台 -->
+			<!-- 4. 海洋科普深度专栏（精选 6 篇，支持切换浏览 12 篇扩展专栏） -->
+			<view class="section-card article-section" v-if="articles.length">
+				<view class="section-header">
+					<view class="section-title-wrap">
+						<text class="section-icon">📖</text>
+						<text class="section-title">海洋科普深度专栏</text>
+					</view>
+					<text class="section-tag">共 {{ articles.length }} 篇专题</text>
+				</view>
+				<view class="section-subtitle">围绕潮间带安全、闽海本土渔村、深海鲸落与红树林保护的原创图文专栏（支持语音伴读）</view>
+
+				<view class="article-list">
+					<view class="article-item" v-for="art in visibleArticles" :key="art.id" @click="goArticle(art.id)">
+						<view class="article-thumb-wrap">
+							<image lazy-load class="article-thumb" :src="art.cover" mode="aspectFill" @error="onArticleImgError(art)"></image>
+							<text class="article-cat">{{ art.category || '海洋科普' }}</text>
+						</view>
+						<view class="article-info">
+							<view class="article-title">{{ art.title }}</view>
+							<view class="article-summary">{{ art.summary }}</view>
+							<view class="article-meta">
+								<text class="article-time">🕒 约 {{ art.minutes || 5 }} 分钟</text>
+								<text class="article-more">阅读全文 ›</text>
+							</view>
+						</view>
+					</view>
+				</view>
+
+				<view class="article-controls" v-if="hasMoreArticles">
+					<view class="article-switch-btn" @click="toggleArticleBatch">
+						🔄 换一批（{{ articlePage === 0 ? '第 1–6 篇' : '第 7–' + articles.length + ' 篇' }}）
+					</view>
+					<view class="article-switch-btn is-primary" @click="toggleArticleShowAll">
+						{{ articleShowAll ? '收起为精选 6 篇' : '展开全部 ' + articles.length + ' 篇专栏' }}
+					</view>
+				</view>
+			</view>
+
+			<!-- 5. 海洋有声科普电台 -->
 			<view class="section-card radio-section">
 				<view class="section-header">
 					<view class="section-title-wrap">
@@ -151,6 +224,7 @@
 	import { go } from '@/utils/router.js'
 	import { stop as stopTts } from '@/utils/tts.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { fetchBiomes, fetchArticles } from '@/api/species.js'
 
 	export default {
 		name: 'DiscoverPage',
@@ -160,6 +234,10 @@
 		data() {
 			return {
 				activeDangerTab: 'toxic',
+				biomes: [],
+				articles: [],
+				articlePage: 0,
+				articleShowAll: false,
 				capabilities: [
 					{ emoji: '🐟', name: '海鱼与鲸豚' },
 					{ emoji: '🦀', name: '潮间带节肢' },
@@ -273,6 +351,23 @@
 			},
 			currentDangerList() {
 				return this.dangerSpecies[this.activeDangerTab] || []
+			},
+			hasMoreArticles() {
+				return this.articles.length > 6
+			},
+			visibleArticles() {
+				if (!this.articles.length) return []
+				if (this.articleShowAll) return this.articles
+				const start = this.articlePage * 6
+				return this.articles.slice(start, start + 6)
+			}
+		},
+		onLoad() {
+			this.loadDiscoverFeeds()
+		},
+		onShow() {
+			if (!this.biomes.length || !this.articles.length) {
+				this.loadDiscoverFeeds()
 			}
 		},
 		onHide() {
@@ -282,6 +377,21 @@
 			stopTts()
 		},
 		methods: {
+			async loadDiscoverFeeds() {
+				const [biomeRes, articleRes] = await Promise.allSettled([
+					fetchBiomes(),
+					fetchArticles()
+				])
+				if (biomeRes.status === 'fulfilled' && Array.isArray(biomeRes.value)) {
+					this.biomes = biomeRes.value
+				}
+				if (articleRes.status === 'fulfilled' && Array.isArray(articleRes.value)) {
+					this.articles = articleRes.value
+					if (this.articles.length <= 6) {
+						this.articlePage = 0
+					}
+				}
+			},
 			goToLogin() {
 				go(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.DISCOVER))
 			},
@@ -290,6 +400,29 @@
 			},
 			handleGoChat() {
 				go(ROUTES.CHAT)
+			},
+			goBiome(key) {
+				if (!key) return
+				go(ROUTES.BIOME + '?key=' + encodeURIComponent(key))
+			},
+			goArticle(id) {
+				if (!id) return
+				go(ROUTES.ARTICLE + '?id=' + encodeURIComponent(id))
+			},
+			toggleArticleBatch() {
+				this.articleShowAll = false
+				this.articlePage = this.articlePage === 0 ? 1 : 0
+			},
+			toggleArticleShowAll() {
+				this.articleShowAll = !this.articleShowAll
+			},
+			onBiomeImgError(item) {
+				if (!item || item.coverImage === '/static/zones/zone-intertidal.jpg') return
+				item.coverImage = '/static/zones/zone-intertidal.jpg'
+			},
+			onArticleImgError(art) {
+				if (!art || art.cover === '/static/banners/banner-1.jpg') return
+				art.cover = '/static/banners/banner-1.jpg'
 			},
 			goSpecies(id) {
 				if (!id) return
@@ -557,7 +690,140 @@
 		line-height: 1.4;
 	}
 
-	/* 2. 赶海避坑交互区 */
+	/* 2. 五大群系实拍纪录长片展映 */
+	.docu-scroll {
+		margin-top: 20rpx;
+		white-space: nowrap;
+		width: 100%;
+	}
+
+	.docu-track {
+		display: inline-flex;
+		gap: 20rpx;
+		padding-bottom: 6rpx;
+	}
+
+	.docu-card {
+		display: inline-flex;
+		flex-direction: column;
+		width: 380rpx;
+		flex-shrink: 0;
+		background: rgba(255, 255, 255, 0.92);
+		border: 1rpx solid rgba(14, 140, 158, 0.18);
+		border-radius: 20rpx;
+		overflow: hidden;
+		box-shadow: 0 6rpx 18rpx rgba(14, 140, 158, 0.10);
+		transition: transform 0.15s ease;
+	}
+
+	.docu-card:active {
+		transform: scale(0.98);
+	}
+
+	.docu-cover-wrap {
+		position: relative;
+		width: 380rpx;
+		height: 214rpx;
+		background: #0B2538;
+	}
+
+	.docu-cover {
+		width: 100%;
+		height: 100%;
+		display: block;
+	}
+
+	.docu-mask {
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(180deg, rgba(7, 30, 46, 0.18) 0%, rgba(7, 30, 46, 0.10) 45%, rgba(7, 30, 46, 0.72) 100%);
+		pointer-events: none;
+	}
+
+	.docu-badge {
+		position: absolute;
+		top: 12rpx;
+		left: 12rpx;
+		padding: 4rpx 12rpx;
+		font-size: 18rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+		background: rgba(14, 140, 158, 0.85);
+		border-radius: 8rpx;
+	}
+
+	.docu-play {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		width: 64rpx;
+		height: 64rpx;
+		border-radius: 50%;
+		background: rgba(7, 30, 46, 0.72);
+		border: 2rpx solid rgba(165, 240, 245, 0.85);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.docu-play-icon {
+		font-size: 24rpx;
+		color: #FFFFFF;
+		margin-left: 4rpx;
+	}
+
+	.docu-duration {
+		position: absolute;
+		right: 12rpx;
+		bottom: 12rpx;
+		padding: 4rpx 12rpx;
+		font-size: 18rpx;
+		font-weight: 700;
+		color: #E6FCFF;
+		background: rgba(7, 30, 46, 0.78);
+		border-radius: 8rpx;
+	}
+
+	.docu-body {
+		padding: 16rpx 18rpx 18rpx;
+		white-space: normal;
+	}
+
+	.docu-name {
+		font-size: 25rpx;
+		font-weight: 700;
+		color: #14304A;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.docu-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8rpx;
+		margin-top: 8rpx;
+	}
+
+	.docu-depth {
+		font-size: 19rpx;
+		color: #556E7D;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		flex: 1;
+	}
+
+	.docu-count {
+		font-size: 19rpx;
+		font-weight: 700;
+		color: #0E8C9E;
+		flex-shrink: 0;
+	}
+
+	/* 3. 赶海避坑交互区 */
 	.pill-tabs {
 		display: flex;
 		gap: 14rpx;
@@ -684,7 +950,131 @@
 		font-weight: 500;
 	}
 
-	/* 3. 海洋有声电台 */
+	/* 4. 海洋科普深度专栏 */
+	.article-list {
+		display: flex;
+		flex-direction: column;
+		gap: 16rpx;
+		margin-top: 18rpx;
+	}
+
+	.article-item {
+		display: flex;
+		align-items: stretch;
+		gap: 18rpx;
+		padding: 16rpx;
+		background: rgba(255, 255, 255, 0.90);
+		border: 1rpx solid rgba(14, 140, 158, 0.16);
+		border-radius: 18rpx;
+		transition: transform 0.15s ease;
+	}
+
+	.article-item:active {
+		transform: scale(0.99);
+	}
+
+	.article-thumb-wrap {
+		position: relative;
+		width: 196rpx;
+		height: 136rpx;
+		flex-shrink: 0;
+		border-radius: 12rpx;
+		overflow: hidden;
+		background: #E2F2F6;
+	}
+
+	.article-thumb {
+		width: 100%;
+		height: 100%;
+		display: block;
+	}
+
+	.article-cat {
+		position: absolute;
+		top: 8rpx;
+		left: 8rpx;
+		padding: 2rpx 10rpx;
+		font-size: 17rpx;
+		font-weight: 700;
+		color: #FFFFFF;
+		background: rgba(14, 140, 158, 0.88);
+		border-radius: 6rpx;
+	}
+
+	.article-info {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+	}
+
+	.article-title {
+		font-size: 25rpx;
+		font-weight: 700;
+		color: #14304A;
+		line-height: 1.35;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 1;
+		overflow: hidden;
+	}
+
+	.article-summary {
+		margin-top: 6rpx;
+		font-size: 20rpx;
+		color: #486581;
+		line-height: 1.4;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+	}
+
+	.article-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 8rpx;
+	}
+
+	.article-time {
+		font-size: 19rpx;
+		color: #627D98;
+	}
+
+	.article-more {
+		font-size: 20rpx;
+		font-weight: 600;
+		color: #0E8C9E;
+	}
+
+	.article-controls {
+		display: flex;
+		align-items: center;
+		gap: 14rpx;
+		margin-top: 18rpx;
+	}
+
+	.article-switch-btn {
+		flex: 1;
+		text-align: center;
+		padding: 14rpx 12rpx;
+		font-size: 21rpx;
+		font-weight: 600;
+		color: #0E8C9E;
+		background: rgba(14, 140, 158, 0.08);
+		border: 1rpx solid rgba(14, 140, 158, 0.25);
+		border-radius: 14rpx;
+	}
+
+	.article-switch-btn.is-primary {
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #0E8C9E 0%, #156277 100%);
+		border-color: #2AD1D8;
+	}
+
+	/* 5. 海洋有声电台 */
 	.radio-list {
 		display: flex;
 		flex-direction: column;
@@ -772,22 +1162,44 @@
 		box-shadow: 0 10rpx 28rpx rgba(0, 0, 0, 0.45);
 	}
 	[data-texture="abyss"] .section-title,
+	[data-texture="abyss"] .docu-name,
+	[data-texture="abyss"] .article-title,
 	[data-texture="abyss"] .danger-name,
 	[data-texture="abyss"] .radio-title {
 		color: #FFFFFF;
 	}
-	[data-texture="abyss"] .section-subtitle {
+	[data-texture="abyss"] .section-subtitle,
+	[data-texture="abyss"] .docu-depth,
+	[data-texture="abyss"] .article-time {
 		color: #79A3B5;
+	}
+	[data-texture="abyss"] .docu-count,
+	[data-texture="abyss"] .article-more {
+		color: #5FE3E8;
 	}
 	[data-texture="abyss"] .pill-tab {
 		color: #89B3C2;
 		background-color: rgba(7, 30, 46, 0.6);
 		border-color: rgba(26, 75, 92, 0.5);
 	}
+	[data-texture="abyss"] .docu-card,
+	[data-texture="abyss"] .article-item,
 	[data-texture="abyss"] .danger-item,
 	[data-texture="abyss"] .radio-item {
 		background: rgba(7, 30, 46, 0.65);
 		border-color: rgba(26, 75, 92, 0.4);
+	}
+	[data-texture="abyss"] .article-summary {
+		color: #A3CAD6;
+	}
+	[data-texture="abyss"] .article-switch-btn {
+		color: #9AEFF5;
+		background: rgba(14, 140, 158, 0.18);
+		border-color: rgba(42, 209, 216, 0.35);
+	}
+	[data-texture="abyss"] .article-switch-btn.is-primary {
+		color: #FFFFFF;
+		background: linear-gradient(135deg, #0E8C9E 0%, #156277 100%);
 	}
 	[data-texture="abyss"] .danger-latin {
 		color: #89B3C2;
