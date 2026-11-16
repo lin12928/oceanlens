@@ -239,11 +239,28 @@
 			goPrivacy() {
 				go(ROUTES.PRIVACY)
 			},
+			/**
+			 * 填入演示账号：先弹「身份验证」输入框，输对 10086 才允许一键填入。
+			 * 这样演示账号不会被随手点开，答辩时也能讲清"这是一次显式授权操作"。
+			 */
 			fillDemoAccount() {
-				this.formData.username = DEMO_ACCOUNT.username
-				this.formData.password = DEMO_ACCOUNT.password
-				this.agree = true
-				toast('已填入演示账号')
+				uni.showModal({
+					title: '身份验证',
+					editable: true,
+					placeholderText: '请输入身份验证码',
+					success: (res) => {
+						if (!res.confirm) return
+						const code = String(res.content || '').trim()
+						if (code !== '10086') {
+							toast('身份验证码不正确，无法快捷填入')
+							return
+						}
+						this.formData.username = DEMO_ACCOUNT.username
+						this.formData.password = DEMO_ACCOUNT.password
+						this.agree = true
+						toast('已填入演示账号')
+					}
+				})
 			}
 		}
 	}
