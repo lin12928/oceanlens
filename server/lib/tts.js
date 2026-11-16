@@ -79,10 +79,22 @@ async function baiduFanyiFallback(text) {
 	)
 }
 
-async function synthesize(text) {
+async function synthesizeWithMeta(text) {
+	const startedAt = Date.now()
 	const key = cacheKey(text)
 	const cached = cacheGet(key)
-	if (cached) return cached
+	if (cached) {
+		return {
+			buffer: cached,
+			meta: {
+				channel: 'cache',
+				model: 'tts-lru-cache',
+				cacheHit: true,
+				fallbackUsed: false,
+				latencyMs: Date.now() - startedAt
+			}
+		}
+	}
 
 	const channels = []
 	if (isBaiduConfigured()) channels.push(['baidu', () => baiduTts(text)])
@@ -90,10 +102,15 @@ async function synthesize(text) {
 	channels.push(['baidu-fanyi', () => baiduFanyiFallback(text)])
 
 	let buffer = null
-	for (const [name, run] of channels) {
+	let usedChannel = ''
+	let channelIndex = -1
+	for (let i = 0; i < channels.length; i += 1) {
+		const [name, run] = channels[i]
 		try {
 			buffer = await run()
 			if (buffer) {
+				usedChannel = name
+				channelIndex = i
 				console.log('[tts] ' + name + ' ok ' + buffer.length + 'B')
 				break
 			}
@@ -106,7 +123,33 @@ async function synthesize(text) {
 		throw new HttpError(CODES.UPSTREAM, '语音合成失败，请稍后再试', 502)
 	}
 	cacheSet(key, buffer)
-	return buffer
+	return {
+		buffer,
+		meta: {
+			channel: usedChannel,
+			model: usedChannel === 'baidu' ? 'baidu-tts' : usedChannel + '-tts',
+			cacheHit: false,
+			fallbackUsed: channelIndex > 0,
+			latencyMs: Date.now() - startedAt
+		}
+	}
 }
 
-module.exports = { synthesize, cacheSize: () => cache.size }
+async function synthesize(text) {
+	const out = await synthesizeWithMeta(text)
+	return out.buffer
+}
+
+function getRuntimeStatus() {
+	return {
+		cacheSize: cache.size,
+		cacheLimit: CACHE_LIMIT
+	}
+}
+
+module.exports = {
+	synthesize,
+	synthesizeWithMeta,
+	getRuntimeStatus,
+	cacheSize: () => cache.size
+}

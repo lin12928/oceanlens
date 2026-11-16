@@ -83,6 +83,52 @@ async function requestText(url, options, timeoutMs, signal) {
 const RETRY_STATUS = new Set([429, 502, 503, 504])
 const RETRY_DELAYS = [450, 950]
 
+function safeHost(rawUrl) {
+	try {
+		return new URL(String(rawUrl || '')).host
+	} catch (error) {
+		return ''
+	}
+}
+
+function attachTelemetry(error, info) {
+	if (error && typeof error === 'object' && !error.telemetry) {
+		error.telemetry = info
+	}
+	return error
+}
+
+function emptyUsage() {
+	return { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+}
+
+function extractUsage(protocol, json) {
+	if (!json || typeof json !== 'object') return null
+	if (protocol === 'anthropic') {
+		const raw = (json.message && json.message.usage) || json.usage
+		if (!raw || typeof raw !== 'object') return null
+		const promptTokens = Number(raw.input_tokens) || 0
+		const completionTokens = Number(raw.output_tokens) || 0
+		if (!promptTokens && !completionTokens) return null
+		return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens }
+	}
+	const raw = json.usage
+	if (!raw || typeof raw !== 'object') return null
+	const promptTokens = Number(raw.prompt_tokens ?? raw.input_tokens) || 0
+	const completionTokens = Number(raw.completion_tokens ?? raw.output_tokens) || 0
+	const totalTokens = Number(raw.total_tokens) || (promptTokens + completionTokens)
+	if (!promptTokens && !completionTokens && !totalTokens) return null
+	return { promptTokens, completionTokens, totalTokens }
+}
+
+function mergeUsage(acc, inc) {
+	if (!inc) return acc
+	const promptTokens = Math.max(acc.promptTokens, inc.promptTokens || 0)
+	const completionTokens = Math.max(acc.completionTokens, inc.completionTokens || 0)
+	const totalTokens = Math.max(acc.totalTokens, inc.totalTokens || 0, promptTokens + completionTokens)
+	return { promptTokens, completionTokens, totalTokens }
+}
+
 function isFallbackConfigured() {
 	return !!(config.LLM_FALLBACK_BASE_URL && config.LLM_FALLBACK_API_KEY)
 }
@@ -249,15 +295,28 @@ function extractReasoningDelta(protocol, json) {
  */
 async function consumeStreamBody(res, protocol, onDelta, onReasoning, timeoutSignal, clientSignal) {
 	const emitReasoning = typeof onReasoning === 'function' ? onReasoning : function noopReasoning() {}
+	let usage = emptyUsage()
+	let firstTokenAt = 0
+	const markFirstToken = () => {
+		if (!firstTokenAt) firstTokenAt = Date.now()
+	}
+
 	const contentType = String(res.headers.get('content-type') || '').toLowerCase()
 	if (contentType.indexOf('text/event-stream') < 0 && contentType.indexOf('stream') < 0) {
 		const raw = await res.text()
 		const body = parseJson(raw)
 		const reply = parseReply(protocol, body)
 		const reasoning = extractReasoningDelta(protocol, body)
-		if (reasoning) emitReasoning(reasoning)
-		if (reply.trim()) onDelta(reply)
-		return { reply: reply.trim(), reasoning: reasoning, model: body && body.model }
+		usage = mergeUsage(usage, extractUsage(protocol, body))
+		if (reasoning) {
+			markFirstToken()
+			emitReasoning(reasoning)
+		}
+		if (reply.trim()) {
+			markFirstToken()
+			onDelta(reply)
+		}
+		return { reply: reply.trim(), reasoning: reasoning, model: body && body.model, usage, firstTokenAt }
 	}
 
 	const reader = res.body.getReader()
@@ -275,13 +334,16 @@ async function consumeStreamBody(res, protocol, onDelta, onReasoning, timeoutSig
 		const json = parseJson(data)
 		if (!json) return
 		if (json.model) model = String(json.model)
+		usage = mergeUsage(usage, extractUsage(protocol, json))
 		const reasoningPiece = extractReasoningDelta(protocol, json)
 		if (reasoningPiece) {
+			markFirstToken()
 			reasoning += reasoningPiece
 			emitReasoning(reasoningPiece)
 		}
 		const piece = extractStreamDelta(protocol, json)
 		if (piece) {
+			markFirstToken()
 			reply += piece
 			onDelta(piece)
 		}
@@ -311,7 +373,7 @@ async function consumeStreamBody(res, protocol, onDelta, onReasoning, timeoutSig
 			502
 		)
 	}
-	return { reply: reply.trim(), reasoning: reasoning, model: model }
+	return { reply: reply.trim(), reasoning: reasoning, model: model, usage, firstTokenAt }
 }
 
 /** 发流式请求，返回 fetch 响应与超时信号，供消费 SSE 时区分超时/主动取消 */
@@ -455,12 +517,13 @@ async function customChat({ provider, messages, model, systemPrompt, temperature
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回的不是 JSON', 502)
 	}
 	const reply = parseReply(protocol, body)
+	const usage = extractUsage(protocol, body) || emptyUsage()
 	if (!reply.trim()) {
 		// 连通性测试只关心「能否打通」，上游 2xx 但空内容也算可达
-		if (allowEmptyReply) return { reply: '', model: body.model || model }
+		if (allowEmptyReply) return { reply: '', model: body.model || model, usage }
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-	return { reply: reply.trim(), model: body.model || model }
+	return { reply: reply.trim(), model: body.model || model, usage }
 }
 
 /* ==================== 默认网关 / 热备网关 ==================== */
@@ -498,11 +561,12 @@ async function primaryChat({ sessionSeed, messages, model, signal, systemPrompt,
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回的不是 JSON', 502)
 	}
 	const reply = parseReply('openai', body)
+	const usage = extractUsage('openai', body) || emptyUsage()
 	if (!reply.trim()) {
-		if (allowEmptyReply) return { reply: '', model: body.model || model }
+		if (allowEmptyReply) return { reply: '', model: body.model || model, usage }
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-	return { reply: reply.trim(), model: body.model || model }
+	return { reply: reply.trim(), model: body.model || model, usage }
 }
 
 /** 国内热备网关：OpenAI 兼容 /chat/completions，关闭 thinking 加速返回 */
@@ -539,11 +603,12 @@ async function fallbackChat({ sessionSeed, messages, signal, systemPrompt, tempe
 		throw new HttpError(CODES.UPSTREAM, '热备网关返回的不是 JSON', 502)
 	}
 	const reply = parseReply('openai', body)
+	const usage = extractUsage('openai', body) || emptyUsage()
 	if (!reply.trim()) {
-		if (allowEmptyReply) return { reply: '', model: body.model || config.LLM_FALLBACK_MODEL }
+		if (allowEmptyReply) return { reply: '', model: body.model || config.LLM_FALLBACK_MODEL, usage }
 		throw new HttpError(CODES.UPSTREAM, '热备网关返回了空内容', 502)
 	}
-	return { reply: reply.trim(), model: body.model || config.LLM_FALLBACK_MODEL }
+	return { reply: reply.trim(), model: body.model || config.LLM_FALLBACK_MODEL, usage }
 }
 
 /* ==================== 流式生成（WebSocket 用） ==================== */
@@ -573,7 +638,13 @@ async function streamPrimaryChat({ sessionSeed, messages, model, signal, systemP
 	if (!result.reply.trim()) {
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-	return { reply: result.reply, reasoning: result.reasoning || '', model: result.model || model }
+	return {
+		reply: result.reply,
+		reasoning: result.reasoning || '',
+		model: result.model || model,
+		usage: result.usage || emptyUsage(),
+		firstTokenAt: result.firstTokenAt || 0
+	}
 }
 
 async function streamFallbackChat({ sessionSeed, messages, signal, systemPrompt, temperature, maxTokens, onDelta, onReasoning }) {
@@ -607,7 +678,13 @@ async function streamFallbackChat({ sessionSeed, messages, signal, systemPrompt,
 	if (!result.reply.trim()) {
 		throw new HttpError(CODES.UPSTREAM, '热备网关返回了空内容', 502)
 	}
-	return { reply: result.reply, reasoning: result.reasoning || '', model: result.model || config.LLM_FALLBACK_MODEL }
+	return {
+		reply: result.reply,
+		reasoning: result.reasoning || '',
+		model: result.model || config.LLM_FALLBACK_MODEL,
+		usage: result.usage || emptyUsage(),
+		firstTokenAt: result.firstTokenAt || 0
+	}
 }
 
 async function streamCustomChat({ provider, messages, model, systemPrompt, temperature, maxTokens, signal, onDelta, onReasoning }) {
@@ -640,10 +717,17 @@ async function streamCustomChat({ provider, messages, model, systemPrompt, tempe
 	if (!result.reply.trim()) {
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-	return { reply: result.reply, reasoning: result.reasoning || '', model: result.model || model }
+	return {
+		reply: result.reply,
+		reasoning: result.reasoning || '',
+		model: result.model || model,
+		usage: result.usage || emptyUsage(),
+		firstTokenAt: result.firstTokenAt || 0
+	}
 }
 
 async function defaultChat(options) {
+	const startedAt = Date.now()
 	const signal = options.signal
 	let primaryError = null
 	const circuitOpen = isFallbackConfigured() && isPrimaryCircuitOpen()
@@ -656,7 +740,11 @@ async function defaultChat(options) {
 		try {
 			const result = await primaryChat(options)
 			recordPrimarySuccess()
-			return result
+			return Object.assign({}, result, {
+				provider: 'primary',
+				fallbackUsed: false,
+				latencyMs: Date.now() - startedAt
+			})
 		} catch (error) {
 			if (isClientAbort(error, signal)) throw error
 			primaryError = error
@@ -670,17 +758,35 @@ async function defaultChat(options) {
 
 	if (isFallbackConfigured() && !(signal && signal.aborted)) {
 		try {
-			return await fallbackChat(options)
+			const result = await fallbackChat(options)
+			return Object.assign({}, result, {
+				provider: 'fallback',
+				fallbackUsed: Boolean(primaryError || circuitOpen),
+				latencyMs: Date.now() - startedAt
+			})
 		} catch (error) {
 			if (isClientAbort(error, signal)) throw error
 			console.log('[llm] fallback gateway failed: ' + String(error.message || error).slice(0, 160))
-			if (primaryError) throw primaryError
-			throw error
+			const errToThrow = primaryError || error
+			throw attachTelemetry(errToThrow, {
+				provider: primaryError ? 'primary+fallback' : 'fallback',
+				model: primaryError ? options.model : config.LLM_FALLBACK_MODEL,
+				fallbackUsed: Boolean(primaryError || circuitOpen)
+			})
 		}
 	}
 
-	if (primaryError) throw primaryError
-	throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
+	if (primaryError) {
+		throw attachTelemetry(primaryError, {
+			provider: 'primary',
+			model: options.model,
+			fallbackUsed: false
+		})
+	}
+	throw attachTelemetry(
+		new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503),
+		{ provider: 'primary', model: options.model, fallbackUsed: false }
+	)
 }
 
 /**
@@ -698,20 +804,30 @@ async function chat({ sessionSeed, messages, model, signal, knowledge, customPro
 	})
 
 	if (customProvider && customProvider.apiKey) {
+		const startedAt = Date.now()
 		const baseUrl = validateCustomBaseUrl(customProvider.baseUrl)
-		return customChat({
-			provider: {
-				baseUrl: baseUrl,
-				apiKey: String(customProvider.apiKey),
-				protocol: customProvider.protocol === 'anthropic' ? 'anthropic' : 'openai'
-			},
-			messages: messages,
-			model: model,
-			systemPrompt: systemPrompt,
-			temperature: opts.temperature,
-			maxTokens: opts.maxTokens,
-			signal: signal
-		})
+		try {
+			const result = await customChat({
+				provider: {
+					baseUrl: baseUrl,
+					apiKey: String(customProvider.apiKey),
+					protocol: customProvider.protocol === 'anthropic' ? 'anthropic' : 'openai'
+				},
+				messages: messages,
+				model: model,
+				systemPrompt: systemPrompt,
+				temperature: opts.temperature,
+				maxTokens: opts.maxTokens,
+				signal: signal
+			})
+			return Object.assign({}, result, {
+				provider: 'custom',
+				fallbackUsed: false,
+				latencyMs: Date.now() - startedAt
+			})
+		} catch (error) {
+			throw attachTelemetry(error, { provider: 'custom', model: model, fallbackUsed: false })
+		}
 	}
 
 	return defaultChat({
@@ -730,6 +846,7 @@ async function chat({ sessionSeed, messages, model, signal, knowledge, customPro
  * 支持 OpenAI / Anthropic SSE、整包 JSON 兼容、推理字段过滤、主备切换与熔断。
  */
 async function streamChat({ sessionSeed, messages, model, signal, knowledge, customProvider, options, enableRag, onDelta, onReasoning }) {
+	const startedAt = Date.now()
 	const opts = options || {}
 	const emit = typeof onDelta === 'function' ? onDelta : function noop() {}
 	const emitReasoning = typeof onReasoning === 'function' ? onReasoning : function noopReasoning() {}
@@ -740,8 +857,12 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 		accumulatedReasoning += piece
 		emitReasoning(piece)
 	}
-	const finish = (result) => Object.assign({}, result, {
-		reasoning: accumulatedReasoning || result.reasoning || ''
+	const finish = (result, provider, fallbackUsed) => Object.assign({}, result, {
+		reasoning: accumulatedReasoning || result.reasoning || '',
+		provider: provider,
+		fallbackUsed: Boolean(fallbackUsed),
+		firstTokenMs: result.firstTokenAt ? Math.max(1, result.firstTokenAt - startedAt) : 0,
+		latencyMs: Date.now() - startedAt
 	})
 	const systemPrompt = buildSystemPrompt({
 		customPrompt: opts.systemPrompt,
@@ -750,21 +871,25 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 
 	if (customProvider && customProvider.apiKey) {
 		const baseUrl = validateCustomBaseUrl(customProvider.baseUrl)
-		return finish(await streamCustomChat({
-			provider: {
-				baseUrl: baseUrl,
-				apiKey: String(customProvider.apiKey),
-				protocol: customProvider.protocol === 'anthropic' ? 'anthropic' : 'openai'
-			},
-			messages: messages,
-			model: model,
-			systemPrompt: systemPrompt,
-			temperature: opts.temperature,
-			maxTokens: opts.maxTokens,
-			signal: signal,
-			onDelta: emit,
-			onReasoning: pushReasoning
-		}))
+		try {
+			return finish(await streamCustomChat({
+				provider: {
+					baseUrl: baseUrl,
+					apiKey: String(customProvider.apiKey),
+					protocol: customProvider.protocol === 'anthropic' ? 'anthropic' : 'openai'
+				},
+				messages: messages,
+				model: model,
+				systemPrompt: systemPrompt,
+				temperature: opts.temperature,
+				maxTokens: opts.maxTokens,
+				signal: signal,
+				onDelta: emit,
+				onReasoning: pushReasoning
+			}), 'custom', false)
+		} catch (error) {
+			throw attachTelemetry(error, { provider: 'custom', model: model, fallbackUsed: false })
+		}
 	}
 
 	let emitted = false
@@ -794,7 +919,7 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 				onReasoning: pushReasoning
 			})
 			recordPrimarySuccess()
-			return finish(result)
+			return finish(result, 'primary', false)
 		} catch (error) {
 			if (isClientAbort(error, signal)) throw error
 			primaryError = error
@@ -804,7 +929,9 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 				(isFallbackConfigured() ? '，切换热备网关' : '')
 			)
 			// 已经吐出一部分正文时不能再切备，避免前端正文重复/拼接错乱
-			if (!isFallbackConfigured() || emitted) throw error
+			if (!isFallbackConfigured() || emitted) {
+				throw attachTelemetry(error, { provider: 'primary', model: model, fallbackUsed: false })
+			}
 		}
 	}
 
@@ -819,17 +946,26 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 				maxTokens: opts.maxTokens,
 				onDelta: push,
 				onReasoning: pushReasoning
-			}))
+			}), 'fallback', Boolean(primaryError || circuitOpen))
 		} catch (error) {
 			if (isClientAbort(error, signal)) throw error
 			console.log('[llm] fallback stream failed: ' + String(error.message || error).slice(0, 160))
-			if (primaryError) throw primaryError
-			throw error
+			const errToThrow = primaryError || error
+			throw attachTelemetry(errToThrow, {
+				provider: primaryError ? 'primary+fallback' : 'fallback',
+				model: primaryError ? model : config.LLM_FALLBACK_MODEL,
+				fallbackUsed: Boolean(primaryError || circuitOpen)
+			})
 		}
 	}
 
-	if (primaryError) throw primaryError
-	throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503)
+	if (primaryError) {
+		throw attachTelemetry(primaryError, { provider: 'primary', model: model, fallbackUsed: false })
+	}
+	throw attachTelemetry(
+		new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少大模型 API Key', 503),
+		{ provider: 'primary', model: model, fallbackUsed: false }
+	)
 }
 
 /* ==================== 供应商模型列表 / 连通性测试 ==================== */
@@ -883,8 +1019,11 @@ async function testProvider({ baseUrl, apiKey, protocol, model, sessionSeed }) {
 		})
 		return {
 			model: result.model,
+			provider: result.provider || 'primary',
+			fallbackUsed: Boolean(result.fallbackUsed),
 			latencyMs: Date.now() - startedAt,
-			replyPreview: String(result.reply || '').slice(0, 80)
+			replyPreview: String(result.reply || '').slice(0, 80),
+			usage: result.usage || emptyUsage()
 		}
 	}
 
@@ -919,8 +1058,30 @@ async function testProvider({ baseUrl, apiKey, protocol, model, sessionSeed }) {
 	})
 	return {
 		model: result.model,
+		provider: 'custom',
+		fallbackUsed: false,
 		latencyMs: Date.now() - startedAt,
-		replyPreview: String(result.reply || '').slice(0, 80)
+		replyPreview: String(result.reply || '').slice(0, 80),
+		usage: result.usage || emptyUsage()
+	}
+}
+
+function getRuntimeStatus() {
+	const open = isPrimaryCircuitOpen()
+	return {
+		defaultModel: config.LLM_MODEL,
+		allowedModels: config.LLM_MODELS.slice(),
+		primaryConfigured: Boolean(config.LLM_API_KEY),
+		primaryHost: safeHost(config.LLM_BASE_URL),
+		primaryCircuit: {
+			state: open ? 'open' : 'closed',
+			consecutiveFailures: consecutivePrimaryFailures,
+			threshold: CIRCUIT_FAILURE_THRESHOLD,
+			reopenInSec: open ? Math.max(1, Math.ceil((primaryCircuitOpenUntil - Date.now()) / 1000)) : 0
+		},
+		fallbackConfigured: isFallbackConfigured(),
+		fallbackHost: safeHost(config.LLM_FALLBACK_BASE_URL),
+		fallbackModel: config.LLM_FALLBACK_MODEL || ''
 	}
 }
 
@@ -931,5 +1092,6 @@ module.exports = {
 	streamChat,
 	validateCustomBaseUrl,
 	listProviderModels,
-	testProvider
+	testProvider,
+	getRuntimeStatus
 }

@@ -4,6 +4,7 @@ const llm = require('../lib/llm')
 const baidu = require('../lib/baidu')
 const speciesKb = require('../lib/species-kb')
 const tts = require('../lib/tts')
+const telemetry = require('../lib/telemetry')
 const { clientIp, readBody, sendOk } = require('../lib/http')
 const { optionalUser, requireUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
@@ -180,6 +181,8 @@ async function chat(req, res) {
 		console.log('[ai] chat aborted by client')
 	})
 
+	const startedAt = Date.now()
+	const querySummary = telemetry.summarizeMessages(messages)
 	try {
 		const result = await llm.chat({
 			sessionSeed: actor.sessionSeed,
@@ -191,13 +194,35 @@ async function chat(req, res) {
 			options,
 			enableRag
 		})
+		telemetry.logLlmCall({
+			kind: 'chat_http',
+			userId: actor.user.id,
+			requestedModel: model,
+			customProvider,
+			result,
+			ragHits: mentioned.length,
+			summary: querySummary,
+			startedAt
+		})
 		sendOk(res, {
 			reply: result.reply,
 			model: result.model,
 			refs: mentioned.map(speciesKb.toMatched)
 		})
 	} catch (error) {
-		if (clientClosed || (error && error.code === 'CLIENT_ABORT')) return
+		const aborted = clientClosed || (error && error.code === 'CLIENT_ABORT')
+		telemetry.logLlmCall({
+			kind: 'chat_http',
+			userId: actor.user.id,
+			requestedModel: model,
+			customProvider,
+			error: aborted ? null : error,
+			aborted,
+			ragHits: mentioned.length,
+			summary: querySummary,
+			startedAt
+		})
+		if (aborted) return
 		throw error
 	}
 }
@@ -240,23 +265,54 @@ async function providerTest(req, res) {
 		throw new HttpError(CODES.PARAM, '自定义接口地址与 API Key 需要同时填写', 400)
 	}
 
-	const result = await llm.testProvider({
-		baseUrl,
-		apiKey,
-		protocol,
-		model,
-		sessionSeed: actor.sessionSeed
-	})
-	sendOk(res, {
-		ok: true,
-		model: result.model,
-		latencyMs: result.latencyMs,
-		replyPreview: result.replyPreview
-	})
+	const startedAt = Date.now()
+	const isCustom = Boolean(baseUrl)
+	try {
+		const result = await llm.testProvider({
+			baseUrl,
+			apiKey,
+			protocol,
+			model,
+			sessionSeed: actor.sessionSeed
+		})
+		telemetry.logLlmCall({
+			kind: 'provider_test',
+			userId: actor.user.id,
+			requestedModel: model || config.LLM_MODEL,
+			customProvider: isCustom,
+			result: {
+				provider: result.provider || (isCustom ? 'custom' : 'primary'),
+				model: result.model,
+				fallbackUsed: result.fallbackUsed,
+				latencyMs: result.latencyMs,
+				usage: result.usage,
+				reply: result.replyPreview
+			},
+			summary: isCustom ? '自定义网关连通测试' : '默认网关连通测试',
+			startedAt
+		})
+		sendOk(res, {
+			ok: true,
+			model: result.model,
+			latencyMs: result.latencyMs,
+			replyPreview: result.replyPreview
+		})
+	} catch (error) {
+		telemetry.logLlmCall({
+			kind: 'provider_test',
+			userId: actor.user.id,
+			requestedModel: model || config.LLM_MODEL,
+			customProvider: isCustom,
+			error,
+			summary: isCustom ? '自定义网关连通测试' : '默认网关连通测试',
+			startedAt
+		})
+		throw error
+	}
 }
 
 async function identify(req, res) {
-	guard(req, 'identify')
+	const actor = guard(req, 'identify')
 	const body = await readBody(req, IDENTIFY_BODY_LIMIT)
 
 	const image = stripDataPrefix(body.image).replace(/\s+/g, '')
@@ -267,11 +323,46 @@ async function identify(req, res) {
 		throw new HttpError(CODES.PARAM, '图片内容不是合法的 base64')
 	}
 
-	const results = await baidu.identify(image)
+	const startedAt = Date.now()
+	let out
+	try {
+		out = await baidu.identifyWithMeta(image)
+	} catch (error) {
+		telemetry.logAiCall({
+			kind: 'identify',
+			userId: actor.user.id,
+			provider: baidu.isBaiduConfigured() ? 'baidu' : 'bailian_vl',
+			model: baidu.isBaiduConfigured() ? 'baidu-classify' : config.VISION_MODEL,
+			status: 'error',
+			latencyMs: Date.now() - startedAt,
+			summary: '图像识别调用失败',
+			errorMessage: telemetry.safeErrorText(error)
+		})
+		throw error
+	}
+
+	const results = out.results
+	const meta = out.meta || {}
 	const matchedResults = results.map((item) => {
 		const matched = speciesKb.matchSpeciesByName(item.name)
 		const extra = matched ? {} : { unlistedCard: speciesKb.buildUnlistedCard(item.name) }
 		return Object.assign({}, item, { matched: matched }, extra)
+	})
+	const kbHits = matchedResults.filter((item) => Boolean(item.matched)).length
+	const topItem = results[0]
+	const status = meta.cacheHit ? 'cache_hit' : (meta.fallbackUsed ? 'fallback_ok' : 'ok')
+	telemetry.logAiCall({
+		kind: 'identify',
+		userId: actor.user.id,
+		provider: meta.provider || 'baidu',
+		model: meta.model || 'baidu-classify',
+		status,
+		latencyMs: meta.latencyMs || (Date.now() - startedAt),
+		ragHits: kbHits,
+		replyChars: results.length,
+		fallbackUsed: Boolean(meta.fallbackUsed),
+		cacheHit: Boolean(meta.cacheHit),
+		summary: topItem ? (topItem.name + ' (' + topItem.score + '%)') : '未命中生物候选'
 	})
 	sendOk(res, { results: matchedResults })
 }
@@ -307,7 +398,37 @@ async function ttsAudio(req, res, ctx) {
 	}
 	rate.record(key)
 
-	const buffer = await tts.synthesize(clipped)
+	const startedAt = Date.now()
+	let synthesized
+	try {
+		synthesized = await tts.synthesizeWithMeta(clipped)
+	} catch (error) {
+		telemetry.logAiCall({
+			kind: 'tts',
+			userId: user ? user.id : '',
+			provider: 'tts',
+			model: 'tts-fallback-chain',
+			status: 'error',
+			latencyMs: Date.now() - startedAt,
+			summary: clipped.slice(0, 40),
+			errorMessage: telemetry.safeErrorText(error)
+		})
+		throw error
+	}
+	const buffer = synthesized.buffer
+	const meta = synthesized.meta || {}
+	telemetry.logAiCall({
+		kind: 'tts',
+		userId: user ? user.id : '',
+		provider: meta.channel || 'tts',
+		model: meta.model || 'tts',
+		status: meta.cacheHit ? 'cache_hit' : (meta.fallbackUsed ? 'fallback_ok' : 'ok'),
+		latencyMs: meta.latencyMs || (Date.now() - startedAt),
+		replyChars: buffer.length,
+		fallbackUsed: Boolean(meta.fallbackUsed),
+		cacheHit: Boolean(meta.cacheHit),
+		summary: clipped.slice(0, 40)
+	})
 	if (res.writableEnded) return
 	res.writeHead(200, {
 		'Content-Type': 'audio/mpeg',

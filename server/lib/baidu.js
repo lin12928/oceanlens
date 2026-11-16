@@ -303,7 +303,8 @@ function shouldUseVision(candidates) {
  * - 配置百度：先跑动物/植物/通用通道，低分、空结果或泛称时再调视觉模型融合；
  * - 合并去重（同名取高分），非泛称精确种优先，最终取前 5。
  */
-async function identify(image) {
+async function identifyWithMeta(image) {
+	const startedAt = Date.now()
 	if (!isConfigured()) {
 		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少百度识别密钥或视觉模型密钥', 503)
 	}
@@ -311,12 +312,22 @@ async function identify(image) {
 	const cacheKey = imageCacheKey(image)
 	const cached = imageCacheGet(cacheKey)
 	if (cached) {
-		return cached.map((item) => ({ name: item.name, score: item.score }))
+		return {
+			results: cached.map((item) => ({ name: item.name, score: item.score })),
+			meta: {
+				provider: 'cache',
+				model: 'image-lru-cache',
+				cacheHit: true,
+				fallbackUsed: false,
+				latencyMs: Date.now() - startedAt
+			}
+		}
 	}
 
 	let candidates = []
 	let baiduError = null
-	if (isBaiduConfigured()) {
+	const baiduUsed = isBaiduConfigured()
+	if (baiduUsed) {
 		try {
 			candidates = await baiduCandidates(image)
 		} catch (error) {
@@ -327,13 +338,23 @@ async function identify(image) {
 	}
 
 	let visionCandidates = []
-	if (isVisionConfigured() && shouldUseVision(candidates)) {
+	const visionUsed = isVisionConfigured() && shouldUseVision(candidates)
+	if (visionUsed) {
 		visionCandidates = await visionIdentify(image)
 	}
 
 	if (!candidates.length && !visionCandidates.length) {
 		if (baiduError) throw baiduError
-		return []
+		return {
+			results: [],
+			meta: {
+				provider: visionUsed ? (baiduUsed ? 'baidu+vl' : 'bailian_vl') : 'baidu',
+				model: visionUsed ? (baiduUsed ? 'baidu+' + config.VISION_MODEL : config.VISION_MODEL) : 'baidu-classify',
+				cacheHit: false,
+				fallbackUsed: Boolean(baiduError && visionUsed),
+				latencyMs: Date.now() - startedAt
+			}
+		}
 	}
 
 	const merged = new Map()
@@ -351,7 +372,48 @@ async function identify(image) {
 		.map((item) => ({ name: item.name, score: item.value.toFixed(1) }))
 
 	imageCacheSet(cacheKey, results)
-	return results
+
+	let provider = 'baidu'
+	let model = 'baidu-classify'
+	if (baiduError && visionUsed) {
+		provider = 'bailian_vl'
+		model = config.VISION_MODEL
+	} else if (baiduUsed && visionUsed) {
+		provider = 'baidu+vl'
+		model = 'baidu+' + config.VISION_MODEL
+	} else if (!baiduUsed && visionUsed) {
+		provider = 'bailian_vl'
+		model = config.VISION_MODEL
+	}
+
+	return {
+		results,
+		meta: {
+			provider,
+			model,
+			cacheHit: false,
+			fallbackUsed: Boolean(baiduError && visionUsed),
+			latencyMs: Date.now() - startedAt
+		}
+	}
+}
+
+async function identify(image) {
+	const out = await identifyWithMeta(image)
+	return out.results
+}
+
+function getRuntimeStatus() {
+	const hasValidToken = Boolean(cachedToken && Date.now() < cachedTokenExpiresAt)
+	return {
+		baiduConfigured: isBaiduConfigured(),
+		baiduTokenCached: hasValidToken,
+		baiduTokenExpiresInSec: hasValidToken ? Math.max(0, Math.ceil((cachedTokenExpiresAt - Date.now()) / 1000)) : 0,
+		visionConfigured: isVisionConfigured(),
+		visionModel: config.VISION_MODEL || '',
+		imageCacheSize: imageCache.size,
+		imageCacheLimit: IMAGE_CACHE_LIMIT
+	}
 }
 
 module.exports = {
@@ -361,5 +423,7 @@ module.exports = {
 	getAccessToken,
 	visionIdentify,
 	identify,
+	identifyWithMeta,
+	getRuntimeStatus,
 	imageCacheSize: () => imageCache.size
 }

@@ -4,6 +4,7 @@ const llm = require('../lib/llm')
 const speciesKb = require('../lib/species-kb')
 const tokenLib = require('../lib/token')
 const db = require('../lib/db')
+const telemetry = require('../lib/telemetry')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
 
@@ -177,6 +178,8 @@ async function handleChat(conn, state, msg) {
 	const controller = new AbortController()
 	const record = { controller: controller, aborted: false }
 	state.inflight.set(reqId, record)
+	const startedAt = Date.now()
+	const querySummary = telemetry.summarizeMessages(messages)
 
 	try {
 		const result = await llm.streamChat({
@@ -197,7 +200,30 @@ async function handleChat(conn, state, msg) {
 				conn.sendJson({ type: 'reasoning', reqId: reqId, content: piece })
 			}
 		})
-		if (record.aborted) return
+		if (record.aborted) {
+			telemetry.logLlmCall({
+				kind: 'chat_ws',
+				userId: user.id,
+				requestedModel: model,
+				customProvider,
+				result,
+				aborted: true,
+				ragHits: refs.length,
+				summary: querySummary,
+				startedAt
+			})
+			return
+		}
+		telemetry.logLlmCall({
+			kind: 'chat_ws',
+			userId: user.id,
+			requestedModel: model,
+			customProvider,
+			result,
+			ragHits: refs.length,
+			summary: querySummary,
+			startedAt
+		})
 		conn.sendJson({
 			type: 'done',
 			reqId: reqId,
@@ -207,7 +233,19 @@ async function handleChat(conn, state, msg) {
 			reasoning: result.reasoning || ''
 		})
 	} catch (error) {
-		if (record.aborted || (error && error.code === 'CLIENT_ABORT')) {
+		const aborted = record.aborted || (error && error.code === 'CLIENT_ABORT')
+		telemetry.logLlmCall({
+			kind: 'chat_ws',
+			userId: user.id,
+			requestedModel: model,
+			customProvider,
+			error: aborted ? null : error,
+			aborted,
+			ragHits: refs.length,
+			summary: querySummary,
+			startedAt
+		})
+		if (aborted) {
 			if (!record.aborted) conn.sendJson({ type: 'aborted', reqId: reqId })
 			return
 		}

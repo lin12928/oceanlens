@@ -108,6 +108,32 @@ CREATE TABLE IF NOT EXISTS invite_codes (
 	used_at INTEGER,
 	created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS ai_call_logs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind TEXT NOT NULL,
+	user_id TEXT NOT NULL DEFAULT '',
+	provider TEXT NOT NULL DEFAULT '',
+	requested_model TEXT NOT NULL DEFAULT '',
+	model TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT 'ok',
+	latency_ms INTEGER NOT NULL DEFAULT 0,
+	first_token_ms INTEGER NOT NULL DEFAULT 0,
+	prompt_tokens INTEGER NOT NULL DEFAULT 0,
+	completion_tokens INTEGER NOT NULL DEFAULT 0,
+	total_tokens INTEGER NOT NULL DEFAULT 0,
+	reasoning_chars INTEGER NOT NULL DEFAULT 0,
+	reply_chars INTEGER NOT NULL DEFAULT 0,
+	rag_hits INTEGER NOT NULL DEFAULT 0,
+	fallback_used INTEGER NOT NULL DEFAULT 0,
+	cache_hit INTEGER NOT NULL DEFAULT 0,
+	summary TEXT NOT NULL DEFAULT '',
+	error_message TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_call_logs_created ON ai_call_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_call_logs_kind ON ai_call_logs(kind, created_at DESC);
 `
 
 function transaction(fn) {
@@ -187,7 +213,7 @@ function migrate() {
 	if (!feedbackColumns.includes('handled_at')) {
 		db.exec('ALTER TABLE feedbacks ADD COLUMN handled_at INTEGER')
 	}
-	db.exec('PRAGMA user_version = 3')
+	db.exec('PRAGMA user_version = 4')
 }
 
 function seedAccount(account, options = {}) {
@@ -719,6 +745,9 @@ function getAdminOverview() {
 		LIMIT 10
 	`).all().map((row) => ({ name: String(row.name), count: Number(row.count) }))
 
+	const since24h = Date.now() - 24 * 60 * 60 * 1000
+	const aiCalls24hRow = db.prepare('SELECT COUNT(*) AS n FROM ai_call_logs WHERE created_at >= ?').get(since24h)
+
 	return {
 		userCount: countValue('SELECT COUNT(*) AS n FROM users'),
 		recognitionCount: countValue('SELECT COUNT(*) AS n FROM recognitions'),
@@ -727,6 +756,8 @@ function getAdminOverview() {
 		totalFeedbackCount: countValue('SELECT COUNT(*) AS n FROM feedbacks'),
 		inviteUsedCount: countValue('SELECT COALESCE(SUM(used_count), 0) AS n FROM invite_codes'),
 		inviteTotalCount: countValue('SELECT COUNT(*) AS n FROM invite_codes'),
+		aiCallCount: countValue('SELECT COUNT(*) AS n FROM ai_call_logs'),
+		aiCalls24h: Number(aiCalls24hRow && aiCalls24hRow.n) || 0,
 		topSpecies: topSpecies
 	}
 }
@@ -842,6 +873,265 @@ function listInvitesAdmin() {
 	}))
 }
 
+/* ==================== 模型调用监控日志 ==================== */
+
+const AI_LOG_KINDS = ['chat_ws', 'chat_http', 'identify', 'tts', 'provider_test']
+const AI_LOG_STATUSES = ['ok', 'fallback_ok', 'cache_hit', 'aborted', 'error']
+const AI_LOG_MAX_ROWS = 2000
+const AI_LOG_TRIM_THRESHOLD = 2400
+let aiLogInsertSeq = 0
+
+function redactSecretText(value, maxLen = 200) {
+	return String(value || '')
+		.replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer ***')
+		.replace(/\bsk-[A-Za-z0-9_-]{6,}/g, 'sk-***')
+		.replace(/((?:api_?key|access_token|token|secret)=)[^&\s]+/gi, '$1***')
+		.replace(/[\r\n\t]+/g, ' ')
+		.trim()
+		.slice(0, maxLen)
+}
+
+function nonNegInt(value) {
+	const num = Number(value)
+	return Number.isFinite(num) && num > 0 ? Math.round(num) : 0
+}
+
+function insertAiCallLog(entry = {}) {
+	const kind = String(entry.kind || 'chat_http').trim().slice(0, 24) || 'chat_http'
+	const status = AI_LOG_STATUSES.includes(entry.status) ? entry.status : 'ok'
+	const createdAt = nonNegInt(entry.createdAt) || Date.now()
+
+	const info = db.prepare(`
+		INSERT INTO ai_call_logs (
+			kind, user_id, provider, requested_model, model, status,
+			latency_ms, first_token_ms, prompt_tokens, completion_tokens, total_tokens,
+			reasoning_chars, reply_chars, rag_hits, fallback_used, cache_hit,
+			summary, error_message, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`).run(
+		kind,
+		String(entry.userId || '').slice(0, 64),
+		String(entry.provider || '').slice(0, 32),
+		String(entry.requestedModel || '').slice(0, 80),
+		String(entry.model || '').slice(0, 80),
+		status,
+		nonNegInt(entry.latencyMs),
+		nonNegInt(entry.firstTokenMs),
+		nonNegInt(entry.promptTokens),
+		nonNegInt(entry.completionTokens),
+		nonNegInt(entry.totalTokens),
+		nonNegInt(entry.reasoningChars),
+		nonNegInt(entry.replyChars),
+		nonNegInt(entry.ragHits),
+		entry.fallbackUsed ? 1 : 0,
+		entry.cacheHit ? 1 : 0,
+		redactSecretText(entry.summary || '', 120),
+		redactSecretText(entry.errorMessage || '', 240),
+		createdAt
+	)
+
+	aiLogInsertSeq += 1
+	if (aiLogInsertSeq % 50 === 0) {
+		const total = countValue('SELECT COUNT(*) AS n FROM ai_call_logs')
+		if (total > AI_LOG_TRIM_THRESHOLD) {
+			db.prepare(`
+				DELETE FROM ai_call_logs
+				WHERE id NOT IN (
+					SELECT id FROM ai_call_logs ORDER BY created_at DESC, id DESC LIMIT ?
+				)
+			`).run(AI_LOG_MAX_ROWS)
+		}
+	}
+
+	return { id: Number(info.lastInsertRowid), createdAt }
+}
+
+function getAiCallTelemetry() {
+	const since24h = Date.now() - 24 * 60 * 60 * 1000
+	const raw = db.prepare(`
+		SELECT
+			COUNT(*) AS total_calls,
+			COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS calls_24h,
+			COALESCE(SUM(CASE WHEN status IN ('ok', 'fallback_ok', 'cache_hit') THEN 1 ELSE 0 END), 0) AS success_calls,
+			COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_calls,
+			COALESCE(SUM(CASE WHEN status = 'aborted' THEN 1 ELSE 0 END), 0) AS aborted_calls,
+			COALESCE(SUM(CASE WHEN fallback_used = 1 THEN 1 ELSE 0 END), 0) AS fallback_calls,
+			COALESCE(SUM(CASE WHEN cache_hit = 1 THEN 1 ELSE 0 END), 0) AS cache_hit_calls,
+			ROUND(AVG(CASE WHEN latency_ms > 0 THEN latency_ms END)) AS avg_latency_ms,
+			ROUND(AVG(CASE WHEN first_token_ms > 0 THEN first_token_ms END)) AS avg_first_token_ms,
+			COALESCE(SUM(prompt_tokens), 0) AS total_prompt_tokens,
+			COALESCE(SUM(completion_tokens), 0) AS total_completion_tokens,
+			COALESCE(SUM(total_tokens), 0) AS total_tokens,
+			COALESCE(SUM(reasoning_chars), 0) AS total_reasoning_chars,
+			COALESCE(SUM(CASE WHEN kind IN ('chat_ws', 'chat_http', 'provider_test') THEN reply_chars ELSE 0 END), 0) AS total_reply_chars
+		FROM ai_call_logs
+	`).get(since24h) || {}
+
+	const successCalls = Number(raw.success_calls) || 0
+	const errorCalls = Number(raw.error_calls) || 0
+	const finishedCalls = successCalls + errorCalls
+	const successRate = finishedCalls > 0 ? Math.round((successCalls / finishedCalls) * 1000) / 10 : null
+
+	const byModel = db.prepare(`
+		SELECT
+			CASE WHEN model <> '' THEN model ELSE requested_model END AS model_name,
+			COUNT(*) AS calls,
+			COALESCE(SUM(CASE WHEN status IN ('ok', 'fallback_ok', 'cache_hit') THEN 1 ELSE 0 END), 0) AS success_calls,
+			COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_calls,
+			COALESCE(SUM(CASE WHEN fallback_used = 1 THEN 1 ELSE 0 END), 0) AS fallback_calls,
+			ROUND(AVG(CASE WHEN latency_ms > 0 THEN latency_ms END)) AS avg_latency_ms,
+			COALESCE(SUM(total_tokens), 0) AS total_tokens,
+			COALESCE(SUM(reasoning_chars), 0) AS reasoning_chars,
+			COALESCE(SUM(reply_chars), 0) AS reply_chars,
+			MAX(created_at) AS last_called_at
+		FROM ai_call_logs
+		GROUP BY model_name
+		ORDER BY calls DESC, last_called_at DESC
+		LIMIT 20
+	`).all().map((row) => ({
+		model: String(row.model_name || '未指定'),
+		calls: Number(row.calls) || 0,
+		successCalls: Number(row.success_calls) || 0,
+		errorCalls: Number(row.error_calls) || 0,
+		fallbackCalls: Number(row.fallback_calls) || 0,
+		avgLatencyMs: Number(row.avg_latency_ms) || 0,
+		totalTokens: Number(row.total_tokens) || 0,
+		reasoningChars: Number(row.reasoning_chars) || 0,
+		replyChars: Number(row.reply_chars) || 0,
+		lastCalledAt: Number(row.last_called_at) || 0
+	}))
+
+	const byKind = db.prepare(`
+		SELECT
+			kind,
+			COUNT(*) AS calls,
+			COALESCE(SUM(CASE WHEN status IN ('ok', 'fallback_ok', 'cache_hit') THEN 1 ELSE 0 END), 0) AS success_calls,
+			COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_calls,
+			COALESCE(SUM(CASE WHEN cache_hit = 1 THEN 1 ELSE 0 END), 0) AS cache_hit_calls,
+			ROUND(AVG(CASE WHEN latency_ms > 0 THEN latency_ms END)) AS avg_latency_ms
+		FROM ai_call_logs
+		GROUP BY kind
+		ORDER BY calls DESC
+	`).all().map((row) => ({
+		kind: String(row.kind || ''),
+		calls: Number(row.calls) || 0,
+		successCalls: Number(row.success_calls) || 0,
+		errorCalls: Number(row.error_calls) || 0,
+		cacheHitCalls: Number(row.cache_hit_calls) || 0,
+		avgLatencyMs: Number(row.avg_latency_ms) || 0
+	}))
+
+	const byProvider = db.prepare(`
+		SELECT
+			provider,
+			COUNT(*) AS calls,
+			COALESCE(SUM(CASE WHEN status IN ('ok', 'fallback_ok', 'cache_hit') THEN 1 ELSE 0 END), 0) AS success_calls,
+			COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_calls,
+			ROUND(AVG(CASE WHEN latency_ms > 0 THEN latency_ms END)) AS avg_latency_ms
+		FROM ai_call_logs
+		GROUP BY provider
+		ORDER BY calls DESC
+	`).all().map((row) => ({
+		provider: String(row.provider || 'unknown'),
+		calls: Number(row.calls) || 0,
+		successCalls: Number(row.success_calls) || 0,
+		errorCalls: Number(row.error_calls) || 0,
+		avgLatencyMs: Number(row.avg_latency_ms) || 0
+	}))
+
+	return {
+		summary: {
+			totalCalls: Number(raw.total_calls) || 0,
+			calls24h: Number(raw.calls_24h) || 0,
+			successCalls,
+			errorCalls,
+			abortedCalls: Number(raw.aborted_calls) || 0,
+			fallbackCalls: Number(raw.fallback_calls) || 0,
+			cacheHitCalls: Number(raw.cache_hit_calls) || 0,
+			successRate,
+			avgLatencyMs: Number(raw.avg_latency_ms) || 0,
+			avgFirstTokenMs: Number(raw.avg_first_token_ms) || 0,
+			totalPromptTokens: Number(raw.total_prompt_tokens) || 0,
+			totalCompletionTokens: Number(raw.total_completion_tokens) || 0,
+			totalTokens: Number(raw.total_tokens) || 0,
+			totalReasoningChars: Number(raw.total_reasoning_chars) || 0,
+			totalReplyChars: Number(raw.total_reply_chars) || 0
+		},
+		byModel,
+		byKind,
+		byProvider
+	}
+}
+
+function listAiCallLogsAdmin(options = {}) {
+	const kind = String(options.kind || '').trim()
+	if (kind && AI_LOG_KINDS.indexOf(kind) < 0) {
+		throw new HttpError(CODES.PARAM, 'kind 只能是 chat_ws / chat_http / identify / tts / provider_test', 400)
+	}
+	const status = String(options.status || '').trim()
+	if (status && AI_LOG_STATUSES.indexOf(status) < 0) {
+		throw new HttpError(CODES.PARAM, 'status 只能是 ok / fallback_ok / cache_hit / aborted / error', 400)
+	}
+	const modelFilter = String(options.model || '').trim().toLowerCase()
+	const limit = Math.min(100, Math.max(1, Number(options.limit) || 20))
+	const offset = Math.max(0, Number(options.offset) || 0)
+
+	const clauses = []
+	const params = []
+	if (kind) {
+		clauses.push('l.kind = ?')
+		params.push(kind)
+	}
+	if (status) {
+		clauses.push('l.status = ?')
+		params.push(status)
+	}
+	if (modelFilter) {
+		clauses.push('(LOWER(l.model) LIKE ? OR LOWER(l.requested_model) LIKE ?)')
+		const like = '%' + modelFilter + '%'
+		params.push(like, like)
+	}
+	const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : ''
+
+	const totalRow = db.prepare('SELECT COUNT(*) AS n FROM ai_call_logs l' + where).get(...params)
+	const rows = db.prepare(`
+		SELECT l.*, u.username, u.nickname
+		FROM ai_call_logs l
+		LEFT JOIN users u ON u.id = l.user_id
+		${where}
+		ORDER BY l.created_at DESC, l.id DESC
+		LIMIT ? OFFSET ?
+	`).all(...params, limit, offset)
+
+	return {
+		total: Number(totalRow && totalRow.n) || 0,
+		list: rows.map((row) => ({
+			id: Number(row.id),
+			kind: row.kind,
+			userId: row.user_id || '',
+			username: row.username || (row.user_id ? row.user_id : '游客'),
+			nickname: row.nickname || (row.user_id ? row.user_id : '游客'),
+			provider: row.provider || '',
+			requestedModel: row.requested_model || '',
+			model: row.model || '',
+			status: row.status,
+			latencyMs: Number(row.latency_ms) || 0,
+			firstTokenMs: Number(row.first_token_ms) || 0,
+			promptTokens: Number(row.prompt_tokens) || 0,
+			completionTokens: Number(row.completion_tokens) || 0,
+			totalTokens: Number(row.total_tokens) || 0,
+			reasoningChars: Number(row.reasoning_chars) || 0,
+			replyChars: Number(row.reply_chars) || 0,
+			ragHits: Number(row.rag_hits) || 0,
+			fallbackUsed: Boolean(row.fallback_used),
+			cacheHit: Boolean(row.cache_hit),
+			summary: row.summary || '',
+			errorMessage: row.error_message || '',
+			createdAt: Number(row.created_at) || 0
+		}))
+	}
+}
+
 function healthCheck() {
 	const row = db.prepare('SELECT 1 AS ok').get()
 	return !!(row && Number(row.ok) === 1)
@@ -898,6 +1188,9 @@ module.exports = {
 	updateFeedbackAdmin,
 	listUsersAdmin,
 	listInvitesAdmin,
+	insertAiCallLog,
+	getAiCallTelemetry,
+	listAiCallLogsAdmin,
 	healthCheck,
 	close
 }

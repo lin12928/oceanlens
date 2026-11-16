@@ -78,6 +78,8 @@ function registerRoutes() {
 	router.add('PATCH', '/api/admin/feedbacks/:id', adminRoutes.updateFeedback)
 	router.add('GET', '/api/admin/users', adminRoutes.users)
 	router.add('GET', '/api/admin/invites', adminRoutes.invites)
+	router.add('GET', '/api/admin/telemetry', adminRoutes.telemetry)
+	router.add('GET', '/api/admin/ai-logs', adminRoutes.aiLogs)
 }
 
 /** 本机所有非回环的 IPv4 地址，供 HOST=0.0.0.0 时真机联调使用。 */

@@ -4,6 +4,7 @@
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 	<title>观海识物 · 运营管理后台</title>
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071932'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-size='38'%3E%F0%9F%8C%8A%3C/text%3E%3C/svg%3E" />
 	<link rel="stylesheet" href="/admin/admin.css" />
 </head>
 <body>
@@ -156,6 +157,141 @@
 							</div>
 						</div>
 					</article>
+				</div>
+			</section>
+
+			<!-- 第二区：AI 模型调用与服务运行态监控 -->
+			<section id="ai-telemetry-section" class="section-block glass-panel panel-card" aria-labelledby="ai-monitor-heading">
+				<div class="panel-header">
+					<div>
+						<h2 id="ai-monitor-heading" class="panel-title">AI 模型调用与网关运行态监控</h2>
+						<p class="panel-desc">追踪大模型问答（含思考流/TTFT/Token）、图像识别、TTS 语音、主备熔断与服务缓存健康度</p>
+					</div>
+					<div class="panel-actions">
+						<button type="button" id="ai-auto-refresh-btn" class="btn btn-secondary btn-sm" aria-pressed="false">自动刷新：关</button>
+					</div>
+				</div>
+
+				<!-- 4 张运行态 & 调用汇总子卡 -->
+				<div class="telemetry-kpi-grid">
+					<article class="sub-card">
+						<div class="kpi-head">
+							<span class="kpi-label">AI 模型累计调用</span>
+							<span id="ai-kpi-success-badge" class="alert-badge clear">暂无数据</span>
+						</div>
+						<div id="ai-kpi-total" class="kpi-value sub-kpi-value">--</div>
+						<p id="ai-kpi-24h-sub" class="kpi-sub">近 24h：-- · 容灾：-- · 缓存：--</p>
+					</article>
+
+					<article class="sub-card">
+						<div class="kpi-head">
+							<span class="kpi-label">响应延迟与算力消耗</span>
+							<span id="ai-kpi-ttft-badge" class="topbar-pill">首字 --</span>
+						</div>
+						<div id="ai-kpi-avg-latency" class="kpi-value sub-kpi-value">--</div>
+						<p id="ai-kpi-usage-sub" class="kpi-sub">Tokens -- · 思考 -- 字 · 答复 -- 字</p>
+					</article>
+
+					<article class="sub-card">
+						<div class="kpi-head">
+							<span class="kpi-label">文本主模型 &amp; 熔断器</span>
+							<span id="ai-runtime-circuit-badge" class="alert-badge clear">检测中</span>
+						</div>
+						<div id="ai-runtime-llm-model" class="runtime-highlight">--</div>
+						<p id="ai-runtime-llm-sub" class="kpi-sub">主网关：-- · 热备：--</p>
+					</article>
+
+					<article class="sub-card">
+						<div class="kpi-head">
+							<span class="kpi-label">识别/TTS 引擎与服务运行态</span>
+							<span id="ai-runtime-version-badge" class="topbar-pill">--</span>
+						</div>
+						<div id="ai-runtime-ws-uptime" class="runtime-highlight">--</div>
+						<p id="ai-runtime-cache-sub" class="kpi-sub">缓存与内存指标加载中…</p>
+					</article>
+				</div>
+
+				<!-- 模型分布 & 能力路由统计 -->
+				<div class="ai-dist-grid">
+					<div class="sub-panel">
+						<div class="sub-panel-head">
+							<h3 class="sub-panel-title">各模型调用排行与平均延迟</h3>
+							<span class="sub-panel-hint">按历史累计调用次数降序</span>
+						</div>
+						<div id="ai-model-stats-list" class="rank-list">
+							<div class="empty-state">正在加载模型统计…</div>
+						</div>
+					</div>
+
+					<div class="sub-panel">
+						<div class="sub-panel-head">
+							<h3 class="sub-panel-title">能力通道 &amp; 路由命中分布</h3>
+							<span class="sub-panel-hint">问答 / 识图 / TTS / 热备 / 缓存</span>
+						</div>
+						<div id="ai-kind-stats-list" class="kind-stats-grid">
+							<div class="empty-state">正在加载通道分布…</div>
+						</div>
+						<div id="ai-provider-chips" class="provider-chips" aria-label="路由来源分布"></div>
+					</div>
+				</div>
+
+				<!-- 最近模型调用流水明细 -->
+				<div class="ai-logs-block">
+					<div class="panel-header compact">
+						<div>
+							<h3 class="sub-panel-title">最近模型调用流水明细</h3>
+							<p class="panel-desc">自动脱敏，不记录用户密钥与原始图片内容</p>
+						</div>
+						<div class="ai-logs-filters">
+							<div id="ai-log-kind-tabs" class="tab-group" role="tablist" aria-label="调用类型筛选">
+								<button type="button" class="tab-btn active" data-kind="" role="tab" aria-selected="true">全部</button>
+								<button type="button" class="tab-btn" data-kind="chat_ws" role="tab" aria-selected="false">WS 问答</button>
+								<button type="button" class="tab-btn" data-kind="chat_http" role="tab" aria-selected="false">HTTP 问答</button>
+								<button type="button" class="tab-btn" data-kind="identify" role="tab" aria-selected="false">AI 识图</button>
+								<button type="button" class="tab-btn" data-kind="tts" role="tab" aria-selected="false">语音 TTS</button>
+								<button type="button" class="tab-btn" data-kind="provider_test" role="tab" aria-selected="false">连通测试</button>
+							</div>
+							<select id="ai-log-status-select" class="filter-select" aria-label="按调用状态筛选">
+								<option value="">全部状态</option>
+								<option value="ok">正常 (ok)</option>
+								<option value="fallback_ok">热备容灾 (fallback_ok)</option>
+								<option value="cache_hit">缓存命中 (cache_hit)</option>
+								<option value="aborted">用户中断 (aborted)</option>
+								<option value="error">调用异常 (error)</option>
+							</select>
+						</div>
+					</div>
+
+					<div class="table-wrap">
+						<table class="data-table ai-logs-table">
+							<thead>
+								<tr>
+									<th>时间</th>
+									<th>调用方</th>
+									<th>类型</th>
+									<th>模型 / 路由</th>
+									<th>状态</th>
+									<th>耗时 / 首字</th>
+									<th>RAG / 用量</th>
+									<th>摘要 / 详情</th>
+								</tr>
+							</thead>
+							<tbody id="ai-logs-tbody">
+								<tr>
+									<td colspan="8" class="empty-cell">正在加载模型调用明细…</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+
+					<div class="pagination-bar">
+						<span id="ai-logs-summary-text" class="pagination-info">共 0 条记录</span>
+						<div class="pagination-btns">
+							<button type="button" id="ai-logs-prev-btn" class="btn btn-secondary btn-sm" disabled>上一页</button>
+							<span id="ai-logs-page-text" class="pagination-page">第 1 / 1 页</span>
+							<button type="button" id="ai-logs-next-btn" class="btn btn-secondary btn-sm" disabled>下一页</button>
+						</div>
+					</div>
 				</div>
 			</section>
 

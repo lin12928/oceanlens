@@ -1206,9 +1206,22 @@ function listBiomeSpecies(key, options = {}) {
 	}
 }
 
+function getCacheStatus() {
+	const indexReady = Boolean(index)
+	return {
+		speciesCount: indexReady ? index.rows.length : db.countSpecies(),
+		localSpeciesCount: db.countLocalSpecies(),
+		biomeCount: BIOMES.length,
+		biomeMetaLoaded: Boolean(biomeMetaCache.loaded),
+		biomeMetaAgeMs: biomeMetaCache.loaded ? Math.max(0, Date.now() - biomeMetaCache.checkedAt) : 0,
+		biomeMetaTtlMs: BIOME_META_TTL
+	}
+}
+
 module.exports = {
 	getIndex,
 	refreshIndex,
+	getCacheStatus,
 	mediaExists,
 	pickVideo,
 	HABITAT_ZONES,

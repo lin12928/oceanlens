@@ -10,7 +10,13 @@
 		feedbackFilter: 'all',
 		opsPanel: 'users',
 		loading: false,
-		expandedFeedbackId: null
+		expandedFeedbackId: null,
+		aiLogKind: '',
+		aiLogStatus: '',
+		aiLogPage: 1,
+		aiLogHasMore: false,
+		aiAutoRefresh: false,
+		aiAutoTimer: null
 	}
 
 	const dom = {
@@ -45,7 +51,59 @@
 		usersPanel: document.getElementById('users-panel'),
 		invitesPanel: document.getElementById('invites-panel'),
 		usersTbody: document.getElementById('users-tbody'),
-		invitesTbody: document.getElementById('invites-tbody')
+		invitesTbody: document.getElementById('invites-tbody'),
+		aiAutoRefreshBtn: document.getElementById('ai-auto-refresh-btn'),
+		aiKpiTotal: document.getElementById('ai-kpi-total'),
+		aiKpiSuccessBadge: document.getElementById('ai-kpi-success-badge'),
+		aiKpi24hSub: document.getElementById('ai-kpi-24h-sub'),
+		aiKpiAvgLatency: document.getElementById('ai-kpi-avg-latency'),
+		aiKpiTtftBadge: document.getElementById('ai-kpi-ttft-badge'),
+		aiKpiUsageSub: document.getElementById('ai-kpi-usage-sub'),
+		aiRuntimeLlmModel: document.getElementById('ai-runtime-llm-model'),
+		aiRuntimeCircuitBadge: document.getElementById('ai-runtime-circuit-badge'),
+		aiRuntimeLlmSub: document.getElementById('ai-runtime-llm-sub'),
+		aiRuntimeWsUptime: document.getElementById('ai-runtime-ws-uptime'),
+		aiRuntimeVersionBadge: document.getElementById('ai-runtime-version-badge'),
+		aiRuntimeCacheSub: document.getElementById('ai-runtime-cache-sub'),
+		aiModelStatsList: document.getElementById('ai-model-stats-list'),
+		aiKindStatsList: document.getElementById('ai-kind-stats-list'),
+		aiProviderChips: document.getElementById('ai-provider-chips'),
+		aiLogKindTabs: document.getElementById('ai-log-kind-tabs'),
+		aiLogStatusSelect: document.getElementById('ai-log-status-select'),
+		aiLogsTbody: document.getElementById('ai-logs-tbody'),
+		aiLogsSummaryText: document.getElementById('ai-logs-summary-text'),
+		aiLogsPrevBtn: document.getElementById('ai-logs-prev-btn'),
+		aiLogsPageText: document.getElementById('ai-logs-page-text'),
+		aiLogsNextBtn: document.getElementById('ai-logs-next-btn')
+	}
+
+	const AI_KIND_MAP = {
+		chat_ws: { label: 'WS 问答', className: 'badge-kind-chat_ws' },
+		chat_http: { label: 'HTTP 问答', className: 'badge-kind-chat_http' },
+		identify: { label: 'AI 识图', className: 'badge-kind-identify' },
+		tts: { label: '语音 TTS', className: 'badge-kind-tts' },
+		provider_test: { label: '连通测试', className: 'badge-kind-provider_test' }
+	}
+
+	const AI_STATUS_MAP = {
+		ok: { label: '正常', className: 'badge-ai-ok' },
+		fallback_ok: { label: '热备容灾', className: 'badge-ai-fallback_ok' },
+		cache_hit: { label: '缓存命中', className: 'badge-ai-cache_hit' },
+		aborted: { label: '已中断', className: 'badge-ai-aborted' },
+		error: { label: '异常', className: 'badge-ai-error' }
+	}
+
+	const PROVIDER_LABEL_MAP = {
+		primary: '主网关',
+		fallback: '热备网关',
+		'primary+fallback': '主备均异常',
+		custom: '自定义 BYOK',
+		baidu: '百度识图',
+		bailian_vl: '百炼 VL 视觉',
+		'baidu+vl': '百度 + VL 融合',
+		youdao: '有道语音',
+		'baidu-fanyi': '百度翻译语音',
+		cache: '内存缓存'
 	}
 
 	const FEEDBACK_TYPE_MAP = {
@@ -141,6 +199,7 @@
 	}
 
 	function showLoginView(message) {
+		stopAutoRefresh()
 		dom.dashboardView.classList.add('hidden')
 		dom.loginView.classList.remove('hidden')
 		if (message) {
@@ -541,6 +600,307 @@
 		})
 	}
 
+	function formatDurationSec(seconds) {
+		const total = Math.max(0, Math.floor(toNumber(seconds, 0)))
+		if (total < 60) return total + ' 秒'
+		const mins = Math.floor(total / 60)
+		if (mins < 60) return mins + ' 分 ' + (total % 60) + ' 秒'
+		const hours = Math.floor(mins / 60)
+		if (hours < 24) return hours + ' 小时 ' + (mins % 60) + ' 分'
+		const days = Math.floor(hours / 24)
+		return days + ' 天 ' + (hours % 24) + ' 小时'
+	}
+
+	function formatMs(ms) {
+		const val = toNumber(ms, 0)
+		return val > 0 ? Math.round(val).toLocaleString('zh-CN') + ' ms' : '--'
+	}
+
+	function providerLabel(key) {
+		return PROVIDER_LABEL_MAP[key] || key || '未知'
+	}
+
+	function stopAutoRefresh() {
+		if (state.aiAutoTimer) {
+			window.clearInterval(state.aiAutoTimer)
+			state.aiAutoTimer = null
+		}
+		state.aiAutoRefresh = false
+		if (dom.aiAutoRefreshBtn) {
+			dom.aiAutoRefreshBtn.textContent = '自动刷新：关'
+			dom.aiAutoRefreshBtn.setAttribute('aria-pressed', 'false')
+			dom.aiAutoRefreshBtn.classList.remove('btn-primary')
+			dom.aiAutoRefreshBtn.classList.add('btn-secondary')
+		}
+	}
+
+	function toggleAutoRefresh() {
+		if (state.aiAutoRefresh) {
+			stopAutoRefresh()
+			return
+		}
+		state.aiAutoRefresh = true
+		dom.aiAutoRefreshBtn.textContent = '自动刷新：30s 开'
+		dom.aiAutoRefreshBtn.setAttribute('aria-pressed', 'true')
+		dom.aiAutoRefreshBtn.classList.remove('btn-secondary')
+		dom.aiAutoRefreshBtn.classList.add('btn-primary')
+		state.aiAutoTimer = window.setInterval(function () {
+			if (!state.token || state.loading) return
+			Promise.all([loadTelemetry(), loadAiLogs()]).catch(function () {})
+		}, 30000)
+	}
+
+	function renderTelemetry(data) {
+		const info = data || {}
+		const summary = info.summary || {}
+		const runtime = info.runtime || {}
+		const llm = runtime.llm || {}
+		const circuit = llm.primaryCircuit || {}
+		const vision = runtime.vision || {}
+		const tts = runtime.tts || {}
+		const kbCache = runtime.kbCache || {}
+
+		const totalCalls = toNumber(summary.totalCalls, 0)
+		const calls24h = toNumber(summary.calls24h, 0)
+		const fallbackCalls = toNumber(summary.fallbackCalls, 0)
+		const cacheHitCalls = toNumber(summary.cacheHitCalls, 0)
+		const errorCalls = toNumber(summary.errorCalls, 0)
+
+		dom.aiKpiTotal.textContent = totalCalls.toLocaleString('zh-CN')
+		dom.aiKpi24hSub.textContent = '近 24h：' + calls24h + ' 次 · 容灾 ' + fallbackCalls + ' · 缓存 ' + cacheHitCalls + ' · 异常 ' + errorCalls
+
+		dom.aiKpiSuccessBadge.className = 'alert-badge'
+		if (summary.successRate === null || summary.successRate === undefined) {
+			dom.aiKpiSuccessBadge.classList.add('clear')
+			dom.aiKpiSuccessBadge.textContent = '暂无样本'
+		} else if (summary.successRate >= 90) {
+			dom.aiKpiSuccessBadge.classList.add('clear')
+			dom.aiKpiSuccessBadge.textContent = '成功率 ' + summary.successRate + '%'
+		} else {
+			dom.aiKpiSuccessBadge.classList.add('urgent')
+			dom.aiKpiSuccessBadge.textContent = '成功率 ' + summary.successRate + '%'
+		}
+
+		dom.aiKpiAvgLatency.textContent = formatMs(summary.avgLatencyMs)
+		dom.aiKpiTtftBadge.textContent = '首字 ' + formatMs(summary.avgFirstTokenMs)
+		const totalTokens = toNumber(summary.totalTokens, 0)
+		const reasoningChars = toNumber(summary.totalReasoningChars, 0)
+		const replyChars = toNumber(summary.totalReplyChars, 0)
+		dom.aiKpiUsageSub.textContent = 'Tokens ' + totalTokens.toLocaleString('zh-CN') + ' · 思考 ' + reasoningChars.toLocaleString('zh-CN') + ' 字 · 输出 ' + replyChars.toLocaleString('zh-CN') + ' 字符'
+
+		dom.aiRuntimeLlmModel.textContent = llm.defaultModel || '--'
+		dom.aiRuntimeCircuitBadge.className = 'alert-badge'
+		if (circuit.state === 'open') {
+			dom.aiRuntimeCircuitBadge.classList.add('urgent')
+			dom.aiRuntimeCircuitBadge.textContent = '熔断降级中 ' + toNumber(circuit.reopenInSec, 0) + 's'
+		} else {
+			dom.aiRuntimeCircuitBadge.classList.add('clear')
+			dom.aiRuntimeCircuitBadge.textContent = '熔断器闭合 · 正常'
+		}
+		const primaryLabel = (llm.primaryHost || '默认网关') + (llm.primaryConfigured ? '(已配)' : '(缺Key)')
+		const fallbackLabel = llm.fallbackConfigured
+			? (llm.fallbackModel || '热备') + '@' + (llm.fallbackHost || '备用')
+			: '未配置'
+		dom.aiRuntimeLlmSub.textContent = '主：' + primaryLabel + ' · 备：' + fallbackLabel
+
+		const wsCount = toNumber(runtime.wsConnections, 0)
+		dom.aiRuntimeWsUptime.textContent = 'WS ' + wsCount + ' 在线 · 运行 ' + formatDurationSec(runtime.uptimeSec)
+		dom.aiRuntimeVersionBadge.textContent = 'v' + (runtime.version || '--') + ' · ' + (runtime.nodeVersion || 'Node')
+		const visionTag = vision.baiduConfigured && vision.visionConfigured
+			? '百度+VL双擎'
+			: (vision.baiduConfigured ? '百度识图' : (vision.visionConfigured ? 'VL视觉' : '未配置'))
+		const speciesTotal = toNumber(kbCache.speciesCount, 0)
+		dom.aiRuntimeCacheSub.textContent =
+			visionTag +
+			(speciesTotal > 0 ? ' · 图鉴 ' + speciesTotal + '种' : '') +
+			' · 图缓存 ' + toNumber(vision.imageCacheSize, 0) + '/' + toNumber(vision.imageCacheLimit, 64) +
+			' · TTS ' + toNumber(tts.cacheSize, 0) + '/' + toNumber(tts.cacheLimit, 60) +
+			' · 内存 ' + toNumber(runtime.rssMb, 0) + 'MB'
+
+		renderModelStats(unwrapArray(info.byModel, ['list', 'items']))
+		renderKindAndProviderStats(unwrapArray(info.byKind, ['list']), unwrapArray(info.byProvider, ['list']))
+	}
+
+	function renderModelStats(list) {
+		clearNode(dom.aiModelStatsList)
+		if (!list.length) {
+			dom.aiModelStatsList.appendChild(createEl('div', 'empty-state', '暂无模型调用记录'))
+			return
+		}
+		const maxCalls = list.reduce(function (max, item) {
+			const c = toNumber(item.calls, 0)
+			return c > max ? c : max
+		}, 1)
+
+		list.forEach(function (item, idx) {
+			const calls = toNumber(item.calls, 0)
+			const ok = toNumber(item.successCalls, 0)
+			const err = toNumber(item.errorCalls, 0)
+			const fb = toNumber(item.fallbackCalls, 0)
+			const rate = (ok + err) > 0 ? Math.round((ok / (ok + err)) * 100) + '%' : '--'
+			const widthPct = Math.max(8, Math.round((calls / maxCalls) * 100))
+
+			const row = createEl('div', 'rank-row')
+			const head = createEl('div', 'rank-row-head')
+			const left = createEl('div', 'rank-left')
+			const badgeClass = idx < 3 ? 'rank-num top-' + (idx + 1) : 'rank-num'
+			left.appendChild(createEl('span', badgeClass, String(idx + 1)))
+			left.appendChild(createEl('span', 'rank-name', item.model || '未指定'))
+			head.appendChild(left)
+			head.appendChild(createEl('span', 'rank-count', calls + ' 次 · 均 ' + formatMs(item.avgLatencyMs)))
+
+			const track = createEl('div', 'rank-bar-track')
+			const fill = createEl('div', 'rank-bar-fill')
+			fill.style.width = widthPct + '%'
+			track.appendChild(fill)
+
+			const metaText = '成功率 ' + rate +
+				(fb > 0 ? ' · 容灾 ' + fb + ' 次' : '') +
+				(toNumber(item.totalTokens, 0) > 0 ? ' · Tokens ' + toNumber(item.totalTokens, 0).toLocaleString('zh-CN') : '') +
+				(toNumber(item.reasoningChars, 0) > 0 ? ' · 思考 ' + toNumber(item.reasoningChars, 0) + ' 字' : '')
+			row.appendChild(head)
+			row.appendChild(track)
+			row.appendChild(createEl('div', 'model-sub-meta', metaText))
+			dom.aiModelStatsList.appendChild(row)
+		})
+	}
+
+	function renderKindAndProviderStats(kinds, providers) {
+		clearNode(dom.aiKindStatsList)
+		if (!kinds.length) {
+			dom.aiKindStatsList.appendChild(createEl('div', 'empty-state', '暂无能力通道统计'))
+		} else {
+			kinds.forEach(function (item) {
+				const info = AI_KIND_MAP[item.kind] || { label: item.kind || '其他' }
+				const card = createEl('div', 'kind-stat-card')
+				const top = createEl('div', 'kind-stat-top')
+				top.appendChild(createEl('span', 'kind-stat-name', info.label))
+				top.appendChild(createEl('span', 'kind-stat-count', toNumber(item.calls, 0) + ' 次'))
+				const meta = createEl(
+					'div',
+					'kind-stat-meta',
+					'均耗时 ' + formatMs(item.avgLatencyMs) +
+					' · 缓存 ' + toNumber(item.cacheHitCalls, 0) +
+					' · 异常 ' + toNumber(item.errorCalls, 0)
+				)
+				card.appendChild(top)
+				card.appendChild(meta)
+				dom.aiKindStatsList.appendChild(card)
+			})
+		}
+
+		clearNode(dom.aiProviderChips)
+		providers.forEach(function (item) {
+			const chip = createEl('span', 'provider-chip')
+			chip.appendChild(createEl('span', '', providerLabel(item.provider)))
+			chip.appendChild(createEl('strong', '', toNumber(item.calls, 0) + '次'))
+			if (toNumber(item.avgLatencyMs, 0) > 0) {
+				chip.appendChild(createEl('span', '', formatMs(item.avgLatencyMs)))
+			}
+			dom.aiProviderChips.appendChild(chip)
+		})
+	}
+
+	function renderAiLogs(payload) {
+		const data = payload || {}
+		const list = unwrapArray(data, ['list', 'items'])
+		const total = toNumber(data.total, list.length)
+		const page = toNumber(data.page, state.aiLogPage)
+		const pageSize = toNumber(data.pageSize, 15)
+		const totalPages = Math.max(1, Math.ceil(total / pageSize))
+		state.aiLogHasMore = Boolean(data.hasMore)
+
+		dom.aiLogsSummaryText.textContent = '共 ' + total + ' 条调用记录'
+		dom.aiLogsPageText.textContent = '第 ' + page + ' / ' + totalPages + ' 页'
+		dom.aiLogsPrevBtn.disabled = page <= 1
+		dom.aiLogsNextBtn.disabled = !state.aiLogHasMore
+
+		clearNode(dom.aiLogsTbody)
+		if (!list.length) {
+			const tr = createEl('tr')
+			const td = createEl('td', 'empty-cell', '暂无匹配条件的模型调用日志，在 App 发起 AI 问答、识图或朗读后将实时显示于此')
+			td.colSpan = 8
+			tr.appendChild(td)
+			dom.aiLogsTbody.appendChild(tr)
+			return
+		}
+
+		list.forEach(function (item) {
+			const tr = createEl('tr')
+			const kindInfo = AI_KIND_MAP[item.kind] || { label: item.kind, className: 'badge-kind-provider_test' }
+			const statusInfo = AI_STATUS_MAP[item.status] || AI_STATUS_MAP.ok
+
+			tr.appendChild(createEl('td', '', formatTime(item.createdAt)))
+
+			const userTd = createEl('td')
+			userTd.appendChild(createEl('div', 'cell-main', item.nickname || item.username || '游客'))
+			if (item.username && item.nickname && item.username !== item.nickname) {
+				userTd.appendChild(createEl('div', 'cell-sub', '@' + item.username))
+			}
+			tr.appendChild(userTd)
+
+			const kindTd = createEl('td')
+			kindTd.appendChild(createEl('span', 'badge ' + kindInfo.className, kindInfo.label))
+			tr.appendChild(kindTd)
+
+			const modelTd = createEl('td')
+			modelTd.appendChild(createEl('div', 'cell-main', item.model || item.requestedModel || '--'))
+			const routeDesc = providerLabel(item.provider) +
+				(item.requestedModel && item.model && item.requestedModel !== item.model
+					? ' · 原请求 ' + item.requestedModel
+					: '')
+			modelTd.appendChild(createEl('div', 'cell-sub', routeDesc))
+			tr.appendChild(modelTd)
+
+			const statusTd = createEl('td')
+			statusTd.appendChild(createEl('span', 'badge ' + statusInfo.className, statusInfo.label))
+			tr.appendChild(statusTd)
+
+			const timeTd = createEl('td')
+			timeTd.appendChild(createEl('div', 'cell-main', formatMs(item.latencyMs)))
+			if (toNumber(item.firstTokenMs, 0) > 0) {
+				timeTd.appendChild(createEl('div', 'cell-sub', '首字 ' + formatMs(item.firstTokenMs)))
+			}
+			tr.appendChild(timeTd)
+
+			const usageTd = createEl('td')
+			const usageParts = []
+			if (toNumber(item.ragHits, 0) > 0) usageParts.push('RAG ' + item.ragHits + '词条')
+			if (toNumber(item.reasoningChars, 0) > 0) usageParts.push('思考 ' + item.reasoningChars + '字')
+			if (item.kind === 'tts' && toNumber(item.replyChars, 0) > 0) {
+				usageParts.push('音频 ' + Math.round(item.replyChars / 1024) + 'KB')
+			} else if (item.kind === 'identify' && toNumber(item.replyChars, 0) > 0) {
+				usageParts.push('候选 ' + item.replyChars + '个')
+			} else if (toNumber(item.replyChars, 0) > 0) {
+				usageParts.push('答复 ' + item.replyChars + '字')
+			}
+			if (toNumber(item.totalTokens, 0) > 0) usageParts.push('Tokens ' + item.totalTokens)
+			usageTd.appendChild(createEl('div', 'cell-sub', usageParts.length ? usageParts.join(' · ') : '--'))
+			tr.appendChild(usageTd)
+
+			const summaryTd = createEl('td')
+			if (item.summary) summaryTd.appendChild(createEl('div', 'cell-main', item.summary))
+			if (item.errorMessage) summaryTd.appendChild(createEl('div', 'cell-error', item.errorMessage))
+			if (!item.summary && !item.errorMessage) summaryTd.appendChild(createEl('div', 'cell-sub', '--'))
+			tr.appendChild(summaryTd)
+
+			dom.aiLogsTbody.appendChild(tr)
+		})
+	}
+
+	async function loadTelemetry() {
+		const data = await apiRequest('/api/admin/telemetry')
+		renderTelemetry(data)
+	}
+
+	async function loadAiLogs() {
+		const params = ['page=' + state.aiLogPage, 'pageSize=15']
+		if (state.aiLogKind) params.push('kind=' + encodeURIComponent(state.aiLogKind))
+		if (state.aiLogStatus) params.push('status=' + encodeURIComponent(state.aiLogStatus))
+		const data = await apiRequest('/api/admin/ai-logs?' + params.join('&'))
+		renderAiLogs(data)
+	}
+
 	async function loadOverview() {
 		const data = await apiRequest('/api/admin/overview')
 		renderOverview(data)
@@ -573,6 +933,8 @@
 		try {
 			await Promise.all([
 				loadOverview(),
+				loadTelemetry(),
+				loadAiLogs(),
 				loadFeedbacks(),
 				loadUsers(),
 				loadInvites()
@@ -639,6 +1001,51 @@
 
 			dom.usersPanel.classList.toggle('hidden', nextPanel !== 'users')
 			dom.invitesPanel.classList.toggle('hidden', nextPanel !== 'invites')
+		})
+
+		dom.aiAutoRefreshBtn.addEventListener('click', toggleAutoRefresh)
+
+		function reloadAiLogs(fallbackMsg) {
+			loadAiLogs().catch(function (error) {
+				if (error.status !== 401 && error.status !== 403) {
+					showToast(error.message || fallbackMsg, 'error')
+				}
+			})
+		}
+
+		dom.aiLogKindTabs.addEventListener('click', function (event) {
+			const btn = event.target.closest('button[data-kind]')
+			if (!btn) return
+			const nextKind = btn.getAttribute('data-kind') || ''
+			if (nextKind === state.aiLogKind) return
+			state.aiLogKind = nextKind
+			state.aiLogPage = 1
+
+			const tabs = dom.aiLogKindTabs.querySelectorAll('.tab-btn')
+			tabs.forEach(function (tab) {
+				const active = tab === btn
+				tab.classList.toggle('active', active)
+				tab.setAttribute('aria-selected', active ? 'true' : 'false')
+			})
+			reloadAiLogs('筛选调用日志失败')
+		})
+
+		dom.aiLogStatusSelect.addEventListener('change', function () {
+			state.aiLogStatus = dom.aiLogStatusSelect.value || ''
+			state.aiLogPage = 1
+			reloadAiLogs('筛选调用状态失败')
+		})
+
+		dom.aiLogsPrevBtn.addEventListener('click', function () {
+			if (state.aiLogPage <= 1) return
+			state.aiLogPage -= 1
+			reloadAiLogs('翻页失败')
+		})
+
+		dom.aiLogsNextBtn.addEventListener('click', function () {
+			if (!state.aiLogHasMore) return
+			state.aiLogPage += 1
+			reloadAiLogs('翻页失败')
 		})
 	}
 
