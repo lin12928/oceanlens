@@ -334,8 +334,12 @@ export function resolveSpeciesVideoUrl(rawUrl, id) {
 export function resolveBiomeVideoUrl(rawUrl, videoGroup, id) {
 	const key = String(videoGroup || '').trim() || 'ocean-default'
 	const fallback = '/media/videos/' + key + '.mp4'
-	const source = rawUrl && !isGroupVideo(rawUrl) ? rawUrl : fallback
-	return resolveMediaUrl(String(source), id)
+	const source = rawUrl && !isGroupVideo(rawUrl) ? String(rawUrl) : fallback
+	// 后端可能只给裸文件名（如 biome-intertidal.mp4）：补上视频目录再走媒体解析
+	const normalized = /^[A-Za-z0-9._-]+\.(mp4|m4v|webm|mov)$/i.test(source) && source.indexOf('/') < 0
+		? '/media/videos/' + source
+		: source
+	return resolveMediaUrl(normalized, id)
 }
 
 /**
@@ -548,6 +552,8 @@ function normalizeSpecies(raw, fallbackId) {
 		? mediaImages.map((item) => item.large)
 		: [resolveMediaUrl(raw.image, id), '/static/species/placeholder-1.png']
 
+	const speciesVideoUrl = resolveSpeciesVideoUrl(raw.videoUrl || raw.video, id)
+
 	return Object.assign({}, raw, {
 		id: id,
 		name: raw.name || '',
@@ -571,7 +577,11 @@ function normalizeSpecies(raw, fallbackId) {
 		image: resolveMediaUrl(raw.image || raw.thumb || (mediaImages[0] && mediaImages[0].thumb), id),
 		thumb: resolveMediaUrl(raw.thumb || raw.image || (mediaImages[0] && mediaImages[0].thumb), id),
 		bigImage: resolveMediaUrl(raw.bigImage || raw.heroImage || raw.image || (mediaImages[0] && mediaImages[0].large), id),
-		videoUrl: resolveSpeciesVideoUrl(raw.videoUrl || raw.video, id),
+		videoUrl: speciesVideoUrl,
+		// 真实时长与开源实拍署名：后端有就原样透传，没有则按有无视频给一个合理默认
+		videoDuration: String(raw.videoDuration || raw.durationText || raw.duration || (speciesVideoUrl ? '00:15' : '')),
+		videoAuthor: String(raw.videoAuthor || ''),
+		videoLicense: String(raw.videoLicense || ''),
 		images: mediaImages.length ? legacyImages : toArray(raw.images),
 		mediaImages: mediaImages,
 		sources: toArray(raw.sources),
@@ -1720,6 +1730,9 @@ function biomeCard(profile, speciesCount) {
 		badge: profile.badge,
 		coverImage: resolveMediaUrl(profile.coverImage),
 		videoUrl: resolveBiomeVideoUrl('', profile.videoGroup),
+		// 群系纪录片时长与开源实拍来源：内置档案没有就按 45~70 秒的片长给 00:48
+		durationText: String(profile.durationText || profile.videoDuration || '00:48'),
+		videoSources: toArray(profile.videoSources),
 		depthLabel: profile.depthLabel,
 		intro: profile.intro,
 		ttsText: profile.ttsText,
@@ -1753,6 +1766,8 @@ async function fetchBiomesRaw() {
 					badge: item.badge || local.badge,
 					coverImage: item.coverImage ? resolveMediaUrl(item.coverImage) : resolveMediaUrl(local.coverImage),
 					videoUrl: resolveBiomeVideoUrl(item.videoUrl, local.videoGroup),
+					durationText: String(item.durationText || item.videoDuration || local.durationText || '00:48'),
+					videoSources: toArray(item.videoSources),
 					intro: item.intro || local.intro,
 					ttsText: item.ttsText || local.ttsText,
 					envMetrics: normalizeEnvMetrics(toArray(item.envMetrics).length ? item.envMetrics : local.envMetrics),
@@ -1768,6 +1783,8 @@ async function fetchBiomesRaw() {
 				badge: item.badge || '',
 				coverImage: item.coverImage ? resolveMediaUrl(item.coverImage) : '/static/zones/zone-intertidal.jpg',
 				videoUrl: resolveBiomeVideoUrl(item.videoUrl, item.videoGroup),
+				durationText: String(item.durationText || item.videoDuration || '00:48'),
+				videoSources: toArray(item.videoSources),
 				depthLabel: item.depthLabel || (item.envMetrics && item.envMetrics[0] ? item.envMetrics[0].value : ''),
 				intro: item.intro || '',
 				ttsText: item.ttsText || item.intro || '',
@@ -1799,7 +1816,10 @@ async function fetchBiomeDetailRaw(key, options = {}) {
 
 	if (remote && remote.name && Array.isArray(remote.speciesList)) {
 		const count = Number(remote.speciesCount) || Number(remote.total) || remote.speciesList.length
-		const detail = Object.assign({}, biomeCard(profile, count), {
+		// 先算基础档案：下面 Object.assign 里要引用它的默认时长/来源，
+		// 直接引用 detail 会踩 const 的暂时性死区（TDZ），页面会静默白屏
+		const baseDetail = biomeCard(profile, count)
+		const detail = Object.assign({}, baseDetail, {
 			key: remote.key || biomeKey,
 			name: remote.name || profile.name,
 			subtitle: remote.subtitle || profile.subtitle,
@@ -1808,6 +1828,8 @@ async function fetchBiomeDetailRaw(key, options = {}) {
 			ttsText: remote.ttsText || profile.ttsText,
 			coverImage: remote.coverImage ? resolveMediaUrl(remote.coverImage) : resolveMediaUrl(profile.coverImage),
 			videoUrl: resolveBiomeVideoUrl(remote.videoUrl, profile.videoGroup),
+			durationText: String(remote.durationText || remote.videoDuration || baseDetail.durationText || '00:48'),
+			videoSources: toArray(remote.videoSources).length ? toArray(remote.videoSources) : baseDetail.videoSources,
 			envMetrics: normalizeEnvMetrics(toArray(remote.envMetrics).length ? remote.envMetrics : profile.envMetrics),
 			foodChain: normalizeFoodChain(toArray(remote.foodChain).length ? remote.foodChain : profile.foodChain),
 			observationTips: toArray(remote.observationTips).length ? toArray(remote.observationTips) : toArray(profile.observationTips),
@@ -1936,7 +1958,7 @@ function buildVideoCards(pool) {
 		subtitle: profile.subtitle,
 		cover: profile.coverImage,
 		videoUrl: resolveBiomeVideoUrl('', profile.videoGroup),
-		duration: '00:05',
+		duration: profile.durationText || '00:48',
 		biomeKey: profile.key,
 		speciesId: 0,
 		groupName: profile.name,
@@ -1952,7 +1974,7 @@ function buildVideoCards(pool) {
 			subtitle: item.summary || '',
 			cover: item.thumb || item.image || '',
 			videoUrl: item.videoUrl,
-			duration: '00:05',
+			duration: item.videoDuration || '00:15',
 			biomeKey: '',
 			speciesId: item.id,
 			groupName: item.groupName || '',
