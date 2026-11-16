@@ -142,7 +142,7 @@ CXK+/
 ├── pkg-species/                  # 业务分包三：物种百科详情与群系专栏
 │   ├── article/article.vue       # 科普专栏页：12 篇深度海洋科普专栏、全文语音朗读、关联物种跳转
 │   ├── biome/biome.vue           # 群系专题页：45–70s 纪录片剧场(含原声开关与开源署名)、4 阶食物链、代表物种联动
-│   └── detail/detail.vue         # 详情页：50+ 部实拍短视频/1,832张高清图集双模剧场、重点着色、安全警示、分享直达
+│   └── detail/detail.vue         # 详情页：78 部实拍短视频/1,832张高清图集双模剧场、重点着色、安全警示、分享直达
 ├── pkg-user/                     # 业务分包四：用户体系与合规
 │   ├── about/about.vue           # 关于我们页：版本信息、技术愿景、原创声明
 │   ├── edit/edit.vue             # 资料编辑页：昵称、个性签名、预设头像修改
@@ -153,7 +153,7 @@ CXK+/
 │   ├── register/register.vue     # 注册页：GHSW-XXXX-XXXX 内测邀请码核验、唯一性校验、服务协议勾选
 │   └── security/security.vue     # 安全中心：密码修改与 Old Token 吊销、验密物理注销账号
 ├── server/                       # 零外部依赖原生 Node.js 后端服务
-│   ├── admin/                    # 独立 Web 管理员控制台（index.html / admin.css / admin.js）
+│   ├── admin/                    # 独立 Web 管理员控制台（运营看板、反馈工作台与 AI 模型调用/熔断监控）
 │   ├── config.js                 # 服务端环境、端口、默认 deepseek-v4.1-flash 与管理员配置
 │   ├── gen-invites.js            # 20 份内测邀请码批量生成与管理工具脚本
 │   ├── index.js                  # 服务端主入口（HTTP 服务器创建、WebSocket 升级与路由调度）
@@ -171,7 +171,8 @@ CXK+/
 │   │   ├── password.js           # scrypt 加盐口令散列与强度验证
 │   │   ├── rate-limit.js         # 内存滑动窗口防刷限流
 │   │   ├── species-kb.js         # 300 种物种索引、门类语义+金字塔评分检索引擎与长纪录片元数据探测
-│   │   ├── static.js             # /media/* HTTP 206 流式托管与 History SPA 智能回退
+│   │   ├── static.js             # /media/* HTTP 206 流式托管、/admin 协商缓存与 History SPA 智能回退
+│   │   ├── telemetry.js          # AI 模型调用统计（TTFT/Tokens/思考字数）与运行态熔断健康快照
 │   │   ├── token.js              # HMAC-SHA256 Token 签名与 token_version 核验
 │   │   ├── tts.js                # 双通道中文 TTS 语音合成与缓存
 │   │   ├── validate.js           # 服务端输入参数净化与校验
@@ -268,7 +269,7 @@ pwsh -NoProfile -File ".plan/ops/build.ps1" -Platform app
 4. **全库高清图集与真实自然纪录视频版权**：
    - 数据源：**Wikimedia Commons（维基共享资源）**（含 NOAA 海洋探索局、Ifremer 法国海洋开发研究院、USFWS 及摄影师开源实拍库）与 **GBIF / iNaturalist**；
    - 授权规范：全库 **916 对共 1,832 张双尺寸无重复高清图片** 全部严格筛选自 `CC0 / CC BY / CC BY-SA / Public domain` 白名单；
-   - 实拍纪录片与专种视频：**5 部 45–70 秒五大群系真实自然纪录长片** 与 **50+ 部 1 对 1 真实野生生物实拍视频** 均标注实测时长、拍摄作者与开源许可（`videoAuthor` / `videoLicense` / `videoSources`），彻底杜绝类群混播。
+   - 实拍纪录片与专种视频：**5 部 45–70 秒五大群系真实自然纪录长片** 与 **78 部 1 对 1 真实野生生物实拍视频** 均标注实测时长、拍摄作者与开源许可（`videoAuthor` / `videoLicense` / `videoSources`），彻底杜绝类群混播。
 5. **合规免责声明**：
    - 本项目所有物种数据、AI 识别结果与智能对话建议仅供**教学演示与海洋生物科普交流**使用，不作为食用、药用或野外救援专业诊断依据。
 
