@@ -348,6 +348,70 @@ async function serve(req, res) {
 }
 
 /**
+ * 独立管理后台静态页：/admin、/admin/、/admin/<file> 从 server/admin 读取。
+ * 与 PUBLIC_DIR 无关；严格 resolve 前缀校验，绝不跳出 server/admin。
+ */
+function isAdminRequest(req, pathname) {
+	if (req.method !== 'GET' && req.method !== 'HEAD') return false
+	return pathname === '/admin' || pathname.indexOf('/admin/') === 0
+}
+
+async function serveAdmin(req, res, pathname) {
+	let decoded
+	try {
+		decoded = decodeURIComponent(pathname)
+	} catch (error) {
+		send404(res)
+		return
+	}
+
+	const adminRoot = path.join(config.ROOT, 'admin')
+	let relative = decoded.slice('/admin'.length).replace(/^\/+/, '')
+	if (!relative || relative.endsWith('/')) relative += 'index.html'
+
+	const target = path.resolve(adminRoot, relative)
+	const rootPrefix = adminRoot + path.sep
+	if (target !== adminRoot && !target.startsWith(rootPrefix)) {
+		send404(res)
+		return
+	}
+
+	const stat = await fs.promises.stat(target).catch(() => null)
+	if (!stat || !stat.isFile()) {
+		send404(res)
+		return
+	}
+
+	const ext = path.extname(target).toLowerCase()
+	const etag = weakEtag(stat)
+	const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=3600'
+	if (matchesEtag(req, etag)) {
+		res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl })
+		res.end()
+		return
+	}
+
+	const compressible = COMPRESSIBLE_EXTS.has(ext) && stat.size > GZIP_MIN_SIZE
+	const useGzip = compressible && acceptsGzip(req) && !req.headers.range
+	const headers = {
+		'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+		'Cache-Control': cacheControl,
+		ETag: etag,
+		'X-Content-Type-Options': 'nosniff'
+	}
+	if (compressible) headers.Vary = 'Accept-Encoding'
+	if (useGzip) headers['Content-Encoding'] = 'gzip'
+	else headers['Content-Length'] = stat.size
+
+	res.writeHead(200, headers)
+	if (req.method === 'HEAD') {
+		res.end()
+		return
+	}
+	await pipeFile(target, res, useGzip)
+}
+
+/**
  * 静态托管入口：返回 true 表示请求已被本模块接管（含 404），
  * false 表示不归它管，交给接口路由。
  */
@@ -357,6 +421,15 @@ function handle(req, res) {
 	// /media/ 与 PUBLIC_DIR 无关，永远优先处理
 	if (isMediaRequest(req, pathname)) {
 		serveMedia(req, res, pathname).catch((error) => {
+			console.error('[static]', error)
+			if (!res.writableEnded) sendPlain(res, 500, 'Internal Server Error')
+		})
+		return true
+	}
+
+	// 独立管理后台静态页与 PUBLIC_DIR 无关
+	if (isAdminRequest(req, pathname)) {
+		serveAdmin(req, res, pathname).catch((error) => {
 			console.error('[static]', error)
 			if (!res.writableEnded) sendPlain(res, 500, 'Internal Server Error')
 		})

@@ -205,7 +205,7 @@ function parseReply(protocol, body) {
 
 /* ==================== 流式 SSE 解析 ==================== */
 
-/** 从一条 SSE data JSON 中抽取正文增量；忽略 reasoning_content / thinking 草稿 */
+	/** 从一条 SSE data JSON 中抽取正文增量 */
 function extractStreamDelta(protocol, json) {
 	if (!json) return ''
 	if (protocol === 'anthropic') {
@@ -220,24 +220,51 @@ function extractStreamDelta(protocol, json) {
 	return ''
 }
 
+/** 从一条 SSE data JSON 中抽取思考增量：reasoning_content / reasoning / Anthropic thinking_delta */
+function extractReasoningDelta(protocol, json) {
+	if (!json) return ''
+	if (protocol === 'anthropic') {
+		if (
+			json.type === 'content_block_delta' &&
+			json.delta &&
+			json.delta.type === 'thinking_delta' &&
+			typeof json.delta.thinking === 'string'
+		) {
+			return json.delta.thinking
+		}
+		return ''
+	}
+	const choice = json.choices && json.choices[0]
+	const delta = choice && (choice.delta || choice.message)
+	if (!delta) return ''
+	if (typeof delta.reasoning_content === 'string') return delta.reasoning_content
+	if (typeof delta.reasoning === 'string') return delta.reasoning
+	if (typeof delta.thinking === 'string') return delta.thinking
+	return ''
+}
+
 /**
  * 读取上游 SSE（OpenAI data: {...} / Anthropic content_block_delta），逐段回调。
  * 兼容上游忽略 stream:true 直接返回整包 JSON：此时只回调一次完整正文。
  */
-async function consumeStreamBody(res, protocol, onDelta, timeoutSignal, clientSignal) {
+async function consumeStreamBody(res, protocol, onDelta, onReasoning, timeoutSignal, clientSignal) {
+	const emitReasoning = typeof onReasoning === 'function' ? onReasoning : function noopReasoning() {}
 	const contentType = String(res.headers.get('content-type') || '').toLowerCase()
 	if (contentType.indexOf('text/event-stream') < 0 && contentType.indexOf('stream') < 0) {
 		const raw = await res.text()
 		const body = parseJson(raw)
 		const reply = parseReply(protocol, body)
+		const reasoning = extractReasoningDelta(protocol, body)
+		if (reasoning) emitReasoning(reasoning)
 		if (reply.trim()) onDelta(reply)
-		return { reply: reply.trim(), model: body && body.model }
+		return { reply: reply.trim(), reasoning: reasoning, model: body && body.model }
 	}
 
 	const reader = res.body.getReader()
 	const decoder = new TextDecoder('utf-8')
 	let buffer = ''
 	let reply = ''
+	let reasoning = ''
 	let model = ''
 
 	const handleLine = (line) => {
@@ -248,6 +275,11 @@ async function consumeStreamBody(res, protocol, onDelta, timeoutSignal, clientSi
 		const json = parseJson(data)
 		if (!json) return
 		if (json.model) model = String(json.model)
+		const reasoningPiece = extractReasoningDelta(protocol, json)
+		if (reasoningPiece) {
+			reasoning += reasoningPiece
+			emitReasoning(reasoningPiece)
+		}
 		const piece = extractStreamDelta(protocol, json)
 		if (piece) {
 			reply += piece
@@ -279,7 +311,7 @@ async function consumeStreamBody(res, protocol, onDelta, timeoutSignal, clientSi
 			502
 		)
 	}
-	return { reply: reply.trim(), model: model }
+	return { reply: reply.trim(), reasoning: reasoning, model: model }
 }
 
 /** 发流式请求，返回 fetch 响应与超时信号，供消费 SSE 时区分超时/主动取消 */
@@ -516,7 +548,7 @@ async function fallbackChat({ sessionSeed, messages, signal, systemPrompt, tempe
 
 /* ==================== 流式生成（WebSocket 用） ==================== */
 
-async function streamPrimaryChat({ sessionSeed, messages, model, signal, systemPrompt, temperature, maxTokens, onDelta }) {
+async function streamPrimaryChat({ sessionSeed, messages, model, signal, systemPrompt, temperature, maxTokens, onDelta, onReasoning }) {
 	const timeout = isFallbackConfigured() ? Math.min(config.LLM_TIMEOUT, 18000) : config.LLM_TIMEOUT
 	const payload = {
 		model,
@@ -537,14 +569,14 @@ async function streamPrimaryChat({ sessionSeed, messages, model, signal, systemP
 		const raw = await res.text()
 		throw streamError('AI 服务', res, parseJson(raw))
 	}
-	const result = await consumeStreamBody(res, 'openai', onDelta, timeoutSignal, signal)
+	const result = await consumeStreamBody(res, 'openai', onDelta, onReasoning, timeoutSignal, signal)
 	if (!result.reply.trim()) {
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-	return { reply: result.reply, model: result.model || model }
+	return { reply: result.reply, reasoning: result.reasoning || '', model: result.model || model }
 }
 
-async function streamFallbackChat({ sessionSeed, messages, signal, systemPrompt, temperature, maxTokens, onDelta }) {
+async function streamFallbackChat({ sessionSeed, messages, signal, systemPrompt, temperature, maxTokens, onDelta, onReasoning }) {
 	const payload = {
 		model: config.LLM_FALLBACK_MODEL,
 		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
@@ -571,14 +603,14 @@ async function streamFallbackChat({ sessionSeed, messages, signal, systemPrompt,
 		const raw = await res.text()
 		throw streamError('热备网关', res, parseJson(raw))
 	}
-	const result = await consumeStreamBody(res, 'openai', onDelta, timeoutSignal, signal)
+	const result = await consumeStreamBody(res, 'openai', onDelta, onReasoning, timeoutSignal, signal)
 	if (!result.reply.trim()) {
 		throw new HttpError(CODES.UPSTREAM, '热备网关返回了空内容', 502)
 	}
-	return { reply: result.reply, model: result.model || config.LLM_FALLBACK_MODEL }
+	return { reply: result.reply, reasoning: result.reasoning || '', model: result.model || config.LLM_FALLBACK_MODEL }
 }
 
-async function streamCustomChat({ provider, messages, model, systemPrompt, temperature, maxTokens, signal, onDelta }) {
+async function streamCustomChat({ provider, messages, model, systemPrompt, temperature, maxTokens, signal, onDelta, onReasoning }) {
 	const protocol = provider.protocol === 'anthropic' ? 'anthropic' : 'openai'
 	const maxTokensValue = Number(maxTokens) || config.LLM_MAX_TOKENS
 	const history = messages.map((message) => ({ role: message.role, content: message.content }))
@@ -604,11 +636,11 @@ async function streamCustomChat({ provider, messages, model, systemPrompt, tempe
 		const raw = await res.text()
 		throw streamError('AI 服务', res, parseJson(raw))
 	}
-	const result = await consumeStreamBody(res, protocol, onDelta, timeoutSignal, signal)
+	const result = await consumeStreamBody(res, protocol, onDelta, onReasoning, timeoutSignal, signal)
 	if (!result.reply.trim()) {
 		throw new HttpError(CODES.UPSTREAM, 'AI 服务返回了空内容', 502)
 	}
-	return { reply: result.reply, model: result.model || model }
+	return { reply: result.reply, reasoning: result.reasoning || '', model: result.model || model }
 }
 
 async function defaultChat(options) {
@@ -697,10 +729,20 @@ async function chat({ sessionSeed, messages, model, signal, knowledge, customPro
  * 流式对话：每收到上游一段增量就回调 onDelta(piece)，返回完整 reply。
  * 支持 OpenAI / Anthropic SSE、整包 JSON 兼容、推理字段过滤、主备切换与熔断。
  */
-async function streamChat({ sessionSeed, messages, model, signal, knowledge, customProvider, options, enableRag, onDelta }) {
+async function streamChat({ sessionSeed, messages, model, signal, knowledge, customProvider, options, enableRag, onDelta, onReasoning }) {
 	const opts = options || {}
 	const emit = typeof onDelta === 'function' ? onDelta : function noop() {}
+	const emitReasoning = typeof onReasoning === 'function' ? onReasoning : function noopReasoning() {}
 	const useRag = enableRag !== false
+	let accumulatedReasoning = ''
+	const pushReasoning = (piece) => {
+		if (!piece) return
+		accumulatedReasoning += piece
+		emitReasoning(piece)
+	}
+	const finish = (result) => Object.assign({}, result, {
+		reasoning: accumulatedReasoning || result.reasoning || ''
+	})
 	const systemPrompt = buildSystemPrompt({
 		customPrompt: opts.systemPrompt,
 		knowledge: useRag ? knowledge : ''
@@ -708,7 +750,7 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 
 	if (customProvider && customProvider.apiKey) {
 		const baseUrl = validateCustomBaseUrl(customProvider.baseUrl)
-		return streamCustomChat({
+		return finish(await streamCustomChat({
 			provider: {
 				baseUrl: baseUrl,
 				apiKey: String(customProvider.apiKey),
@@ -720,8 +762,9 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 			temperature: opts.temperature,
 			maxTokens: opts.maxTokens,
 			signal: signal,
-			onDelta: emit
-		})
+			onDelta: emit,
+			onReasoning: pushReasoning
+		}))
 	}
 
 	let emitted = false
@@ -747,10 +790,11 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 				systemPrompt,
 				temperature: opts.temperature,
 				maxTokens: opts.maxTokens,
-				onDelta: push
+				onDelta: push,
+				onReasoning: pushReasoning
 			})
 			recordPrimarySuccess()
-			return result
+			return finish(result)
 		} catch (error) {
 			if (isClientAbort(error, signal)) throw error
 			primaryError = error
@@ -766,15 +810,16 @@ async function streamChat({ sessionSeed, messages, model, signal, knowledge, cus
 
 	if (isFallbackConfigured() && !(signal && signal.aborted)) {
 		try {
-			return await streamFallbackChat({
+			return finish(await streamFallbackChat({
 				sessionSeed,
 				messages,
 				signal,
 				systemPrompt,
 				temperature: opts.temperature,
 				maxTokens: opts.maxTokens,
-				onDelta: push
-			})
+				onDelta: push,
+				onReasoning: pushReasoning
+			}))
 		} catch (error) {
 			if (isClientAbort(error, signal)) throw error
 			console.log('[llm] fallback stream failed: ' + String(error.message || error).slice(0, 160))

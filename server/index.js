@@ -14,6 +14,7 @@ const aiRoutes = require('./routes/ai')
 const aiWsRoutes = require('./routes/ai-ws')
 const speciesRoutes = require('./routes/species')
 const feedbackRoutes = require('./routes/feedback')
+const adminRoutes = require('./routes/admin')
 
 function health(req, res) {
 	sendOk(res, {
@@ -69,6 +70,14 @@ function registerRoutes() {
 	router.add('GET', '/api/species/:id', speciesRoutes.detail)
 
 	router.add('POST', '/api/feedback', feedbackRoutes.create)
+
+	// 独立管理后台 API（Bearer 管理员 Token）
+	router.add('POST', '/api/admin/login', adminRoutes.login)
+	router.add('GET', '/api/admin/overview', adminRoutes.overview)
+	router.add('GET', '/api/admin/feedbacks', adminRoutes.feedbacks)
+	router.add('PATCH', '/api/admin/feedbacks/:id', adminRoutes.updateFeedback)
+	router.add('GET', '/api/admin/users', adminRoutes.users)
+	router.add('GET', '/api/admin/invites', adminRoutes.invites)
 }
 
 /** 本机所有非回环的 IPv4 地址，供 HOST=0.0.0.0 时真机联调使用。 */
