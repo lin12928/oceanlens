@@ -193,7 +193,7 @@ body {
 
 .toast-container {
 	position: fixed;
-	top: 18px;
+	top: 76px;
 	right: 18px;
 	z-index: 1000;
 	display: flex;

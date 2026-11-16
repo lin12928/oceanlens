@@ -237,20 +237,39 @@
 			headers['Authorization'] = 'Bearer ' + state.token
 		}
 
-		const response = await window.fetch(path, {
-			method: opts.method || 'GET',
-			headers: headers,
-			body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
-		})
+		const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null
+		const timeoutMs = toNumber(opts.timeoutMs, 15000) || 15000
+		const timeoutId = controller
+			? window.setTimeout(function () { controller.abort() }, timeoutMs)
+			: null
 
+		let response
 		let payload = null
-		const contentType = response.headers.get('content-type') || ''
-		if (contentType.indexOf('application/json') !== -1) {
-			try {
-				payload = await response.json()
-			} catch (_) {
-				payload = null
+		try {
+			response = await window.fetch(path, {
+				method: opts.method || 'GET',
+				headers: headers,
+				body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+				signal: controller ? controller.signal : undefined
+			})
+
+			const contentType = response.headers.get('content-type') || ''
+			if (contentType.indexOf('application/json') !== -1) {
+				try {
+					payload = await response.json()
+				} catch (_) {
+					payload = null
+				}
 			}
+		} catch (fetchErr) {
+			if (fetchErr && fetchErr.name === 'AbortError') {
+				const timeoutErr = new Error('请求超时，请检查网络或服务状态后重试')
+				timeoutErr.status = 504
+				throw timeoutErr
+			}
+			throw fetchErr
+		} finally {
+			if (timeoutId !== null) window.clearTimeout(timeoutId)
 		}
 
 		if (response.status === 401 || response.status === 403) {
@@ -637,16 +656,20 @@
 	function toggleAutoRefresh() {
 		if (state.aiAutoRefresh) {
 			stopAutoRefresh()
+			showToast('已关闭监控自动刷新', 'success')
 			return
 		}
+		if (!dom.aiAutoRefreshBtn) return
 		state.aiAutoRefresh = true
 		dom.aiAutoRefreshBtn.textContent = '自动刷新：30s 开'
 		dom.aiAutoRefreshBtn.setAttribute('aria-pressed', 'true')
 		dom.aiAutoRefreshBtn.classList.remove('btn-secondary')
 		dom.aiAutoRefreshBtn.classList.add('btn-primary')
+		showToast('已开启每 30 秒自动刷新监控', 'success')
+		runSettledTasks(buildMonitorTasks(), false)
 		state.aiAutoTimer = window.setInterval(function () {
 			if (!state.token || state.loading) return
-			Promise.all([loadTelemetry(), loadAiLogs()]).catch(function () {})
+			runSettledTasks(buildMonitorTasks(), true)
 		}, 30000)
 	}
 
@@ -888,6 +911,33 @@
 		})
 	}
 
+	function renderListError(container, text) {
+		if (!container) return
+		clearNode(container)
+		container.appendChild(createEl('div', 'empty-state', text))
+	}
+
+	function renderTableError(tbody, colSpan, text) {
+		if (!tbody) return
+		clearNode(tbody)
+		const tr = createEl('tr')
+		const td = createEl('td', 'empty-cell', text)
+		td.colSpan = colSpan
+		tr.appendChild(td)
+		tbody.appendChild(tr)
+	}
+
+	function renderTelemetryError(message) {
+		const msg = message || '模型运行态加载失败，请点击「刷新数据」重试'
+		if (dom.aiRuntimeCacheSub) dom.aiRuntimeCacheSub.textContent = msg
+		if (dom.aiRuntimeCircuitBadge) {
+			dom.aiRuntimeCircuitBadge.className = 'alert-badge urgent'
+			dom.aiRuntimeCircuitBadge.textContent = '获取失败'
+		}
+		renderListError(dom.aiModelStatsList, msg)
+		renderListError(dom.aiKindStatsList, msg)
+	}
+
 	async function loadTelemetry() {
 		const data = await apiRequest('/api/admin/telemetry')
 		renderTelemetry(data)
@@ -924,51 +974,73 @@
 		renderInvites(unwrapArray(data, ['items', 'list', 'invites']))
 	}
 
-	async function loadAllDashboardData() {
-		if (!state.token || state.loading) return
-		state.loading = true
-		dom.refreshAllBtn.disabled = true
-		dom.refreshIcon.classList.add('spinning')
+	function buildMonitorTasks() {
+		return [
+			{ run: loadTelemetry, onError: renderTelemetryError },
+			{ run: loadAiLogs, onError: function (msg) { renderTableError(dom.aiLogsTbody, 8, msg) } }
+		]
+	}
 
-		try {
-			await Promise.all([
-				loadOverview(),
-				loadTelemetry(),
-				loadAiLogs(),
-				loadFeedbacks(),
-				loadUsers(),
-				loadInvites()
-			])
-		} catch (error) {
-			if (error.status !== 401 && error.status !== 403) {
-				showToast(error.message || '加载后台数据失败，请点击刷新重试', 'error')
-			}
-		} finally {
-			state.loading = false
-			dom.refreshAllBtn.disabled = false
-			dom.refreshIcon.classList.remove('spinning')
+	async function runSettledTasks(tasks, silentToast) {
+		const settled = await Promise.allSettled(tasks.map(function (task) { return task.run() }))
+		let firstErrMsg = ''
+		settled.forEach(function (res, idx) {
+			if (res.status !== 'rejected') return
+			const error = res.reason || {}
+			if (error.status === 401 || error.status === 403) return
+			const msg = error.message || '加载后台数据失败，请点击刷新重试'
+			tasks[idx].onError(msg)
+			if (!firstErrMsg) firstErrMsg = msg
+		})
+		if (firstErrMsg && !silentToast) {
+			showToast(firstErrMsg, 'error')
 		}
 	}
 
-	function bindEvents() {
-		dom.togglePasswordBtn.addEventListener('click', togglePasswordVisibility)
-		dom.loginForm.addEventListener('submit', handleLoginSubmit)
+	async function loadAllDashboardData() {
+		if (!state.token || state.loading) return
+		state.loading = true
+		if (dom.refreshAllBtn) dom.refreshAllBtn.disabled = true
+		if (dom.refreshIcon) dom.refreshIcon.classList.add('spinning')
 
-		dom.refreshAllBtn.addEventListener('click', function () {
+		const tasks = [
+			{ run: loadOverview, onError: function (msg) { renderListError(dom.topSpeciesList, msg) } },
+			{ run: loadFeedbacks, onError: function (msg) { renderListError(dom.feedbackList, msg) } },
+			{ run: loadUsers, onError: function (msg) { renderTableError(dom.usersTbody, 5, msg) } },
+			{ run: loadInvites, onError: function (msg) { renderTableError(dom.invitesTbody, 5, msg) } }
+		].concat(buildMonitorTasks())
+
+		try {
+			await runSettledTasks(tasks, false)
+		} finally {
+			state.loading = false
+			if (dom.refreshAllBtn) dom.refreshAllBtn.disabled = false
+			if (dom.refreshIcon) dom.refreshIcon.classList.remove('spinning')
+		}
+	}
+
+	function bind(el, eventName, handler) {
+		if (el) el.addEventListener(eventName, handler)
+	}
+
+	function bindEvents() {
+		bind(dom.togglePasswordBtn, 'click', togglePasswordVisibility)
+		bind(dom.loginForm, 'submit', handleLoginSubmit)
+
+		bind(dom.refreshAllBtn, 'click', function () {
 			loadAllDashboardData()
 		})
 
-		dom.logoutBtn.addEventListener('click', function () {
+		bind(dom.logoutBtn, 'click', function () {
 			setSession('', '')
 			showLoginView('')
 			showToast('已安全退出管理后台', 'success')
 		})
 
-		dom.feedbackFilterTabs.addEventListener('click', function (event) {
+		bind(dom.feedbackFilterTabs, 'click', function (event) {
 			const btn = event.target.closest('button[data-status]')
 			if (!btn) return
 			const nextStatus = btn.getAttribute('data-status') || 'all'
-			if (nextStatus === state.feedbackFilter) return
 			state.feedbackFilter = nextStatus
 			state.expandedFeedbackId = null
 
@@ -980,12 +1052,14 @@
 			})
 			loadFeedbacks().catch(function (error) {
 				if (error.status !== 401 && error.status !== 403) {
-					showToast(error.message || '筛选反馈失败', 'error')
+					const msg = error.message || '筛选反馈失败'
+					renderListError(dom.feedbackList, msg)
+					showToast(msg, 'error')
 				}
 			})
 		})
 
-		dom.opsSubTabs.addEventListener('click', function (event) {
+		bind(dom.opsSubTabs, 'click', function (event) {
 			const btn = event.target.closest('button[data-panel]')
 			if (!btn) return
 			const nextPanel = btn.getAttribute('data-panel') || 'users'
@@ -999,25 +1073,26 @@
 				tab.setAttribute('aria-selected', active ? 'true' : 'false')
 			})
 
-			dom.usersPanel.classList.toggle('hidden', nextPanel !== 'users')
-			dom.invitesPanel.classList.toggle('hidden', nextPanel !== 'invites')
+			if (dom.usersPanel) dom.usersPanel.classList.toggle('hidden', nextPanel !== 'users')
+			if (dom.invitesPanel) dom.invitesPanel.classList.toggle('hidden', nextPanel !== 'invites')
 		})
 
-		dom.aiAutoRefreshBtn.addEventListener('click', toggleAutoRefresh)
+		bind(dom.aiAutoRefreshBtn, 'click', toggleAutoRefresh)
 
 		function reloadAiLogs(fallbackMsg) {
 			loadAiLogs().catch(function (error) {
 				if (error.status !== 401 && error.status !== 403) {
-					showToast(error.message || fallbackMsg, 'error')
+					const msg = error.message || fallbackMsg
+					renderTableError(dom.aiLogsTbody, 8, msg)
+					showToast(msg, 'error')
 				}
 			})
 		}
 
-		dom.aiLogKindTabs.addEventListener('click', function (event) {
+		bind(dom.aiLogKindTabs, 'click', function (event) {
 			const btn = event.target.closest('button[data-kind]')
 			if (!btn) return
 			const nextKind = btn.getAttribute('data-kind') || ''
-			if (nextKind === state.aiLogKind) return
 			state.aiLogKind = nextKind
 			state.aiLogPage = 1
 
@@ -1030,19 +1105,19 @@
 			reloadAiLogs('筛选调用日志失败')
 		})
 
-		dom.aiLogStatusSelect.addEventListener('change', function () {
+		bind(dom.aiLogStatusSelect, 'change', function () {
 			state.aiLogStatus = dom.aiLogStatusSelect.value || ''
 			state.aiLogPage = 1
 			reloadAiLogs('筛选调用状态失败')
 		})
 
-		dom.aiLogsPrevBtn.addEventListener('click', function () {
+		bind(dom.aiLogsPrevBtn, 'click', function () {
 			if (state.aiLogPage <= 1) return
 			state.aiLogPage -= 1
 			reloadAiLogs('翻页失败')
 		})
 
-		dom.aiLogsNextBtn.addEventListener('click', function () {
+		bind(dom.aiLogsNextBtn, 'click', function () {
 			if (!state.aiLogHasMore) return
 			state.aiLogPage += 1
 			reloadAiLogs('翻页失败')

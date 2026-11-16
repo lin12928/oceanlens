@@ -384,7 +384,8 @@ async function serveAdmin(req, res, pathname) {
 
 	const ext = path.extname(target).toLowerCase()
 	const etag = weakEtag(stat)
-	const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=3600'
+	// 管理台静态资源未带内容 Hash，HTML/JS/CSS 必须走 ETag 协商缓存，防止更新后 HTML 与旧 JS 错配
+	const cacheControl = (ext === '.html' || ext === '.js' || ext === '.css') ? 'no-cache' : 'public, max-age=3600'
 	if (matchesEtag(req, etag)) {
 		res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl })
 		res.end()
