@@ -1,6 +1,7 @@
 const crypto = require('node:crypto')
 const config = require('../config')
 const db = require('../lib/db')
+const telemetryLib = require('../lib/telemetry')
 const rate = require('../lib/rate-limit')
 const tokenLib = require('../lib/token')
 const { clientIp, readBody, sendOk } = require('../lib/http')
@@ -120,6 +121,35 @@ async function invites(req, res) {
 	sendOk(res, { list: list, total: list.length })
 }
 
+async function telemetry(req, res) {
+	requireAdmin(req)
+	sendOk(res, telemetryLib.getSystemTelemetry())
+}
+
+async function aiLogs(req, res, ctx) {
+	requireAdmin(req)
+	const params = ctx.url.searchParams
+	const kind = String(params.get('kind') || '').trim()
+	const status = String(params.get('status') || '').trim()
+	const model = String(params.get('model') || '').trim()
+	const page = Math.max(1, Number(params.get('page')) || 1)
+	const pageSize = Math.min(100, Math.max(1, Number(params.get('pageSize')) || 20))
+	const result = db.listAiCallLogsAdmin({
+		kind: kind,
+		status: status,
+		model: model,
+		limit: pageSize,
+		offset: (page - 1) * pageSize
+	})
+	sendOk(res, {
+		list: result.list,
+		total: result.total,
+		page: page,
+		pageSize: pageSize,
+		hasMore: (page - 1) * pageSize + result.list.length < result.total
+	})
+}
+
 module.exports = {
 	login,
 	overview,
@@ -127,5 +157,7 @@ module.exports = {
 	updateFeedback,
 	users,
 	invites,
+	telemetry,
+	aiLogs,
 	requireAdmin
 }
