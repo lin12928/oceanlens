@@ -55,16 +55,17 @@
 		display: flex;
 		align-items: center;
 		padding: 20rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 20rpx;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.skeleton-thumb {
 		width: 168rpx;
 		height: 128rpx;
 		border-radius: 12rpx;
-		background-color: #E7EEF2;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 		flex-shrink: 0;
 	}
 
@@ -79,14 +80,14 @@
 	.skeleton-line {
 		height: 24rpx;
 		border-radius: 8rpx;
-		background-color: #E7EEF2;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	.skeleton-hero {
 		width: 100%;
 		height: 380rpx;
 		border-radius: 0 0 28rpx 28rpx;
-		background-color: #E7EEF2;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	.skeleton-detail-body {
@@ -106,7 +107,7 @@
 	.skeleton-grid-item {
 		height: 128rpx;
 		border-radius: 16rpx;
-		background-color: #E7EEF2;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	/* 柔和脉冲：透明度呼吸，不做位移，避免长列表滚动时抖动 */

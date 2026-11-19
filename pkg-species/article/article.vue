@@ -29,13 +29,39 @@
 				</view>
 			</view>
 
-			<!-- 分节正文 -->
-			<view class="section-card" v-for="(section, index) in article.sections" :key="index">
+			<!-- 分节正文：首段 → 本节配图（含图注/署名/物种直达） → 后续段落 → 本节要点 -->
+			<view class="section-card" v-for="(section, index) in renderSections" :key="'sec' + index">
 				<view class="section-head">
 					<text class="section-index">{{ pad(index + 1) }}</text>
 					<text class="section-title">{{ section.title }}</text>
 				</view>
-				<view class="paragraph" v-for="(text, pi) in section.paragraphs" :key="pi">{{ text }}</view>
+
+				<view class="paragraph" v-if="section.first">
+					<text v-for="(part, pi) in section.first" :key="'f' + pi" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
+
+				<!-- 首段之后插一张真实生态大图，把整块文字切成"看字—看图"的呼吸节奏 -->
+				<view class="section-figure" v-if="section.image">
+					<image class="figure-img" :src="section.image" mode="aspectFill" lazy-load
+						@click="previewSectionImage(section)"></image>
+					<view class="figure-meta" v-if="section.caption || section.credit">
+						<text class="figure-caption" v-if="section.caption">{{ section.caption }}</text>
+						<text class="figure-credit" v-if="section.credit">{{ section.credit }}</text>
+					</view>
+					<view class="species-jump-pill" v-if="section.speciesId" @click.stop="goSectionSpecies(section)">
+						<text class="species-jump-text">🐟 查看关联物种：{{ section.speciesName || '生物图鉴' }} ›</text>
+					</view>
+				</view>
+
+				<view class="paragraph" v-for="(para, pi) in section.rest" :key="'r' + pi">
+					<text v-for="(part, ti) in para" :key="'rt' + ti" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
+
+				<!-- 本节要点：整节的科学结论单独拎出来，方便答辩时一句话讲清 -->
+				<view class="keypoint-box" v-if="section.keyPoint">
+					<text class="keypoint-icon">💡</text>
+					<text class="keypoint-text">本节要点：{{ section.keyPoint }}</text>
+				</view>
 			</view>
 
 			<!-- 关联物种 -->
@@ -68,8 +94,107 @@
 	import { stop } from '@/utils/tts.js'
 
 	/**
+	 * 把一整块长正文切成手机上更好读的短段落。
+	 *
+	 * 与物种详情页同一套规则：先按换行切块，超过 125 字的块在「第 60~125 字」之间的
+	 * 中文句末标点（。！？）下刀，最多切 3 段，尾巴短于 40 字就并回上一段。
+	 * 专栏正文里单段动辄两三百字，不分段读者手指一划就过去了。
+	 */
+	const PARAGRAPH_MAX = 125
+	const PARAGRAPH_MIN = 60
+	const PARAGRAPH_TAIL = 40
+
+	function splitReadableParagraphs(text) {
+		const source = String(text || '').replace(/\r\n?/g, '\n')
+		const blocks = source.split(/\n+/).map((item) => item.trim()).filter(Boolean)
+		const paragraphs = []
+		blocks.forEach((block) => {
+			if (block.length <= PARAGRAPH_MAX) {
+				paragraphs.push(block)
+				return
+			}
+			const sentenceEnds = []
+			for (let i = 0; i < block.length; i++) {
+				const char = block[i]
+				if (char === '。' || char === '！' || char === '？') sentenceEnds.push(i + 1)
+			}
+			if (sentenceEnds.length < 2) {
+				paragraphs.push(block)
+				return
+			}
+			const pieces = []
+			let start = 0
+			while (block.length - start > PARAGRAPH_MAX && pieces.length < 2) {
+				let cut = -1
+				sentenceEnds.forEach((end) => {
+					const size = end - start
+					if (size >= PARAGRAPH_MIN && size <= PARAGRAPH_MAX) cut = end
+				})
+				if (cut <= start) {
+					const fallback = sentenceEnds.find((end) => end > start + PARAGRAPH_MIN)
+					if (!fallback) break
+					cut = fallback
+				}
+				pieces.push(block.slice(start, cut).trim())
+				start = cut
+			}
+			const rest = block.slice(start).trim()
+			if (rest) pieces.push(rest)
+			if (pieces.length > 1 && pieces[pieces.length - 1].length < PARAGRAPH_TAIL) {
+				pieces[pieces.length - 2] = pieces[pieces.length - 2] + pieces.pop()
+			}
+			pieces.forEach((piece) => paragraphs.push(piece))
+		})
+		return paragraphs
+	}
+
+	/**
+	 * 把一段正文拆成「普通 / 数字 / 保护 / 警示」四类片段。
+	 * 和详情页同样只做纯字符串切分，最后用 <text :class> 渲染——正文来自后端，
+	 * 任何 HTML 拼接都是 XSS 风险，所以这里绝不产出 v-html。
+	 */
+	const HIGHLIGHT_RULES = [
+		{ type: 'warn', pattern: /(剧毒|严禁触碰|严禁采集|严禁|切勿|禁止|就医|刺细胞|致命|不可食用|白化)/g },
+		{ type: 'protect', pattern: /(国家一级|国家二级|国家三级|极危|濒危|易危|近危|附录[一二三]|红皮书|保护动物|保护区)/g },
+		{ type: 'num', pattern: /(\d+(?:\.\d+)?\s*(?:–|-|~|至)?\s*\d*(?:\.\d+)?\s*(?:毫米|厘米|米|千米|公里|公斤|千克|克|吨|年|小时|分钟|天|%|％|℃|种|余种|尾|头|摄氏度))/g }
+	]
+
+	function highlightKeyPhrases(text) {
+		const source = String(text || '')
+		if (!source) return []
+		const kinds = new Array(source.length).fill('')
+		HIGHLIGHT_RULES.forEach((rule) => {
+			rule.pattern.lastIndex = 0
+			let match = rule.pattern.exec(source)
+			while (match) {
+				const start = match.index
+				const end = start + match[0].length
+				for (let i = start; i < end; i++) {
+					if (!kinds[i]) kinds[i] = rule.type
+				}
+				if (match.index === rule.pattern.lastIndex) rule.pattern.lastIndex++
+				match = rule.pattern.exec(source)
+			}
+		})
+		const parts = []
+		let buffer = ''
+		let current = ''
+		for (let i = 0; i < source.length; i++) {
+			const kind = kinds[i] || 'normal'
+			if (kind !== current) {
+				if (buffer) parts.push({ text: buffer, type: current || 'normal' })
+				buffer = ''
+				current = kind
+			}
+			buffer += source[i]
+		}
+		if (buffer) parts.push({ text: buffer, type: current || 'normal' })
+		return parts
+	}
+
+	/**
 	 * 海洋科普微专栏阅读页。
-	 * 排版按杂志走：封面大图 → 导语引言 → 分节正文 → 关联物种，
+	 * 排版按杂志走：封面大图 → 导语引言 → 分节正文（图文交替）→ 关联物种，
 	 * 顶部提供「听全文」，正文用的是 utils/tts.js 的全局单例播报器。
 	 */
 	export default {
@@ -92,6 +217,36 @@
 					;(section.paragraphs || []).forEach((text) => parts.push(text))
 				})
 				return parts.join('。')
+			},
+			/**
+			 * 每节的渲染数据一次性算好：
+			 * 段落先智能分段再着色，节省模板里反复调用函数的开销；
+			 * 富图文字段（image / caption / author / license / speciesId / keyPoint）
+			 * 全部按"有就渲染、没有就整块不渲染"处理，后端还没下发时页面零变化。
+			 */
+			renderSections() {
+				const sections = (this.article && Array.isArray(this.article.sections)) ? this.article.sections : []
+				return sections.map((section) => {
+					const texts = []
+					const rawParagraphs = Array.isArray(section.paragraphs) ? section.paragraphs : []
+					rawParagraphs.forEach((raw) => {
+						splitReadableParagraphs(raw).forEach((para) => texts.push(para))
+					})
+					const paragraphs = texts.map((para) => highlightKeyPhrases(para))
+					const author = section.author || ''
+					const license = section.license || ''
+					return {
+						title: section.title || '',
+						first: paragraphs.length ? paragraphs[0] : null,
+						rest: paragraphs.slice(1),
+						image: section.image || '',
+						caption: section.caption || '',
+						credit: (author || license) ? '📷 ' + (author || 'Wikimedia Commons') + (license ? ' · ' + license : '') : '',
+						speciesId: section.speciesId || null,
+						speciesName: section.speciesName || '',
+						keyPoint: section.keyPoint || ''
+					}
+				})
 			}
 		},
 		onHide() {
@@ -155,6 +310,17 @@
 			onRelatedError(item) {
 				if (item) item.thumb = '/static/species/placeholder-1.png'
 			},
+			/** 章节配图全屏查看：单图也给左右滑动的手感，方便对细节抠图 */
+			previewSectionImage(section) {
+				if (!section || !section.image) return
+				uni.previewImage({ current: section.image, urls: [section.image] })
+			},
+			/** 章节配图下方的物种直达胶囊：只认 speciesId，没有就由模板整块隐藏 */
+			goSectionSpecies(section) {
+				if (!section || !section.speciesId) return
+				stop()
+				go(ROUTES.DETAIL + '?id=' + section.speciesId)
+			},
 			goSpecies(item) {
 				if (!item || !item.id) {
 					uni.showToast({ title: '该词条暂未收录详情', icon: 'none' })
@@ -172,21 +338,27 @@
 <style scoped>
 	.article-page {
 		min-height: 100vh;
-		background-color: #F4F7F9;
+		/* 底色交给 App.vue 的 [data-texture] 海洋纹理，这里保持透明 */
+		background: transparent;
+		background-color: transparent;
 		padding-bottom: 40rpx;
 	}
 
-	/* 封面 */
+	/* 封面：高度自适应，标题再长也不会被下面正文吃掉 */
 	.article-hero {
 		position: relative;
-		height: 420rpx;
-		background: linear-gradient(160deg, #071E2E 0%, #0C4A60 100%);
+		min-height: 440rpx;
+		height: auto;
+		background: var(--cxk-hero-bg, linear-gradient(135deg, #0b4f6c 0%, #0e7490 55%, #1496b7 100%));
 		overflow: hidden;
 	}
 
 	.hero-img {
+		position: absolute;
+		left: 0;
+		top: 0;
 		width: 100%;
-		height: 420rpx;
+		height: 100%;
 	}
 
 	.hero-mask {
@@ -198,17 +370,23 @@
 		background: linear-gradient(180deg, rgba(7, 30, 46, 0.15) 0%, rgba(7, 30, 46, 0.88) 100%);
 	}
 
+	/* 不再绝对定位：内容有多高，头图就撑多高，彻底没有"字被切一半"这回事 */
 	.hero-content {
-		position: absolute;
-		left: 30rpx;
-		right: 30rpx;
-		bottom: 30rpx;
+		position: relative;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		min-height: 440rpx;
+		padding: 96rpx 30rpx 44rpx;
+		box-sizing: border-box;
 	}
 
 	.hero-meta {
 		display: flex;
 		align-items: center;
 		gap: 10rpx;
+		flex-wrap: wrap;
 	}
 
 	.hero-tag {
@@ -245,7 +423,8 @@
 
 	.body-wrap {
 		padding: 0 24rpx;
-		margin-top: -28rpx;
+		/* 原来是 -28rpx：正文卡片向上顶进头图，把分类徽章与副标题压掉半行 */
+		margin-top: 16rpx;
 		position: relative;
 	}
 
@@ -253,15 +432,17 @@
 	.lead-card {
 		padding: 28rpx 26rpx 22rpx;
 		border-radius: 22rpx;
-		background-color: #FFFFFF;
-		box-shadow: 0 10rpx 28rpx rgba(7, 30, 46, 0.1);
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 		position: relative;
 	}
 
 	.lead-quote {
 		font-size: 56rpx;
 		line-height: 1;
-		color: #D7E7EC;
+		color: var(--cxk-accent, #0e7490);
+		opacity: 0.3;
 		font-weight: 700;
 	}
 
@@ -269,7 +450,7 @@
 		margin-top: -10rpx;
 		font-size: 26rpx;
 		line-height: 1.8;
-		color: #334E68;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.lead-actions {
@@ -278,12 +459,12 @@
 		gap: 14rpx;
 		margin-top: 20rpx;
 		padding-top: 18rpx;
-		border-top: 1rpx solid #EEF2F6;
+		border-top: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.lead-tip {
 		font-size: 19rpx;
-		color: #A0AEC0;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	/* 分节 */
@@ -291,8 +472,9 @@
 		margin-top: 20rpx;
 		padding: 26rpx;
 		border-radius: 20rpx;
-		background-color: #FFFFFF;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.section-head {
@@ -306,19 +488,20 @@
 		font-size: 26rpx;
 		font-weight: 700;
 		font-style: italic;
-		color: #B6E3EA;
+		color: var(--cxk-accent, #0e7490);
+		opacity: 0.55;
 	}
 
 	.section-title {
 		font-size: 31rpx;
 		font-weight: 700;
-		color: #071E2E;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.paragraph {
 		font-size: 26rpx;
 		line-height: 1.85;
-		color: #334E68;
+		color: var(--cxk-text-sub, #3b5978);
 		margin-bottom: 14rpx;
 	}
 
@@ -326,19 +509,102 @@
 		margin-bottom: 0;
 	}
 
+	/* 章节内联插图 */
+	.section-figure {
+		margin: 6rpx 0 18rpx;
+		border-radius: 18rpx;
+		overflow: hidden;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+	}
+
+	.figure-img {
+		display: block;
+		width: 100%;
+		height: 360rpx;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
+	}
+
+	.figure-meta {
+		display: flex;
+		flex-direction: column;
+		gap: 4rpx;
+		padding: 12rpx 16rpx;
+	}
+
+	.figure-caption {
+		font-size: 21rpx;
+		font-weight: 600;
+		line-height: 1.5;
+		color: var(--cxk-text-main, #0f2942);
+	}
+
+	.figure-credit {
+		font-size: 18rpx;
+		line-height: 1.5;
+		color: var(--cxk-text-muted, #647d96);
+	}
+
+	/* 图卡底部的一键直达物种胶囊 */
+	.species-jump-pill {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin: 0 16rpx 16rpx;
+		padding: 12rpx 18rpx;
+		border-radius: 999rpx;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+	}
+
+	.species-jump-pill:active {
+		opacity: 0.8;
+	}
+
+	.species-jump-text {
+		font-size: 21rpx;
+		font-weight: 600;
+		color: var(--cxk-accent, #0e7490);
+	}
+
+	/* 本节要点提醒框 */
+	.keypoint-box {
+		display: flex;
+		align-items: flex-start;
+		gap: 10rpx;
+		margin-top: 18rpx;
+		padding: 16rpx 18rpx;
+		border-radius: 16rpx;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border-left: 6rpx solid var(--cxk-accent, #0e7490);
+	}
+
+	.keypoint-icon {
+		font-size: 22rpx;
+		line-height: 1.6;
+	}
+
+	.keypoint-text {
+		flex: 1;
+		font-size: 23rpx;
+		line-height: 1.7;
+		color: var(--cxk-text-main, #0f2942);
+	}
+
 	/* 关联物种 */
 	.related-block {
 		margin-top: 28rpx;
 		padding: 24rpx;
 		border-radius: 20rpx;
-		background-color: #FFFFFF;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.related-title {
 		font-size: 28rpx;
 		font-weight: 700;
-		color: #071E2E;
+		color: var(--cxk-text-main, #0f2942);
 		margin-bottom: 18rpx;
 	}
 
@@ -353,18 +619,18 @@
 		align-items: center;
 		padding: 12rpx;
 		border-radius: 16rpx;
-		background-color: #F7FAFC;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
 	}
 
 	.related-card:active {
-		background-color: #EEF4F6;
+		opacity: 0.86;
 	}
 
 	.related-img {
 		width: 84rpx;
 		height: 84rpx;
 		border-radius: 12rpx;
-		background-color: #E6F4F6;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 		flex-shrink: 0;
 	}
 
@@ -377,13 +643,13 @@
 	.related-name {
 		font-size: 25rpx;
 		font-weight: 600;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.related-latin {
 		font-size: 19rpx;
 		font-style: italic;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -393,6 +659,32 @@
 		margin-top: 30rpx;
 		text-align: center;
 		font-size: 19rpx;
-		color: #B0C0CE;
+		color: var(--cxk-text-muted, #647d96);
+	}
+
+	/* 正文关键词微高亮：数字划一道主题下划线，保护与警示词换色 */
+	.hl-num {
+		background: var(--cxk-highlight-bg, linear-gradient(transparent 58%, rgba(56, 189, 248, 0.24) 58%));
+		color: var(--cxk-highlight-color, #0b4f6c);
+		font-weight: 700;
+	}
+
+	.hl-protect {
+		color: #D95D1E;
+		font-weight: 700;
+	}
+
+	.hl-warn {
+		color: #D92D20;
+		font-weight: 700;
+	}
+
+	/* 深渊夜览：红橙在深蓝底上会发闷，提亮两级 */
+	[data-texture="abyss"] .hl-protect {
+		color: #FFB067;
+	}
+
+	[data-texture="abyss"] .hl-warn {
+		color: #FF8C80;
 	}
 </style>

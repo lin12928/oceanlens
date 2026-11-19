@@ -47,7 +47,7 @@
 	.empty-title {
 		font-size: 30rpx;
 		font-weight: 600;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 		margin-bottom: 12rpx;
 		text-align: center;
 	}
@@ -55,17 +55,18 @@
 	.empty-desc {
 		font-size: 24rpx;
 		line-height: 1.6;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 		text-align: center;
 		max-width: 520rpx;
 	}
 
+	/* 主行动按钮：底色跟主题强调色，暗夜主题下同样是青蓝而不是突兀的亮色块 */
 	.empty-action {
 		margin-top: 32rpx;
 		padding: 16rpx 44rpx;
 		border-radius: 999rpx;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		color: #FFFFFF;
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		color: var(--cxk-chip-active-text, #ffffff);
 		font-size: 26rpx;
 		font-weight: 600;
 		box-shadow: 0 8rpx 22rpx rgba(14, 140, 158, 0.28);

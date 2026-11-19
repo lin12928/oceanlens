@@ -391,21 +391,23 @@
 		padding: 20rpx;
 		/* 手机浏览器底部工具栏遮挡兜底 */
 		padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
-		background: linear-gradient(180deg, #EDF6F9 0%, #F4F8FA 42%, #EDF3F6 100%);
+		/* 大块不透明浅灰渐变会把 App.vue 的海水纹理整片盖住，改由主题层出底色 */
+		background: transparent;
+		background-color: transparent;
 		min-height: 100vh;
 	}
 
-	/* 吸顶筛选区：冰青毛玻璃，滚动时内容从下方透过 */
+	/* 吸顶筛选区：主题导航色 + 毛玻璃，滚动时内容从下方透过 */
 	.filter-dock {
 		position: sticky;
 		top: 0;
 		z-index: 20;
 		margin: 0 -20rpx 6rpx;
 		padding: 12rpx 20rpx 8rpx;
-		background-color: rgba(240, 249, 251, 0.86);
+		background-color: var(--cxk-nav-bg, #f3f9fc);
 		backdrop-filter: blur(18rpx);
-		border-bottom: 1rpx solid rgba(14, 140, 158, 0.1);
-		box-shadow: 0 8rpx 20rpx rgba(7, 42, 64, 0.05);
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.top-bar {
@@ -421,9 +423,10 @@
 		align-items: center;
 		height: 76rpx;
 		padding: 0 20rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 999rpx;
-		box-shadow: 0 4rpx 14rpx rgba(16, 42, 67, 0.05);
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.search-icon {
@@ -436,13 +439,13 @@
 		flex: 1;
 		height: 76rpx;
 		font-size: 26rpx;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.search-clear {
 		padding: 0 10rpx;
 		font-size: 24rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.chat-entry {
@@ -491,16 +494,17 @@
 		padding: 0 24rpx;
 		margin-right: 14rpx;
 		font-size: 24rpx;
-		color: #486581;
-		background-color: #FFFFFF;
+		color: var(--cxk-chip-text, #0f2942);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 999rpx;
-		box-shadow: 0 2rpx 8rpx rgba(16, 42, 67, 0.04);
 	}
 
 	.filter-chip.active {
-		color: #FFFFFF;
+		color: var(--cxk-chip-active-text, #ffffff);
 		font-weight: 600;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		border-color: transparent;
 	}
 
 	.filter-chip.local .chip-emoji {
@@ -519,12 +523,17 @@
 		padding: 0 20rpx;
 		margin-right: 12rpx;
 		font-size: 22rpx;
-		color: #486581;
-		background-color: #FFFFFF;
-		border: 1rpx solid #E4E7EB;
+		color: var(--cxk-chip-text, #0f2942);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 999rpx;
 	}
 
+	/*
+	 * 等级筛选：选中态的背景色是脚本按 IUCN 等级（红/橙/绿）逐个注入的行内样式，
+	 * 所以这里只能加粗、不能改文字颜色——否则「全部等级」这颗没有行内背景的胶囊
+	 * 会变成白字白底，看上去像一颗空白胶囊。
+	 */
 	.level-chip.active {
 		font-weight: 600;
 	}
@@ -539,20 +548,20 @@
 
 	.result-text {
 		font-size: 24rpx;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.reset-btn {
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.load-more {
 		padding: 28rpx 0;
 		text-align: center;
 		font-size: 24rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 	/* 生境快筛：比类群行更轻，作为"从潮间带到深海"的第一层入口 */
 	.zone-bar {
@@ -566,15 +575,17 @@
 		padding: 0 22rpx;
 		margin-right: 12rpx;
 		font-size: 23rpx;
-		color: #0C4A60;
-		background-color: #E6F4F6;
+		color: var(--cxk-chip-text, #0f2942);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 999rpx;
 	}
 
 	.zone-chip.active {
-		color: #FFFFFF;
+		color: var(--cxk-chip-active-text, #ffffff);
 		font-weight: 600;
-		background: linear-gradient(135deg, #0C4A60 0%, #0E8C9E 100%);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		border-color: transparent;
 	}
 
 	.zone-chip-emoji {
@@ -582,12 +593,13 @@
 		font-size: 22rpx;
 	}
 
+	/* 隐藏匹配提示条：暖色强调改成主题强调底，暗夜模式下不会整条泛白 */
 	.hidden-match-banner {
 		margin-top: 10rpx;
 		padding: 14rpx 20rpx;
 		border-radius: 16rpx;
-		background: linear-gradient(135deg, #FFF4EE 0%, #FFEAE0 100%);
-		border: 1rpx solid rgba(232, 85, 53, 0.28);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
@@ -595,13 +607,13 @@
 
 	.hidden-match-text {
 		font-size: 23rpx;
-		color: #7A341E;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.hidden-match-num {
 		font-size: 25rpx;
 		font-weight: 700;
-		color: #E85535;
+		color: var(--cxk-accent, #0e7490);
 		margin: 0 4rpx;
 	}
 
@@ -609,7 +621,7 @@
 		margin-left: auto;
 		font-size: 23rpx;
 		font-weight: 700;
-		color: #087E8B;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 </style>

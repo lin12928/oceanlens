@@ -85,11 +85,20 @@
 					<text class="preview-title">{{ preview.name }} · 生态影像</text>
 					<text class="preview-close" @click="closePreview">✕</text>
 				</view>
-				<video class="preview-video" :src="preview.videoUrl" :poster="preview.coverImage" controls autoplay loop muted
-					object-fit="cover" @error="onPreviewError"></video>
+				<video class="preview-video" :src="preview.videoUrl" :poster="preview.coverImage" controls autoplay loop
+					:muted="previewMuted" object-fit="cover" @error="onPreviewError"></video>
+				<!-- 元信息与按钮各占一行：窄屏手机上署名不会被三个按钮挤成两字一行 -->
 				<view class="preview-foot">
-					<text class="preview-tip">按类群拍摄的生态短片 · 约 5 秒</text>
-					<view class="preview-enter" @click="goDetail(preview)">进入专题馆 →</view>
+					<view class="preview-facts">
+						<text class="preview-tip">🎬 群系实拍纪录片 · {{ preview.durationText || '00:48' }}</text>
+						<text class="preview-source" v-if="previewSource">{{ previewSource }}</text>
+					</view>
+					<view class="preview-actions">
+						<view class="preview-mute" @click="togglePreviewMuted">
+							<text class="preview-mute-text">{{ previewMuted ? '🔇 开启原声' : '🔊 已开原声' }}</text>
+						</view>
+						<view class="preview-enter" @click="goDetail(preview)">进入专题馆 →</view>
+					</view>
 				</view>
 			</view>
 		</view>
@@ -116,7 +125,10 @@
 			return {
 				biomes: [],
 				loading: true,
-				preview: null
+				preview: null,
+				// 自动播放一律先静音：移动端 WebView / 浏览器会拦截"有声自动播放"，
+				// 用户点开关再开原声，和详情页、群系页保持同一套交互
+				previewMuted: true
 			}
 		},
 		computed: {
@@ -125,6 +137,18 @@
 			},
 			totalVideos() {
 				return this.biomes.filter((item) => item.videoUrl).length
+			},
+			/** 预览框下方的开源素材署名：取短片第一条来源，字段缺失就整行不渲染 */
+			previewSource() {
+				const item = this.preview
+				if (!item) return ''
+				const sources = Array.isArray(item.videoSources) ? item.videoSources : []
+				const first = sources[0] || null
+				if (!first) return ''
+				const author = first.author || 'Wikimedia Commons'
+				const license = first.license ? ' · ' + first.license : ''
+				const more = sources.length > 1 ? '（共 ' + sources.length + ' 段素材）' : ''
+				return '📽️ 实拍素材：' + author + license + more
 			}
 		},
 		onLoad() {
@@ -160,7 +184,15 @@
 					toast('该群系短片还在制作中')
 					return
 				}
+				// 视频一响，正在念的语音导览必须停，两路声音同时放就是事故
+				stop()
+				this.previewMuted = true
 				this.preview = item
+			},
+			/** 原声开关：单独一颗按钮放在视频下方，绝不叠在原生播放/进度栏上 */
+			togglePreviewMuted() {
+				this.previewMuted = !this.previewMuted
+				if (!this.previewMuted) stop()
 			},
 			closePreview() {
 				this.preview = null
@@ -181,7 +213,9 @@
 <style scoped>
 	.biome-tab-page {
 		min-height: 100vh;
-		background-color: #EEF4F6;
+		/* 底色与海洋纹理由 App.vue 的 [data-texture] 负责，这里保持透明 */
+		background: transparent;
+		background-color: transparent;
 		/* 手机浏览器底部工具栏遮挡兜底 */
 		padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
 	}
@@ -291,9 +325,9 @@
 		position: relative;
 		border-radius: 26rpx;
 		overflow: hidden;
-		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.16);
-		box-shadow: 0 14rpx 34rpx rgba(7, 42, 64, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	/* 珍珠细描边高光 */
@@ -329,12 +363,13 @@
 
 	.card-index {
 		position: absolute;
-		left: 24rpx;
-		top: 20rpx;
-		font-size: 44rpx;
+		left: 20rpx;
+		top: 12rpx;
+		font-size: 40rpx;
 		font-weight: 700;
 		font-style: italic;
 		color: rgba(255, 255, 255, 0.35);
+		line-height: 1.2;
 	}
 
 	.card-head {
@@ -423,8 +458,8 @@
 		gap: 4rpx;
 		padding: 14rpx 6rpx;
 		border-radius: 14rpx;
-		background: linear-gradient(160deg, rgba(255, 255, 255, 0.9) 0%, rgba(226, 245, 249, 0.88) 100%);
-		border: 1rpx solid rgba(14, 140, 158, 0.12);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.metric-icon {
@@ -433,7 +468,7 @@
 
 	.metric-label {
 		font-size: 17rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 		text-align: center;
 	}
 
@@ -485,14 +520,14 @@
 	}
 
 	.action-btn.ghost {
-		color: #0E8C9E;
-		background-color: #E6F4F6;
-		border: 1rpx solid #CDE9EE;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 	}
 
 	.action-btn.primary {
-		color: #FFFFFF;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 		box-shadow: 0 8rpx 22rpx rgba(14, 140, 158, 0.28);
 	}
 
@@ -542,16 +577,52 @@
 		background-color: #000000;
 	}
 
+	/* 预览弹层：元信息一行、按钮一行，窄屏也不挤成一团 */
 	.preview-foot {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 14rpx;
 		padding: 18rpx 22rpx 22rpx;
 	}
 
+	.preview-facts {
+		display: flex;
+		flex-direction: column;
+		gap: 6rpx;
+	}
+
 	.preview-tip {
-		font-size: 19rpx;
-		color: rgba(255, 255, 255, 0.5);
+		font-size: 20rpx;
+		font-weight: 600;
+		color: rgba(255, 255, 255, 0.86);
+	}
+
+	.preview-source {
+		font-size: 18rpx;
+		line-height: 1.5;
+		color: rgba(255, 255, 255, 0.52);
+	}
+
+	.preview-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14rpx;
+	}
+
+	.preview-mute {
+		flex-shrink: 0;
+		padding: 10rpx 20rpx;
+		border-radius: 999rpx;
+		background-color: rgba(14, 140, 158, 0.32);
+		border: 1rpx solid rgba(111, 211, 227, 0.5);
+	}
+
+	.preview-mute-text {
+		font-size: 20rpx;
+		font-weight: 600;
+		color: #FFFFFF;
 	}
 
 	.preview-enter {
@@ -564,13 +635,20 @@
 		margin-top: 32rpx;
 		text-align: center;
 		font-size: 20rpx;
-		color: #B0C0CE;
+		color: var(--cxk-text-muted, #647d96);
 	}
-	/* 纪录片时长徽章：左下角，强化“每个群系都有一部独立纪录长片”的仪式感 */
+
+	/*
+	 * 纪录片时长徽章。
+	 * 原来钉在 left: 24rpx / bottom: 26rpx，跟底部居左的 .card-title-wrap 完全重影：
+	 * 群系名一长，两行字就叠在一起。现在挪到左上角，和右上角的徽章、
+	 * 底部标题形成三角布局；序号水印再往上提一点，两者上下排开互不遮挡。
+	 */
 	.card-duration {
 		position: absolute;
-		left: 24rpx;
-		bottom: 26rpx;
+		top: 76rpx;
+		left: 20rpx;
+		bottom: auto;
 		padding: 5rpx 16rpx;
 		border-radius: 999rpx;
 		background-color: rgba(3, 12, 20, 0.62);

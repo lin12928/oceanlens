@@ -94,6 +94,11 @@
 </script>
 
 <style scoped>
+	/*
+	 * 悬浮朗读条。
+	 * 底色改成主题的"浮层色"，文字跟主题走：caustics / pearl 下是白底深字，
+	 * abyss 下自动变成深潜夜光的深底浅字，不再是永远的深色玻璃条。
+	 */
 	.tts-float-bar {
 		position: fixed;
 		left: 24rpx;
@@ -105,9 +110,9 @@
 		gap: 12rpx;
 		padding: 14rpx 18rpx;
 		border-radius: 999rpx;
-		background-color: rgba(7, 30, 46, 0.86);
-		border: 1px solid rgba(111, 211, 227, 0.35);
-		box-shadow: 0 12rpx 30rpx rgba(3, 14, 22, 0.35);
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: 0 12rpx 30rpx rgba(3, 14, 22, 0.18);
 		backdrop-filter: blur(16rpx);
 	}
 
@@ -132,7 +137,7 @@
 	.float-title {
 		font-size: 21rpx;
 		font-weight: 600;
-		color: #FFFFFF;
+		color: var(--cxk-text-main, #0f2942);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -141,7 +146,7 @@
 
 	.float-progress {
 		font-size: 17rpx;
-		color: rgba(200, 236, 243, 0.66);
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.float-actions {
@@ -154,13 +159,14 @@
 	.float-btn {
 		padding: 8rpx 14rpx;
 		border-radius: 999rpx;
-		background-color: rgba(255, 255, 255, 0.14);
-		border: 1px solid rgba(255, 255, 255, 0.2);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 	}
 
+	/* 停止是破坏性操作，红底白字在两套主题下都够醒目，不跟主题变色 */
 	.float-btn.danger {
-		background-color: rgba(217, 45, 32, 0.28);
-		border-color: rgba(242, 105, 90, 0.5);
+		background-color: rgba(217, 45, 32, 0.92);
+		border-color: rgba(242, 105, 90, 0.6);
 	}
 
 	.float-btn.disabled {
@@ -169,7 +175,11 @@
 
 	.float-btn-text {
 		font-size: 19rpx;
-		color: #FFFFFF;
+		color: var(--cxk-accent, #0e7490);
 		white-space: nowrap;
+	}
+
+	.float-btn.danger .float-btn-text {
+		color: #FFFFFF;
 	}
 </style>
