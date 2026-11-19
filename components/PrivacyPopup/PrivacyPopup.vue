@@ -88,9 +88,10 @@
 		width: 100%;
 		max-width: 620rpx;
 		padding: 40rpx 36rpx 36rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 32rpx;
-		box-shadow: 0 16rpx 48rpx rgba(10, 35, 55, 0.22);
+		box-shadow: var(--cxk-surface-shadow, 0 16rpx 48rpx rgba(10, 35, 55, 0.22));
 		box-sizing: border-box;
 	}
 
@@ -109,7 +110,7 @@
 	.popup-title {
 		font-size: 34rpx;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 		letter-spacing: 1rpx;
 	}
 
@@ -122,7 +123,7 @@
 	.content-text {
 		font-size: 26rpx;
 		line-height: 1.68;
-		color: #4C6573;
+		color: var(--cxk-text-sub, #3b5978);
 		text-align: justify;
 	}
 
@@ -130,11 +131,11 @@
 		margin-top: 16rpx;
 		font-size: 24rpx;
 		line-height: 1.6;
-		color: #6C828F;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.popup-link {
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 		font-weight: 600;
 	}
 
@@ -159,8 +160,9 @@
 	}
 
 	.btn-refuse {
-		background-color: #EDF3F5;
-		color: #5F7785;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		color: var(--cxk-text-sub, #3b5978);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.btn-agree {

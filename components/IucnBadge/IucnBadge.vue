@@ -55,12 +55,12 @@
 					if (hit) {
 						code = hit.code
 					} else {
-						// 例如"国家二级保护"：认不出 IUCN 等级，按弱提示样式显示原文
+						// 例如"国家二级保护"：认不出 IUCN 等级，按弱提示样式显示原文（跟随主题芯片色）
 						return {
 							text: raw,
-							bg: '#EDF2F7',
-							fg: '#627D98',
-							border: '#D9E2EC',
+							bg: 'var(--cxk-chip-bg, #EDF2F7)',
+							fg: 'var(--cxk-chip-text, #627D98)',
+							border: 'var(--cxk-chip-border, #D9E2EC)',
 							tone: 'neutral'
 						}
 					}

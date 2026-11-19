@@ -1,6 +1,6 @@
 <template>
 	<view class="feedback-page">
-		<CxkNavbar title="意见反馈" theme="light" />
+		<CxkNavbar title="意见反馈" theme="dark" />
 
 		<view class="content">
 			<view class="form-card">
@@ -68,9 +68,16 @@
 	import { submitFeedback } from '@/api/user.js'
 	import { back } from '@/utils/router.js'
 	import { toast, toastError } from '@/utils/toast.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 
 	export default {
 		name: 'FeedbackPage',
+		setup() {
+			return { settingsStore: useSettingsStore() }
+		},
+		onShow() {
+			this.settingsStore.applyToDom()
+		},
 		data() {
 			return {
 				typeOptions: [
@@ -143,7 +150,8 @@
 <style scoped>
 	.feedback-page {
 		min-height: 100vh;
-		background-color: #F4F7F9;
+		background: transparent;
+		background-color: transparent;
 	}
 
 	.content {
@@ -152,15 +160,16 @@
 
 	.form-card {
 		padding: 32rpx 28rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 28rpx;
-		box-shadow: 0 4rpx 18rpx rgba(20, 48, 74, 0.04);
+		box-shadow: var(--cxk-surface-shadow, 0 4rpx 18rpx rgba(20, 48, 74, 0.04));
 	}
 
 	.field-title {
 		font-size: 28rpx;
 		font-weight: 600;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 		margin-bottom: 16rpx;
 	}
 
@@ -173,8 +182,9 @@
 
 	.capsule-item {
 		padding: 14rpx 26rpx;
-		background-color: #F2F6F8;
-		color: #556E7D;
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+		color: var(--cxk-chip-text, #0f2942);
 		font-size: 24rpx;
 		font-weight: 500;
 		border-radius: 32rpx;
@@ -182,8 +192,9 @@
 	}
 
 	.capsule-item.active {
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		color: #FFFFFF;
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		border-color: transparent;
+		color: var(--cxk-chip-active-text, #ffffff);
 		font-weight: 600;
 		box-shadow: 0 4rpx 12rpx rgba(14, 140, 158, 0.25);
 	}
@@ -196,7 +207,7 @@
 
 	.count-badge {
 		font-size: 22rpx;
-		color: #8DA1AC;
+		color: var(--cxk-text-muted, #647d96);
 		font-weight: normal;
 	}
 
@@ -205,7 +216,8 @@
 	}
 
 	.textarea-wrap {
-		background-color: #F6F9FA;
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 20rpx;
 		padding: 20rpx 24rpx;
 		min-height: 220rpx;
@@ -216,7 +228,7 @@
 		width: 100%;
 		font-size: 26rpx;
 		line-height: 1.6;
-		color: #1A3245;
+		color: var(--cxk-text-main, #0f2942);
 		min-height: 180rpx;
 	}
 
@@ -231,7 +243,8 @@
 	}
 
 	.input-wrap {
-		background-color: #F6F9FA;
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 20rpx;
 		padding: 0 24rpx;
 		height: 84rpx;
@@ -243,7 +256,7 @@
 	.contact-input {
 		width: 100%;
 		font-size: 26rpx;
-		color: #1A3245;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.submit-btn {
@@ -273,7 +286,8 @@
 		align-items: flex-start;
 		margin-top: 24rpx;
 		padding: 20rpx 24rpx;
-		background-color: #EAF4F6;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 20rpx;
 	}
 
@@ -287,6 +301,6 @@
 		flex: 1;
 		font-size: 22rpx;
 		line-height: 1.6;
-		color: #55707E;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 </style>

@@ -1,6 +1,6 @@
 <template>
 	<view class="about-page">
-		<CxkNavbar title="关于我们" theme="light" />
+		<CxkNavbar title="关于我们" theme="dark" />
 
 		<view class="content">
 			<view class="app-brand">
@@ -91,9 +91,16 @@
 	import { APP_INFO } from '@/config/app.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 
 	export default {
 		name: 'AboutPage',
+		setup() {
+			return { settingsStore: useSettingsStore() }
+		},
+		onShow() {
+			this.settingsStore.applyToDom()
+		},
 		data() {
 			return {
 				appName: APP_INFO.name,
@@ -114,7 +121,8 @@
 <style scoped>
 	.about-page {
 		min-height: 100vh;
-		background-color: #F4F7F9;
+		background: transparent;
+		background-color: transparent;
 	}
 
 	.content {
@@ -140,29 +148,30 @@
 		margin-top: 20rpx;
 		font-size: 38rpx;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 		letter-spacing: 1rpx;
 	}
 
 	.app-version {
 		margin-top: 6rpx;
 		font-size: 22rpx;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 		font-weight: 600;
 	}
 
 	.app-tagline {
 		margin-top: 10rpx;
 		font-size: 24rpx;
-		color: #79909E;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.card {
 		padding: 28rpx;
 		margin-bottom: 22rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 24rpx;
-		box-shadow: 0 4rpx 16rpx rgba(20, 48, 74, 0.04);
+		box-shadow: var(--cxk-surface-shadow, 0 4rpx 16rpx rgba(20, 48, 74, 0.04));
 	}
 
 	.card-head {
@@ -179,13 +188,13 @@
 	.head-title {
 		font-size: 28rpx;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.desc-text {
 		font-size: 25rpx;
 		line-height: 1.7;
-		color: #4D6674;
+		color: var(--cxk-text-sub, #3b5978);
 		text-align: justify;
 	}
 
@@ -204,8 +213,8 @@
 
 	.item-badge {
 		padding: 2rpx 12rpx;
-		background-color: #EBF4F6;
-		color: #0E8C9E;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		color: var(--cxk-accent, #0e7490);
 		border-radius: 8rpx;
 		font-size: 20rpx;
 		font-weight: 600;
@@ -215,7 +224,7 @@
 	}
 
 	.item-text {
-		color: #4D6674;
+		color: var(--cxk-text-sub, #3b5978);
 		flex: 1;
 	}
 
@@ -231,23 +240,24 @@
 	}
 
 	.tech-label {
-		color: #7B909C;
+		color: var(--cxk-text-muted, #647d96);
 		width: 190rpx;
 		flex-shrink: 0;
 	}
 
 	.tech-value {
-		color: #1A3E50;
+		color: var(--cxk-text-main, #0f2942);
 		font-weight: 500;
 		flex: 1;
 	}
 
 	.link-card {
 		margin-top: 10rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 24rpx;
 		padding: 4rpx 28rpx;
-		box-shadow: 0 4rpx 16rpx rgba(20, 48, 74, 0.04);
+		box-shadow: var(--cxk-surface-shadow, 0 4rpx 16rpx rgba(20, 48, 74, 0.04));
 	}
 
 	.link-row {
@@ -259,18 +269,18 @@
 
 	.link-label {
 		font-size: 28rpx;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 		font-weight: 500;
 	}
 
 	.link-arrow {
 		font-size: 32rpx;
-		color: #B5C4CB;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.link-divider {
 		height: 1rpx;
-		background-color: #F0F4F6;
+		background-color: var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.page-foot {
@@ -280,12 +290,12 @@
 
 	.foot-text {
 		font-size: 22rpx;
-		color: #8CA0AB;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.foot-sub {
 		margin-top: 6rpx;
 		font-size: 20rpx;
-		color: #ABC0CA;
+		color: var(--cxk-text-muted, #647d96);
 	}
 </style>

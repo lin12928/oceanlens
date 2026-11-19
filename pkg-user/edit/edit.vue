@@ -1,6 +1,6 @@
 <template>
 	<view class="edit-page">
-		<CxkNavbar title="编辑资料" theme="light" />
+		<CxkNavbar title="编辑资料" theme="dark" />
 
 		<view class="content">
 			<view class="avatar-card">
@@ -46,6 +46,7 @@
 <script>
 	import { ROUTES } from '@/config/routes.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 	import { redirect, back } from '@/utils/router.js'
 	import { AVATARS, resolveAvatar } from '@/utils/avatar.js'
 	import { isNickname, isBio } from '@/utils/validate.js'
@@ -53,7 +54,10 @@
 
 	export default {
 		setup() {
-			return { userStore: useUserStore() }
+			return {
+				userStore: useUserStore(),
+				settingsStore: useSettingsStore()
+			}
 		},
 		data() {
 			return {
@@ -92,6 +96,9 @@
 			this.formData.nickname = user.nickname || ''
 			this.formData.bio = user.bio || ''
 			this.formData.avatar = user.avatar || 'preset:dolphin'
+		},
+		onShow() {
+			this.settingsStore.applyToDom()
 		},
 		methods: {
 			validate() {
@@ -133,7 +140,8 @@
 <style scoped>
 	.edit-page {
 		min-height: 100vh;
-		background-color: #F4F7F9;
+		background: transparent;
+		background-color: transparent;
 	}
 
 	.content {
@@ -142,9 +150,10 @@
 
 	.avatar-card {
 		padding: 30rpx 28rpx 26rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 28rpx;
-		box-shadow: 0 8rpx 24rpx rgba(20, 48, 74, 0.05);
+		box-shadow: var(--cxk-surface-shadow, 0 8rpx 24rpx rgba(20, 48, 74, 0.05));
 	}
 
 	.avatar-preview {
@@ -155,7 +164,7 @@
 		height: 150rpx;
 		margin: 0 auto;
 		overflow: hidden;
-		border: 4rpx solid #E8F0F2;
+		border: 4rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 50%;
 	}
 
@@ -172,7 +181,7 @@
 		margin: 22rpx 0 16rpx;
 		text-align: center;
 		font-size: 24rpx;
-		color: #8EA3AC;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.avatar-options {
@@ -193,8 +202,8 @@
 	}
 
 	.avatar-option.is-active {
-		border-color: #0E8C9E;
-		box-shadow: 0 4rpx 12rpx rgba(14, 140, 158, 0.2);
+		border-color: var(--cxk-accent, #0e7490);
+		box-shadow: 0 4rpx 12rpx rgba(14, 140, 158, 0.25);
 	}
 
 	.option-emoji {
@@ -204,9 +213,10 @@
 	.form-card {
 		margin-top: 24rpx;
 		padding: 30rpx 28rpx 26rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 28rpx;
-		box-shadow: 0 8rpx 24rpx rgba(20, 48, 74, 0.05);
+		box-shadow: var(--cxk-surface-shadow, 0 8rpx 24rpx rgba(20, 48, 74, 0.05));
 	}
 
 	.bio-field {
@@ -216,7 +226,7 @@
 	.bio-label {
 		margin-bottom: 12rpx;
 		font-size: 26rpx;
-		color: #5B7280;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.bio-input {
@@ -226,8 +236,9 @@
 		box-sizing: border-box;
 		font-size: 28rpx;
 		line-height: 1.6;
-		color: #14304A;
-		background-color: #F0F6F8;
+		color: var(--cxk-text-main, #0f2942);
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 2rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 16rpx;
 	}
 
@@ -235,7 +246,7 @@
 		margin-top: 8rpx;
 		text-align: right;
 		font-size: 20rpx;
-		color: #A7B7BF;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.bio-error {
@@ -271,7 +282,8 @@
 		align-items: center;
 		margin-top: 24rpx;
 		padding: 20rpx 24rpx;
-		background-color: #EAF4F6;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 20rpx;
 	}
 
@@ -284,6 +296,6 @@
 		flex: 1;
 		font-size: 22rpx;
 		line-height: 1.6;
-		color: #5B7280;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 </style>

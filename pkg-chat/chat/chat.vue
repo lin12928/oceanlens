@@ -28,9 +28,11 @@
 				<view class="message-item" v-for="item in messageList" :key="item.id" :id="'msg-' + item.id" :class="item.type">
 					<view class="avatar">{{ item.type === 'user' ? '🧑' : '🐬' }}</view>
 					<view class="message-content">
-						<!-- AI 长回答右上角：随时可点播/停止，不用滚到底部 -->
-						<view class="bubble-tts" v-if="item.type === 'ai' && item.content && !item.error && !item.welcome">
-							<TtsButton compact :tts-id="'chat-' + item.id" :text="item.content" label="朗读" :title="'AI 回答'"></TtsButton>
+						<!-- AI 气泡顶部操作行：流内右对齐，避免遮挡思考卡展开开关或首行正文 -->
+						<view class="bubble-head" v-if="item.type === 'ai' && item.content && !item.error && !item.welcome">
+							<view class="bubble-tts">
+								<TtsButton compact :tts-id="'chat-' + item.id" :text="item.content" label="朗读" :title="'AI 回答'"></TtsButton>
+							</view>
 						</view>
 
 						<!-- 思考过程：生成中自动展开，正文出来后自动折叠 -->
@@ -137,6 +139,7 @@
 			<!-- 底部输入栏：flex-shrink:0 钉底；adjust-position 让键盘弹出时上推 -->
 			<view class="input-bar">
 				<input ref="chatInput" class="chat-input" type="text" v-model="inputText" :placeholder="placeholder"
+					placeholder-class="cxk-placeholder"
 					confirm-type="send" :maxlength="500" :adjust-position="false" cursor-spacing="16"
 					@confirm="handleSendOrStop" @focus="onInputFocus" @blur="onInputBlur" />
 				<view class="send-btn" :class="{ 'is-stop': isGenerating, 'is-disabled': !isGenerating && !canSend }" @click="handleSendOrStop">
@@ -209,7 +212,7 @@
 							<view class="field">
 								<view class="field-label">接口地址 (Base URL)</view>
 								<view class="input-wrap">
-									<input class="cfg-input" type="text" v-model="config.customProvider.baseUrl" placeholder="https://api.example.com/v1" />
+									<input class="cfg-input" type="text" v-model="config.customProvider.baseUrl" placeholder="https://api.example.com/v1" placeholder-class="cxk-placeholder" />
 								</view>
 								<view class="field-tip">建议配置兼容 OpenAI 的接口根路径</view>
 							</view>
@@ -218,7 +221,7 @@
 							<view class="field">
 								<view class="field-label">API Key</view>
 								<view class="input-wrap key-wrap">
-									<input class="cfg-input" :password="!showApiKey" type="text" v-model="rawApiKey" placeholder="sk-..." />
+									<input class="cfg-input" :password="!showApiKey" type="text" v-model="rawApiKey" placeholder="sk-..." placeholder-class="cxk-placeholder" />
 									<text class="eye-btn" @click="showApiKey = !showApiKey">{{ showApiKey ? '🙈' : '👁' }}</text>
 								</view>
 								<view class="field-tip">严守 N6 标准：Key 经设备专属密钥异或混淆后存储，绝不存明文</view>
@@ -273,6 +276,7 @@
 									<input class="cfg-input custom-model-input" type="text"
 										v-model="config.customModelInput"
 										placeholder="手写输入自定义模型名（如 deepseek-chat）"
+										placeholder-class="cxk-placeholder"
 										@input="onCustomModelInput" />
 								</view>
 							</view>
@@ -293,7 +297,7 @@
 									<text class="field-value">{{ (config.temperature).toFixed(1) }}</text>
 								</view>
 								<slider class="delay-slider" :value="config.temperature * 10" :min="0" :max="15" :step="1"
-									block-size="20" activeColor="#0E8C9E" backgroundColor="#dbe7ec"
+									block-size="20" activeColor="#0E8C9E" backgroundColor="rgba(148, 178, 198, 0.30)"
 									@changing="onTempChanging" @change="onTempChange" />
 								<view class="slider-labels">
 									<text>0.0 严谨科普</text>
@@ -324,7 +328,7 @@
 									<view class="reset-prompt-btn" @click="resetPrompt">重置默认人设</view>
 								</view>
 								<view class="textarea-wrap">
-									<textarea class="prompt-textarea" v-model="config.systemPrompt" maxlength="500" auto-height placeholder="请输入自定义 System Prompt..." />
+									<textarea class="prompt-textarea" v-model="config.systemPrompt" maxlength="500" auto-height placeholder="请输入自定义 System Prompt..." placeholder-class="cxk-placeholder" />
 								</view>
 								<view class="field-tip">{{ config.systemPrompt.length }}/500 字 · 塑造助手专属人设与回答口吻</view>
 							</view>
@@ -343,7 +347,7 @@
 							<view class="field">
 								<view class="field-label">回复延迟 <text class="field-value">{{ config.echo.delay }} ms</text></view>
 								<slider class="delay-slider" :value="config.echo.delay" :min="0" :max="2500" :step="50" block-size="20"
-									activeColor="#0E8C9E" backgroundColor="#dbe7ec" @changing="onDelayChanging" @change="onDelayChange" />
+									activeColor="#0E8C9E" backgroundColor="rgba(148, 178, 198, 0.30)" @changing="onDelayChanging" @change="onDelayChange" />
 								<view class="field-tip">调大延迟能看到「正在复读」的气泡，0ms 则瞬间回复</view>
 							</view>
 						</view>
@@ -369,6 +373,7 @@
 	import { encodeSecret, decodeSecret } from '@/utils/secure-store.js'
 	import { stop as stopTts } from '@/utils/tts.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 
 	// 复读风格（本地复读模式下生效）
 	const STYLES = [
@@ -513,7 +518,10 @@
 
 	export default {
 		setup() {
-			return { userStore: useUserStore() }
+			return {
+				userStore: useUserStore(),
+				settingsStore: useSettingsStore()
+			}
 		},
 		data() {
 			return {
@@ -721,6 +729,7 @@
 			}
 		},
 		onShow() {
+			if (this.settingsStore) this.settingsStore.applyToDom()
 			const loggedIn = this.isLoggedIn
 			// 登录态由未登录变为已登录：立刻带最新 Token 重连 SocketTask，点亮顶栏绿灯
 			if (loggedIn && !this.wasLoggedIn) {
@@ -1702,7 +1711,8 @@
 		display: flex;
 		justify-content: center;
 		min-height: 100vh;
-		background: linear-gradient(160deg, #dbe9ef 0%, #eef4f7 45%, #e4edf1 100%);
+		background: transparent;
+		background-color: transparent;
 	}
 
 	.chat-shell {
@@ -1712,7 +1722,8 @@
 		width: 100%;
 		height: 100vh;
 		height: 100dvh;
-		background-color: #f6fafb;
+		background: transparent;
+		background-color: transparent;
 		overflow: hidden;
 	}
 
@@ -1729,8 +1740,8 @@
 			height: calc(100dvh - 56px);
 			max-height: 900px;
 			border-radius: 20px;
-			border: 1px solid rgba(26, 75, 92, 0.1);
-			box-shadow: 0 20px 60px rgba(16, 58, 74, 0.18);
+			border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.14));
+			box-shadow: var(--cxk-surface-shadow, 0 20px 60px rgba(16, 58, 74, 0.18));
 		}
 	}
 
@@ -1740,7 +1751,8 @@
 		display: flex;
 		align-items: center;
 		padding: calc(var(--status-bar-height, 0px) + 12px) 14px 12px;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		background: var(--cxk-hero-bg, linear-gradient(135deg, #0b4f6c 0%, #0e7490 55%, #1496b7 100%));
+		border-bottom: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		position: sticky;
 		top: 0;
 		z-index: 10;
@@ -1926,9 +1938,9 @@
 		justify-content: center;
 		font-size: 18px;
 		border-radius: 50%;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.12);
-		box-shadow: 0 2px 6px rgba(26, 75, 92, 0.06);
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 2px 6px rgba(26, 75, 92, 0.06));
 	}
 
 	.message-content {
@@ -1954,16 +1966,16 @@
 	}
 
 	.message-item.ai .message-text {
-		color: #14304A;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.08);
+		color: var(--cxk-text-main, #0f2942);
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-top-left-radius: 4px;
-		box-shadow: 0 2px 8px rgba(26, 75, 92, 0.05);
+		box-shadow: var(--cxk-surface-shadow, 0 2px 8px rgba(26, 75, 92, 0.05));
 	}
 
 	.message-item.user .message-text {
-		color: #ffffff;
-		background: linear-gradient(135deg, #0E8C9E 0%, #12A4B8 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0E8C9E 0%, #12A4B8 100%));
 		border-top-right-radius: 4px;
 		box-shadow: 0 4px 12px rgba(14, 140, 158, 0.24);
 	}
@@ -1974,10 +1986,16 @@
 		border-color: #fecdca;
 	}
 
+	[data-texture="abyss"] .message-item.ai .message-text.is-error {
+		color: #fca5a5;
+		background-color: rgba(127, 29, 29, 0.38);
+		border-color: rgba(248, 113, 113, 0.45);
+	}
+
 	.stopped-text {
-		color: #78909c;
-		background-color: #eef4f7;
-		border-style: dashed;
+		color: var(--cxk-text-muted, #647d96);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1px dashed var(--cxk-surface-border, rgba(14, 116, 144, 0.2));
 	}
 
 	.message-meta {
@@ -1991,14 +2009,15 @@
 		margin-right: 8px;
 		padding: 1px 8px;
 		font-size: 11px;
-		color: #78909c;
-		background-color: #e8eff2;
+		color: var(--cxk-text-muted, #647d96);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 999px;
 	}
 
 	.message-time {
 		font-size: 11px;
-		color: #9aabb3;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.error-actions {
@@ -2010,11 +2029,11 @@
 		margin-right: 14px;
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.typing-text {
-		color: #7f949d;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.dot {
@@ -2047,16 +2066,16 @@
 	.suggest-label {
 		margin-right: 8px;
 		font-size: 12px;
-		color: #78909c;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.suggest-chip {
 		margin: 3px 8px 3px 0;
 		padding: 7px 13px;
 		font-size: 12.5px;
-		color: #1A4B5C;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.14);
+		color: var(--cxk-chip-text, #0f2942);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1px solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 999px;
 	}
 
@@ -2066,8 +2085,8 @@
 		display: flex;
 		align-items: center;
 		padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
-		background-color: #ffffff;
-		border-top: 1px solid rgba(26, 75, 92, 0.08);
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border-top: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.chat-input {
@@ -2076,10 +2095,15 @@
 		height: 42px;
 		padding: 0 16px;
 		font-size: 15px;
-		color: #14304A;
-		background-color: #f0f6f8;
+		color: var(--cxk-text-main, #0f2942);
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 21px;
 		box-sizing: border-box;
+	}
+
+	.cxk-placeholder {
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.send-btn {
@@ -2092,8 +2116,8 @@
 		justify-content: center;
 		font-size: 15px;
 		font-weight: 600;
-		color: #ffffff;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%));
 		border-radius: 21px;
 		box-shadow: 0 4px 12px rgba(14, 140, 158, 0.28);
 	}
@@ -2104,8 +2128,8 @@
 	}
 
 	.send-btn.is-disabled {
-		color: #eef6f8;
-		background: #c9dae0;
+		color: var(--cxk-text-muted, #647d96);
+		background: var(--cxk-skeleton-bg, #e2eef4);
 		box-shadow: none;
 	}
 
@@ -2117,7 +2141,7 @@
 		right: 0;
 		bottom: 0;
 		z-index: 20;
-		background-color: rgba(11, 38, 48, 0.42);
+		background-color: rgba(4, 16, 28, 0.56);
 	}
 
 	.config-panel {
@@ -2131,9 +2155,10 @@
 		height: 82%;
 		max-height: 82%;
 		overflow: hidden;
-		background-color: #f7fbfc;
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border-top: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 18px 18px 0 0;
-		box-shadow: 0 -12px 40px rgba(11, 38, 48, 0.22);
+		box-shadow: var(--cxk-surface-shadow, 0 -12px 40px rgba(11, 38, 48, 0.22));
 		transform: translateY(103%);
 		transition: transform 0.28s ease;
 	}
@@ -2148,24 +2173,24 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		padding: 16px 18px 12px;
-		border-bottom: 1px solid rgba(26, 75, 92, 0.08);
+		border-bottom: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.panel-title {
 		font-size: 17px;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.panel-tip {
 		margin-top: 3px;
 		font-size: 11.5px;
-		color: #90a4ae;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.panel-close {
 		font-size: 16px;
-		color: #90a4ae;
+		color: var(--cxk-text-muted, #647d96);
 		padding: 2px 6px;
 	}
 
@@ -2182,36 +2207,36 @@
 
 	.field {
 		padding: 13px 0;
-		border-bottom: 1px dashed rgba(26, 75, 92, 0.12);
+		border-bottom: 1px dashed var(--cxk-surface-border, rgba(14, 116, 144, 0.16));
 	}
 
 	.field-label {
 		font-size: 14px;
 		font-weight: 600;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 		margin-bottom: 10px;
 	}
 
 	.field-value {
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.field-tip {
 		margin-top: 8px;
 		font-size: 11.5px;
 		line-height: 1.6;
-		color: #90a4ae;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.field-preview {
 		margin-top: 10px;
 		padding: 9px 12px;
 		font-size: 13px;
-		color: #37506A;
-		background-color: #ffffff;
-		border: 1px dashed rgba(26, 75, 92, 0.16);
+		color: var(--cxk-text-sub, #3b5978);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1px dashed var(--cxk-surface-border, rgba(14, 116, 144, 0.22));
 		border-radius: 10px;
 	}
 
@@ -2224,8 +2249,8 @@
 		display: flex;
 		flex-direction: column;
 		padding: 11px 12px;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.1);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 12px;
 		margin-right: 8px;
 	}
@@ -2235,22 +2260,22 @@
 	}
 
 	.engine-card.is-active {
-		border-color: #0E8C9E;
-		background-color: #f0fafb;
-		box-shadow: 0 4px 12px rgba(14, 140, 158, 0.12);
+		border-color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		box-shadow: 0 4px 12px rgba(14, 140, 158, 0.14);
 	}
 
 	.engine-name {
 		font-size: 13.5px;
 		font-weight: 600;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.engine-desc {
 		margin-top: 4px;
 		font-size: 11px;
 		line-height: 1.5;
-		color: #90a4ae;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.style-row {
@@ -2262,15 +2287,15 @@
 		margin: 0 8px 8px 0;
 		padding: 7px 14px;
 		font-size: 12.5px;
-		color: #1A4B5C;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.14);
+		color: var(--cxk-chip-text, #0f2942);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1px solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 999px;
 	}
 
 	.style-chip.is-active {
-		color: #ffffff;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 		border-color: transparent;
 	}
 
@@ -2282,8 +2307,8 @@
 		flex-shrink: 0;
 		display: flex;
 		padding: 12px 18px calc(env(safe-area-inset-bottom) + 14px);
-		background-color: #ffffff;
-		border-top: 1px solid rgba(26, 75, 92, 0.08);
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border-top: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.foot-btn {
@@ -2303,27 +2328,28 @@
 	}
 
 	.foot-btn.ghost {
-		color: #1A4B5C;
-		background-color: #eef4f7;
+		color: var(--cxk-text-main, #0f2942);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.foot-btn.primary {
-		color: #ffffff;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 	}
 	/* ================= 知识库引用卡片与 AI 免责提示 ================= */
 	.refs-block {
 		margin-top: 14rpx;
 		padding: 16rpx;
-		background-color: #F4F9FB;
-		border: 1rpx solid #DCEDF1;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 14rpx;
 	}
 
 	.refs-title {
 		font-size: 22rpx;
 		font-weight: 600;
-		color: #1A4B5C;
+		color: var(--cxk-text-sub, #3b5978);
 		margin-bottom: 12rpx;
 	}
 
@@ -2337,19 +2363,20 @@
 		display: flex;
 		align-items: center;
 		padding: 10rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 12rpx;
 	}
 
 	.ref-card:active {
-		background-color: #F0F7F9;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 	}
 
 	.ref-img {
 		width: 64rpx;
 		height: 64rpx;
 		border-radius: 10rpx;
-		background-color: #EEF4F6;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 		flex-shrink: 0;
 	}
 
@@ -2366,14 +2393,14 @@
 	.ref-name {
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.ai-disclaimer {
 		display: block;
 		margin-top: 10rpx;
 		font-size: 20rpx;
-		color: #A0AEC0;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.chat-login-guard {
@@ -2382,8 +2409,8 @@
 		flex-direction: column;
 		gap: 10rpx;
 		padding: 16rpx 24rpx;
-		background: linear-gradient(135deg, #EAF7F9 0%, #F4FAFC 100%);
-		border-top: 1rpx solid rgba(14, 140, 158, 0.22);
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border-top: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.guard-row {
@@ -2395,7 +2422,7 @@
 	.guard-msg {
 		font-size: 23rpx;
 		font-weight: 600;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.guard-btn-row {
@@ -2415,14 +2442,14 @@
 	}
 
 	.guard-btn.primary {
-		color: #FFFFFF;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 	}
 
 	.guard-btn.secondary {
-		color: #0E8C9E;
-		background-color: #FFFFFF;
-		border: 1rpx solid rgba(14, 140, 158, 0.35);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.25));
 	}
 
 	.compliance-bar {
@@ -2432,13 +2459,13 @@
 		width: 100%;
 		box-sizing: border-box;
 		padding: 8rpx 24rpx 4rpx;
-		background-color: #FFFFFF;
-		border-top: 1rpx solid #EEF2F6;
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border-top: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.compliance-text {
 		font-size: 20rpx;
-		color: #A0AEC0;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.mode-row {
@@ -2471,15 +2498,15 @@
 	.preset-chip {
 		padding: 6px 12px;
 		font-size: 12px;
-		color: #1A4B5C;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.14);
+		color: var(--cxk-chip-text, #0f2942);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1px solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 999px;
 	}
 
 	.preset-chip.is-active {
-		color: #ffffff;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 		border-color: transparent;
 		box-shadow: 0 2px 8px rgba(14, 140, 158, 0.2);
 	}
@@ -2494,25 +2521,25 @@
 		padding: 8px 10px;
 		font-size: 11.5px;
 		text-align: center;
-		color: #37506A;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.12);
+		color: var(--cxk-text-sub, #3b5978);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1px solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 8px;
 	}
 
 	.protocol-btn.is-active {
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 		font-weight: 600;
-		border-color: #0E8C9E;
-		background-color: #f0fafb;
+		border-color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 	}
 
 	.input-wrap {
 		position: relative;
 		display: flex;
 		align-items: center;
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.14);
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 10px;
 		padding: 0 10px;
 		margin-top: 4px;
@@ -2522,7 +2549,7 @@
 		flex: 1;
 		height: 38px;
 		font-size: 12.5px;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.key-wrap {
@@ -2532,7 +2559,7 @@
 	.eye-btn {
 		padding: 6px 8px;
 		font-size: 14px;
-		color: #78909c;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.action-btn-row {
@@ -2549,9 +2576,9 @@
 		justify-content: center;
 		font-size: 12px;
 		font-weight: 600;
-		color: #0E8C9E;
-		background-color: #ffffff;
-		border: 1px solid rgba(14, 140, 158, 0.35);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1px solid var(--cxk-chip-border, rgba(14, 116, 144, 0.25));
 		border-radius: 10px;
 	}
 
@@ -2560,8 +2587,8 @@
 	}
 
 	.action-btn.primary-action {
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		color: #ffffff;
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		color: var(--cxk-chip-active-text, #ffffff);
 		border: none;
 	}
 
@@ -2586,6 +2613,18 @@
 		border: 1px solid #ffcdd2;
 	}
 
+	[data-texture="abyss"] .test-status-bar.is-success {
+		background-color: rgba(18, 183, 106, 0.16);
+		color: #6ee7b7;
+		border-color: rgba(18, 183, 106, 0.36);
+	}
+
+	[data-texture="abyss"] .test-status-bar.is-fail {
+		background-color: rgba(127, 29, 29, 0.36);
+		color: #fca5a5;
+		border-color: rgba(248, 113, 113, 0.44);
+	}
+
 	.test-icon {
 		margin-right: 6px;
 		font-size: 13px;
@@ -2601,8 +2640,9 @@
 	}
 
 	.custom-model-input {
-		background-color: #ffffff;
-		border: 1px dashed rgba(26, 75, 92, 0.2);
+		color: var(--cxk-text-main, #0f2942);
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1px dashed var(--cxk-chip-border, rgba(14, 116, 144, 0.25));
 		border-radius: 8px;
 		padding: 0 10px;
 		height: 34px;
@@ -2628,7 +2668,7 @@
 		display: flex;
 		justify-content: space-between;
 		font-size: 10.5px;
-		color: #90a4ae;
+		color: var(--cxk-text-muted, #647d96);
 		margin-top: 4px;
 		padding: 0 4px;
 	}
@@ -2651,13 +2691,13 @@
 
 	.reset-prompt-btn {
 		font-size: 11.5px;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 		padding: 2px 6px;
 	}
 
 	.textarea-wrap {
-		background-color: #ffffff;
-		border: 1px solid rgba(26, 75, 92, 0.14);
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 10px;
 		padding: 8px 10px;
 	}
@@ -2667,7 +2707,7 @@
 		min-height: 54px;
 		font-size: 12px;
 		line-height: 1.5;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.suggest-head {
@@ -2680,9 +2720,9 @@
 	.suggest-refresh {
 		font-size: 21rpx;
 		font-weight: 600;
-		color: #087E8B;
-		background-color: #E8F7FA;
-		border: 1rpx solid rgba(8, 126, 139, 0.22);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		padding: 4rpx 16rpx;
 		border-radius: 999rpx;
 	}
@@ -2692,18 +2732,23 @@
 		flex-wrap: wrap;
 		gap: 12rpx;
 	}
-	/* ================= 气泡右上角朗读入口 ================= */
+	/* ================= 气泡顶部独立操作栏（避免与思考过程开关重叠） ================= */
 	.message-content {
 		position: relative;
 	}
 
+	.bubble-head {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		margin-bottom: 8rpx;
+	}
+
 	.bubble-tts {
-		position: absolute;
-		right: 0;
-		top: -6rpx;
-		z-index: 3;
+		display: inline-flex;
+		align-items: center;
 		transform: scale(0.92);
-		transform-origin: right top;
+		transform-origin: right center;
 	}
 
 	/* ================= 思考过程折叠卡 ================= */
@@ -2711,8 +2756,8 @@
 		margin: 4rpx 0 10rpx;
 		padding: 14rpx 16rpx;
 		border-radius: 14rpx;
-		background-color: rgba(232, 247, 250, 0.9);
-		border: 1rpx solid rgba(8, 126, 139, 0.18);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.thinking-head {
@@ -2724,19 +2769,19 @@
 	.thinking-title {
 		font-size: 21rpx;
 		font-weight: 700;
-		color: #087E8B;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.thinking-toggle {
 		font-size: 19rpx;
-		color: #5A7C86;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.thinking-status {
 		display: block;
 		margin-top: 8rpx;
 		font-size: 20rpx;
-		color: #3E6B78;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.thinking-body {
@@ -2744,7 +2789,7 @@
 		margin-top: 8rpx;
 		font-size: 20rpx;
 		line-height: 1.6;
-		color: #5A7C86;
+		color: var(--cxk-text-sub, #3b5978);
 		white-space: pre-wrap;
 	}
 
@@ -2758,7 +2803,7 @@
 		margin: 10rpx 0 6rpx;
 		font-size: 28rpx;
 		font-weight: 700;
-		color: #0A2438;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.md-p {
@@ -2776,7 +2821,7 @@
 	.md-dot {
 		width: 22rpx;
 		flex-shrink: 0;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 		font-weight: 700;
 	}
 
@@ -2787,6 +2832,6 @@
 
 	.md-bold {
 		font-weight: 700;
-		color: #0A2438;
+		color: var(--cxk-text-main, #0f2942);
 	}
 </style>

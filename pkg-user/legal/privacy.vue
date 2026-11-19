@@ -1,6 +1,6 @@
 <template>
 	<view class="legal-page">
-		<CxkNavbar title="隐私政策" theme="light" />
+		<CxkNavbar title="隐私政策" theme="dark" />
 
 		<view class="content">
 			<view class="legal-card header-card">
@@ -86,15 +86,24 @@
 </template>
 
 <script>
+	import { useSettingsStore } from '@/stores/settings.js'
+
 	export default {
-		name: 'LegalPrivacy'
+		name: 'LegalPrivacy',
+		setup() {
+			return { settingsStore: useSettingsStore() }
+		},
+		onShow() {
+			this.settingsStore.applyToDom()
+		}
 	}
 </script>
 
 <style scoped>
 	.legal-page {
 		min-height: 100vh;
-		background-color: #F4F7F9;
+		background: transparent;
+		background-color: transparent;
 	}
 
 	.content {
@@ -104,21 +113,22 @@
 	.legal-card {
 		padding: 30rpx 28rpx;
 		margin-bottom: 24rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 24rpx;
-		box-shadow: 0 4rpx 16rpx rgba(20, 48, 74, 0.04);
+		box-shadow: var(--cxk-surface-shadow, 0 4rpx 16rpx rgba(20, 48, 74, 0.04));
 	}
 
 	.header-card {
-		background: linear-gradient(145deg, #FFFFFF 0%, #F0F8FA 100%);
-		border: 1rpx solid #E0EEF2;
+		background: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.badge {
 		display: inline-block;
 		padding: 6rpx 18rpx;
-		background-color: #E2F3F5;
-		color: #0E8C9E;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		color: var(--cxk-accent, #0e7490);
 		font-size: 20rpx;
 		font-weight: 600;
 		border-radius: 12rpx;
@@ -128,30 +138,30 @@
 	.doc-title {
 		font-size: 36rpx;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 		line-height: 1.3;
 	}
 
 	.doc-meta {
 		margin-top: 10rpx;
 		font-size: 22rpx;
-		color: #8CA0AB;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.doc-intro {
 		margin-top: 20rpx;
 		font-size: 26rpx;
 		line-height: 1.7;
-		color: #4B6370;
+		color: var(--cxk-text-sub, #3b5978);
 		text-align: justify;
 	}
 
 	.section-title {
 		font-size: 30rpx;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 		padding-bottom: 14rpx;
-		border-bottom: 1rpx solid #EEF3F5;
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		margin-bottom: 18rpx;
 	}
 
@@ -164,13 +174,13 @@
 	.paragraph {
 		font-size: 26rpx;
 		line-height: 1.72;
-		color: #4D6471;
+		color: var(--cxk-text-sub, #3b5978);
 		text-align: justify;
 	}
 
 	.highlight {
 		font-weight: 600;
-		color: #1A4B5C;
+		color: var(--cxk-highlight-color, #0b4f6c);
 	}
 
 	.page-footer {
@@ -180,6 +190,6 @@
 
 	.footer-note {
 		font-size: 22rpx;
-		color: #9AABB3;
+		color: var(--cxk-text-muted, #647d96);
 	}
 </style>
