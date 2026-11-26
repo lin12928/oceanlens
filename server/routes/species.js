@@ -17,7 +17,61 @@ function isTruthy(value) {
 	return ['1', 'true', 'yes'].indexOf(String(value || '').toLowerCase()) >= 0
 }
 
-/** 科普文章 → 接口结构：列表不带 sections，详情带正文与朗读文本。 */
+/**
+ * 媒体地址规范化：站内相对路径补齐前导斜杠后原样保留，绝对地址（http/https/协议相对/data）直接透传。
+ * 封面与章节内联图都走这一个函数，保证前端拿到的地址解析规则完全一致。
+ */
+function toPublicMediaUrl(value) {
+	const raw = String(value === undefined || value === null ? '' : value).trim()
+	if (!raw) return ''
+	if (/^(?:https?:)?\/\//i.test(raw) || /^data:/i.test(raw)) return raw
+	return raw.charAt(0) === '/' ? raw : '/' + raw
+}
+
+/** 正文按换行切成非空段落数组，供前端逐段排版；老数据没有 \n 时自然退化成单段。 */
+function toParagraphs(body) {
+	return String(body === undefined || body === null ? '' : body)
+		.split(/\n+/)
+		.map((text) => text.trim())
+		.filter(Boolean)
+}
+
+/**
+ * 章节 → 接口结构。
+ * heading / body 原样保留（向后兼容），在此之上生成 paragraphs，并把可选的
+ * 实拍图、图注、CC 署名、本节要点与关联物种无损透传出去。
+ */
+function resolveSection(section) {
+	const body = String((section && section.body) || '')
+	const out = {
+		heading: String((section && (section.heading || section.title)) || '').trim(),
+		body: body,
+		paragraphs: toParagraphs(body)
+	}
+	if (section && section.title) out.title = String(section.title).trim()
+	if (section && section.image) out.image = toPublicMediaUrl(section.image)
+	if (section && section.caption) out.caption = String(section.caption)
+	if (section && section.author) out.author = String(section.author)
+	if (section && section.license) out.license = String(section.license)
+	if (section && section.keyPoint) out.keyPoint = String(section.keyPoint)
+
+	const speciesId = Number(section && section.speciesId)
+	if (Number.isInteger(speciesId) && speciesId > 0) {
+		const species = kb.getSpeciesById(speciesId)
+		out.speciesId = speciesId
+		// 物种名优先取知识库，库里查不到时才回退静态数据自带的名称
+		out.speciesName = (species && species.name) || String((section && section.speciesName) || '')
+	}
+	return out
+}
+
+/** 配图数量：封面算一张，含图章节各算一张，供列表与详情的摘要展示。 */
+function countImages(article) {
+	const sections = Array.isArray(article.sections) ? article.sections : []
+	return (article.coverImage ? 1 : 0) + sections.filter((section) => section && section.image).length
+}
+
+/** 科普文章 → 接口结构：列表不带 sections，详情带结构化正文与朗读文本。 */
 function resolveArticle(article, withSections) {
 	const relatedSpecies = kb.getSummariesByIds(article.relatedIds || [])
 	const base = {
@@ -27,16 +81,18 @@ function resolveArticle(article, withSections) {
 		subtitle: article.subtitle,
 		category: article.category,
 		readMinutes: article.readMinutes,
-		coverImage: article.coverImage,
-		summary: article.summary
+		coverImage: toPublicMediaUrl(article.coverImage),
+		summary: article.summary,
+		imageCount: countImages(article)
 	}
 	if (!withSections) return Object.assign(base, { relatedSpecies })
 
+	const sections = (article.sections || []).map(resolveSection)
 	const parts = [article.title, article.subtitle].concat(
 		(article.sections || []).map((section) => section.heading + '。' + section.body)
 	)
 	return Object.assign(base, {
-		sections: article.sections || [],
+		sections: sections,
 		ttsText: parts.filter(Boolean).join('\n'),
 		relatedSpecies: relatedSpecies
 	})

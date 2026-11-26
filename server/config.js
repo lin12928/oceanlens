@@ -99,5 +99,5 @@ module.exports = {
 	// 独立管理后台账号（仅服务端校验，密钥不进入前端/仓库）
 	ADMIN_USER: String(process.env.ADMIN_USER || 'admin').trim(),
 	ADMIN_PASS: String(process.env.ADMIN_PASS || 'OceanAdmin@2026').trim(),
-	VERSION: '2.5.0'
+	VERSION: '2.6.0'
 }
