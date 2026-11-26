@@ -1399,7 +1399,7 @@
 		font-size: 19rpx;
 		line-height: 1.5;
 		text-align: right;
-		background-color: var(--cxk-text-muted, #647d96);
+		color: var(--cxk-text-muted, #647d96);
 		/* 作者与协议可能很长，允许换行，绝不裁掉半截 */
 		word-break: break-word;
 	}
