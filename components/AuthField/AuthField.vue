@@ -85,7 +85,7 @@
 	.field-label {
 		margin-bottom: 12rpx;
 		font-size: 26rpx;
-		color: #5B7280;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.field-box {
@@ -93,8 +93,8 @@
 		align-items: center;
 		height: 96rpx;
 		padding: 0 24rpx;
-		background-color: #F0F6F8;
-		border: 2rpx solid transparent;
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 2rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 16rpx;
 	}
 
@@ -103,15 +103,20 @@
 		border-color: #E86A5E;
 	}
 
+	[data-texture="abyss"] .field-box.has-error {
+		background-color: rgba(127, 29, 29, 0.28);
+		border-color: rgba(248, 113, 113, 0.68);
+	}
+
 	.field-input {
 		flex: 1;
 		height: 96rpx;
 		font-size: 30rpx;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.field-placeholder {
-		color: #A7B7BF;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.eye {

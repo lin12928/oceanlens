@@ -1,6 +1,6 @@
 <template>
 	<view class="security-page">
-		<CxkNavbar title="账号安全" theme="light" />
+		<CxkNavbar title="账号安全" theme="dark" />
 
 		<view class="content">
 			<view class="account-card">
@@ -81,6 +81,7 @@
 <script>
 	import { ROUTES } from '@/config/routes.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 	import { redirect } from '@/utils/router.js'
 	import { isPassword, hasLetterAndDigit } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
@@ -91,7 +92,10 @@
 
 	export default {
 		setup() {
-			return { userStore: useUserStore() }
+			return {
+				userStore: useUserStore(),
+				settingsStore: useSettingsStore()
+			}
 		},
 		data() {
 			return {
@@ -146,6 +150,9 @@
 			if (!this.userStore.isLogin) {
 				redirect(ROUTES.LOGIN + '?redirect=' + encodeURIComponent(ROUTES.PROFILE))
 			}
+		},
+		onShow() {
+			this.settingsStore.applyToDom()
 		},
 		onUnload() {
 			if (this.deleteTimer) {
@@ -262,7 +269,8 @@
 <style scoped>
 	.security-page {
 		min-height: 100vh;
-		background-color: #F4F7F9;
+		background: transparent;
+		background-color: transparent;
 	}
 
 	.content {
@@ -273,9 +281,10 @@
 		display: flex;
 		align-items: center;
 		padding: 28rpx;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		background: var(--cxk-hero-bg, linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 28rpx;
-		box-shadow: 0 12rpx 30rpx rgba(14, 140, 158, 0.18);
+		box-shadow: var(--cxk-surface-shadow, 0 12rpx 30rpx rgba(14, 140, 158, 0.18));
 	}
 
 	.account-avatar {
@@ -310,22 +319,23 @@
 	.form-card {
 		margin-top: 24rpx;
 		padding: 32rpx 30rpx 28rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 28rpx;
-		box-shadow: 0 8rpx 24rpx rgba(20, 48, 74, 0.05);
+		box-shadow: var(--cxk-surface-shadow, 0 8rpx 24rpx rgba(20, 48, 74, 0.05));
 	}
 
 	.form-title {
 		font-size: 32rpx;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.form-tip {
 		margin: 8rpx 0 24rpx;
 		font-size: 22rpx;
 		line-height: 1.6;
-		color: #8EA3AC;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.submit-btn {
@@ -371,6 +381,19 @@
 		color: #8A4B4B;
 	}
 
+	[data-texture="abyss"] .danger-card {
+		background-color: rgba(127, 29, 29, 0.28);
+		border-color: rgba(248, 113, 113, 0.36);
+	}
+
+	[data-texture="abyss"] .danger-title {
+		color: #fca5a5;
+	}
+
+	[data-texture="abyss"] .danger-tip {
+		color: #fecaca;
+	}
+
 	.btn-open-delete {
 		display: flex;
 		align-items: center;
@@ -381,7 +404,7 @@
 		color: #E65A4B;
 		font-size: 26rpx;
 		font-weight: 600;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface-elevated, #ffffff);
 	}
 
 	.delete-box {
@@ -402,9 +425,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background-color: #F0F4F6;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 40rpx;
-		color: #637B87;
+		color: var(--cxk-text-sub, #3b5978);
 		font-size: 26rpx;
 		font-weight: 500;
 	}
@@ -432,7 +456,8 @@
 		align-items: center;
 		margin-top: 24rpx;
 		padding: 20rpx 24rpx;
-		background-color: #EAF4F6;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 20rpx;
 	}
 
@@ -445,6 +470,6 @@
 		flex: 1;
 		font-size: 22rpx;
 		line-height: 1.6;
-		color: #5B7280;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 </style>

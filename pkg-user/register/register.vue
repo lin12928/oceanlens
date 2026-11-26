@@ -69,13 +69,17 @@
 	import { APP_INFO } from '@/config/app.js'
 	import { ROUTES } from '@/config/routes.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 	import { go, redirect, back } from '@/utils/router.js'
 	import { isUsername, isPassword, hasLetterAndDigit, isNickname, passwordStrength } from '@/utils/validate.js'
 	import { toast, toastError } from '@/utils/toast.js'
 
 	export default {
 		setup() {
-			return { userStore: useUserStore() }
+			return {
+				userStore: useUserStore(),
+				settingsStore: useSettingsStore()
+			}
 		},
 		data() {
 			return {
@@ -111,6 +115,9 @@
 					this.formData.inviteCode = decodeURIComponent(query.inviteCode).trim().toUpperCase()
 				} catch (e) {}
 			}
+		},
+		onShow() {
+			this.settingsStore.applyToDom()
 		},
 		onUnload() {
 			if (this.redirectTimer) {
@@ -248,7 +255,8 @@
 		position: relative;
 		min-height: 100vh;
 		padding: 0 48rpx 60rpx;
-		background: linear-gradient(165deg, #E7F4F7 0%, #F4F7F9 42%, #EDF3F5 100%);
+		background: transparent;
+		background-color: transparent;
 		overflow: hidden;
 	}
 
@@ -302,21 +310,22 @@
 		margin-top: 18rpx;
 		font-size: 36rpx;
 		font-weight: 700;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.brand-slogan {
 		margin-top: 8rpx;
 		font-size: 22rpx;
-		color: #6B8792;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.form-card {
 		margin-top: 30rpx;
 		padding: 34rpx 36rpx 28rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 32rpx;
-		box-shadow: 0 18rpx 50rpx rgba(20, 48, 74, 0.10);
+		box-shadow: var(--cxk-surface-shadow, 0 18rpx 50rpx rgba(20, 48, 74, 0.10));
 	}
 
 	.strength-row {
@@ -330,10 +339,10 @@
 		padding: 10rpx 16rpx;
 		font-size: 21rpx;
 		line-height: 1.5;
-		color: #0C6C7D;
-		background-color: #EAF6F8;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		border-radius: 12rpx;
-		border: 1rpx solid rgba(14, 140, 158, 0.14);
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 	}
 
 	.strength-bars {
@@ -345,7 +354,7 @@
 		flex: 1;
 		height: 8rpx;
 		margin-right: 8rpx;
-		background-color: #E6EEF1;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 		border-radius: 4rpx;
 	}
 
@@ -362,13 +371,13 @@
 	}
 
 	.strength-bar.active.strong {
-		background-color: #0E8C9E;
+		background-color: var(--cxk-accent, #0e7490);
 	}
 
 	.strength-text {
 		margin-left: 16rpx;
 		font-size: 22rpx;
-		color: #8EA3AC;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.agree-row {
@@ -384,13 +393,13 @@
 		justify-content: center;
 		width: 32rpx;
 		height: 32rpx;
-		background-color: #FFFFFF;
-		border: 2rpx solid #C3D3D9;
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 2rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		border-radius: 8rpx;
 	}
 
 	.checkbox.is-checked {
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 		border-color: transparent;
 	}
 
@@ -402,12 +411,12 @@
 	.agree-text {
 		margin-left: 12rpx;
 		font-size: 22rpx;
-		color: #5B7280;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.agree-link {
 		font-size: 22rpx;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.agree-error {
@@ -445,20 +454,20 @@
 
 	.foot-text {
 		font-size: 24rpx;
-		color: #8EA3AC;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.foot-link {
 		margin-left: 8rpx;
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.page-foot {
 		margin-top: 28rpx;
 		text-align: center;
 		font-size: 22rpx;
-		color: #A7B7BF;
+		color: var(--cxk-text-muted, #647d96);
 	}
 </style>

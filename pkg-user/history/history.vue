@@ -98,6 +98,7 @@
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
+	import { useSettingsStore } from '@/stores/settings.js'
 	import {
 		readLocalHistory,
 		writeLocalHistory,
@@ -118,7 +119,10 @@
 
 	export default {
 		setup() {
-			return { userStore: useUserStore() }
+			return {
+				userStore: useUserStore(),
+				settingsStore: useSettingsStore()
+			}
 		},
 		data() {
 			return {
@@ -177,6 +181,7 @@
 			if (tab === 'favorites') this.activeTab = 'favorites'
 		},
 		onShow() {
+			this.settingsStore.applyToDom()
 			this.loadAll()
 		},
 		methods: {
@@ -399,7 +404,9 @@
 	.history-container {
 		min-height: 100vh;
 		padding: 24rpx 30rpx 30rpx;
-		background-color: #F4F7F9;
+		background: transparent;
+		background-color: transparent;
+		box-sizing: border-box;
 	}
 
 	/* ==================== 双 Tab ==================== */
@@ -407,9 +414,10 @@
 		display: flex;
 		padding: 8rpx;
 		margin-bottom: 24rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 44rpx;
-		box-shadow: 0 4rpx 14rpx rgba(20, 48, 74, 0.05);
+		box-shadow: var(--cxk-surface-shadow, 0 4rpx 14rpx rgba(20, 48, 74, 0.05));
 	}
 
 	.tab-item {
@@ -422,16 +430,16 @@
 	}
 
 	.tab-item.active {
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 	}
 
 	.tab-text {
 		font-size: 27rpx;
-		color: #5B7280;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.tab-item.active .tab-text {
-		color: #FFFFFF;
+		color: var(--cxk-chip-active-text, #ffffff);
 		font-weight: 600;
 	}
 
@@ -460,13 +468,14 @@
 		padding: 6rpx 14rpx;
 		font-size: 20rpx;
 		border-radius: 20rpx;
-		color: #5B7280;
-		background-color: #E8F0F2;
+		color: var(--cxk-text-sub, #3b5978);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.sync-cloud {
-		color: #0E8C9E;
-		background-color: #E6F5F7;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 	}
 
 	.sync-fallback {
@@ -474,9 +483,15 @@
 		background-color: #FFF3E0;
 	}
 
+	[data-texture="abyss"] .sync-fallback {
+		color: #fcd34d;
+		background-color: rgba(245, 158, 11, 0.16);
+		border-color: rgba(245, 158, 11, 0.35);
+	}
+
 	.sync-guest {
-		color: #8EA3AC;
-		background-color: #F1F5F7;
+		color: var(--cxk-text-muted, #647d96);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
 	}
 
 	.clear-btn {
@@ -493,9 +508,10 @@
 		flex-direction: column;
 		align-items: center;
 		padding: 120rpx 40rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 28rpx;
-		box-shadow: 0 8rpx 24rpx rgba(20, 48, 74, 0.06);
+		box-shadow: var(--cxk-surface-shadow, 0 8rpx 24rpx rgba(20, 48, 74, 0.06));
 	}
 
 	.state-icon {
@@ -505,7 +521,7 @@
 
 	.state-text {
 		font-size: 28rpx;
-		color: #5B7280;
+		color: var(--cxk-text-sub, #3b5978);
 		text-align: center;
 	}
 
@@ -513,8 +529,8 @@
 		margin-top: 32rpx;
 		padding: 18rpx 48rpx;
 		font-size: 26rpx;
-		color: #FFFFFF;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 		border-radius: 40rpx;
 	}
 
@@ -529,9 +545,10 @@
 		display: flex;
 		align-items: center;
 		padding: 20rpx;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 16rpx;
-		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.03);
+		box-shadow: var(--cxk-surface-shadow, 0 4rpx 12rpx rgba(0, 0, 0, 0.03));
 	}
 
 	.record-img {
@@ -539,7 +556,7 @@
 		height: 120rpx;
 		margin-right: 20rpx;
 		border-radius: 12rpx;
-		background-color: #EEF2F7;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	.record-img--empty {
@@ -561,19 +578,19 @@
 	.record-name {
 		font-size: 30rpx;
 		font-weight: 600;
-		color: #14304A;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.record-cat {
 		margin-top: 4rpx;
 		font-size: 22rpx;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.record-time {
 		margin-top: 6rpx;
 		font-size: 24rpx;
-		color: #5B7280;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.record-result {
@@ -593,6 +610,15 @@
 		color: #C79200;
 	}
 
+	[data-texture="abyss"] .record-result,
+	[data-texture="abyss"] .record-status {
+		color: #6ee7b7;
+	}
+
+	[data-texture="abyss"] .record-status.pending {
+		color: #fcd34d;
+	}
+
 	.delete-btn {
 		flex-shrink: 0;
 		padding: 10rpx 20rpx;
@@ -602,11 +628,17 @@
 		border-radius: 30rpx;
 	}
 
+	[data-texture="abyss"] .delete-btn {
+		color: #fca5a5;
+		border-color: rgba(248, 113, 113, 0.55);
+		background-color: rgba(127, 29, 29, 0.24);
+	}
+
 	.student-id {
 		margin-top: 60rpx;
 		padding-bottom: 40rpx;
 		text-align: center;
 		font-size: 26rpx;
-		color: #A7B7BF;
+		color: var(--cxk-text-muted, #647d96);
 	}
 </style>
