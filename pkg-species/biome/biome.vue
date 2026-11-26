@@ -20,7 +20,7 @@
 					<text class="hero-back-icon">‹</text>
 				</view>
 
-				<view class="hero-controls" v-if="playVideo">
+				<view class="hero-controls" v-if="playVideo" :style="{ top: heroControlTop }">
 					<view class="hero-audio" @click="toggleMuted">
 						<text class="hero-audio-text">{{ videoMuted ? '🔇 开启原声' : '🔊 原声播放' }}</text>
 					</view>
@@ -72,7 +72,9 @@
 					<text class="panel-bar"></text>
 					<text>群系概述</text>
 				</view>
-				<text class="intro-text">{{ biome.intro }}</text>
+				<view class="intro-paragraph" v-for="(para, pi) in introParagraphs" :key="'intro' + pi">
+					<text v-for="(part, ti) in para" :key="'it' + ti" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
 			</view>
 
 			<!-- 三、四维环境特征 -->
@@ -208,6 +210,59 @@
 		{ code: 'LC', label: '无危', color: '#12B76A' }
 	]
 
+	/**
+	 * 把群系概述切成手机上更好读的短段落。
+	 * 与物种详情页同一套规则：按换行先切块，超过 125 字的块在「第 60~125 字」之间的
+	 * 中文句末标点下刀，最多 3 段，尾巴短于 40 字并回上一段。
+	 */
+	const PARAGRAPH_MAX = 125
+	const PARAGRAPH_MIN = 60
+	const PARAGRAPH_TAIL = 40
+
+	function splitReadableParagraphs(text) {
+		const source = String(text || '').replace(/\r\n?/g, '\n')
+		const blocks = source.split(/\n+/).map((item) => item.trim()).filter(Boolean)
+		const paragraphs = []
+		blocks.forEach((block) => {
+			if (block.length <= PARAGRAPH_MAX) {
+				paragraphs.push(block)
+				return
+			}
+			const sentenceEnds = []
+			for (let i = 0; i < block.length; i++) {
+				const char = block[i]
+				if (char === '。' || char === '！' || char === '？') sentenceEnds.push(i + 1)
+			}
+			if (sentenceEnds.length < 2) {
+				paragraphs.push(block)
+				return
+			}
+			const pieces = []
+			let start = 0
+			while (block.length - start > PARAGRAPH_MAX && pieces.length < 2) {
+				let cut = -1
+				sentenceEnds.forEach((end) => {
+					const size = end - start
+					if (size >= PARAGRAPH_MIN && size <= PARAGRAPH_MAX) cut = end
+				})
+				if (cut <= start) {
+					const fallback = sentenceEnds.find((end) => end > start + PARAGRAPH_MIN)
+					if (!fallback) break
+					cut = fallback
+				}
+				pieces.push(block.slice(start, cut).trim())
+				start = cut
+			}
+			const rest = block.slice(start).trim()
+			if (rest) pieces.push(rest)
+			if (pieces.length > 1 && pieces[pieces.length - 1].length < PARAGRAPH_TAIL) {
+				pieces[pieces.length - 2] = pieces[pieces.length - 2] + pieces.pop()
+			}
+			pieces.forEach((piece) => paragraphs.push(piece))
+		})
+		return paragraphs
+	}
+
 	export default {
 		data() {
 			return {
@@ -230,6 +285,22 @@
 				pageSize: 12,
 				hasMore: false,
 				loadingMore: false
+			}
+		},
+		computed: {
+			/**
+			 * 播放态控制区的顶距。
+			 * 原来是写死的 top: 60rpx，遇上刘海屏会被听筒/挖孔挡住，点不到原声开关。
+			 * 现在按状态栏高度算，再叠加一个 env() 安全区，两种机型都躲得开。
+			 */
+			heroControlTop() {
+				const base = (this.statusBarHeight || 0) + 12
+				return 'calc(' + base + 'px + env(safe-area-inset-top, 0px))'
+			},
+			/** 群系概述：先智能分段，再逐段做数字/保护/警示三色高亮 */
+			introParagraphs() {
+				const text = (this.biome && this.biome.intro) || ''
+				return splitReadableParagraphs(text).map((para) => this.highlight(para))
 			}
 		},
 		onLoad(options) {
@@ -379,7 +450,9 @@
 <style scoped>
 	.biome-detail-page {
 		min-height: 100vh;
-		background-color: #EEF4F6;
+		/* 底色交给 App.vue 的 [data-texture] 海洋纹理层，这里必须透明 */
+		background: transparent;
+		background-color: transparent;
 		padding-bottom: 40rpx;
 	}
 
@@ -408,20 +481,26 @@
 
 	.loading-text {
 		font-size: 24rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.hero {
 		position: relative;
-		height: 620rpx;
+		/* 写死 620rpx 时，标题一长（闽南语俗称、副标题两行）就把实拍视频按钮挤出画面 */
+		min-height: 620rpx;
+		height: auto;
 		overflow: hidden;
 		background-color: #071E2E;
 	}
 
+	/* 视频/头图改为铺满整块背景，高度跟着文案自适应 */
 	.hero-video,
 	.hero-cover {
+		position: absolute;
+		left: 0;
+		top: 0;
 		width: 100%;
-		height: 620rpx;
+		height: 100%;
 	}
 
 	.hero-mask {
@@ -453,11 +532,17 @@
 		margin-top: -6rpx;
 	}
 
+	/* 文案区改成流式排布：文案有多少就撑多高，底部信息条永远不会被截断 */
 	.hero-body {
-		position: absolute;
-		left: 32rpx;
-		right: 32rpx;
-		bottom: 34rpx;
+		position: relative;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		min-height: 620rpx;
+		/* 上方留出画面，下方是压在大图上的文字 */
+		padding: 320rpx 32rpx 34rpx;
+		box-sizing: border-box;
 	}
 
 	.hero-badge {
@@ -529,9 +614,9 @@
 		margin: 28rpx 22rpx 0;
 		padding: 28rpx;
 		border-radius: 24rpx;
-		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.16);
-		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.panel-title {
@@ -540,7 +625,7 @@
 		gap: 12rpx;
 		font-size: 32rpx;
 		font-weight: 700;
-		color: #0A2438;
+		color: var(--cxk-text-main, #0f2942);
 		margin-bottom: 20rpx;
 	}
 
@@ -555,16 +640,21 @@
 		margin-left: auto;
 		font-size: 22rpx;
 		font-weight: 500;
-		color: #0E8C9E;
-		background-color: #E6F4F6;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		padding: 4rpx 14rpx;
 		border-radius: 999rpx;
 	}
 
-	.intro-text {
+	.intro-paragraph {
 		font-size: 26rpx;
 		line-height: 1.85;
-		color: #334E68;
+		color: var(--cxk-text-sub, #3b5978);
+		margin-bottom: 16rpx;
+	}
+
+	.intro-paragraph:last-child {
+		margin-bottom: 0;
 	}
 
 	.metric-grid {
@@ -579,8 +669,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6rpx;
-		background: linear-gradient(150deg, rgba(255, 255, 255, 0.94) 0%, rgba(224, 244, 249, 0.9) 100%);
-		border: 1rpx solid rgba(14, 140, 158, 0.14);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.metric-icon {
@@ -589,18 +679,19 @@
 
 	.metric-label {
 		font-size: 21rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.metric-value {
 		font-size: 24rpx;
 		font-weight: 600;
 		line-height: 1.5;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.chain-panel {
-		background: linear-gradient(160deg, #08202F 0%, #0C4A60 100%);
+		background: var(--cxk-hero-card, linear-gradient(155deg, rgba(13, 59, 102, 0.96) 0%, rgba(14, 116, 144, 0.93) 100%));
+		border-color: var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.chain-panel .panel-title {
@@ -661,7 +752,7 @@
 		align-items: flex-start;
 		gap: 12rpx;
 		padding: 14rpx 0;
-		border-bottom: 1rpx solid #F0F4F8;
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.tip-item:last-child {
@@ -672,7 +763,7 @@
 		font-size: 24rpx;
 		font-weight: 700;
 		font-style: italic;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 		line-height: 1.4;
 	}
 
@@ -680,13 +771,13 @@
 		flex: 1;
 		font-size: 24rpx;
 		line-height: 1.75;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.article-item {
 		display: flex;
 		padding: 16rpx 0;
-		border-bottom: 1rpx solid #F0F4F8;
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.article-item:last-child {
@@ -697,7 +788,7 @@
 		width: 170rpx;
 		height: 130rpx;
 		border-radius: 14rpx;
-		background-color: #EEF4F6;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 		flex-shrink: 0;
 	}
 
@@ -717,13 +808,13 @@
 		font-size: 19rpx;
 		padding: 3rpx 12rpx;
 		border-radius: 999rpx;
-		color: #0E8C9E;
-		background-color: #E6F4F6;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 	}
 
 	.article-min {
 		font-size: 19rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.article-title {
@@ -731,7 +822,7 @@
 		font-size: 26rpx;
 		font-weight: 600;
 		line-height: 1.4;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
@@ -742,7 +833,7 @@
 		margin-top: 6rpx;
 		font-size: 20rpx;
 		line-height: 1.5;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 1;
@@ -762,15 +853,15 @@
 		margin-right: 12rpx;
 		border-radius: 999rpx;
 		font-size: 22rpx;
-		color: #486581;
-		background-color: #F4F7F9;
-		border: 1rpx solid #E4E7EB;
+		color: var(--cxk-chip-text, #0f2942);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 	}
 
 	.filter-chip.active {
-		color: #FFFFFF;
+		color: var(--cxk-chip-active-text, #ffffff);
 		font-weight: 600;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 		border-color: transparent;
 	}
 
@@ -783,14 +874,15 @@
 	.species-card {
 		border-radius: 18rpx;
 		overflow: hidden;
-		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(230, 246, 250, 0.94) 100%);
-		border: 1rpx solid rgba(14, 140, 158, 0.14);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.species-img {
 		width: 100%;
 		height: 210rpx;
-		background-color: #E6F4F6;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	.species-info {
@@ -807,21 +899,21 @@
 	.species-name {
 		font-size: 26rpx;
 		font-weight: 700;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.species-latin {
 		margin-top: 4rpx;
 		font-size: 19rpx;
 		font-style: italic;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.empty-tip {
 		padding: 40rpx 0;
 		text-align: center;
 		font-size: 23rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.load-more {
@@ -830,8 +922,8 @@
 		line-height: 76rpx;
 		text-align: center;
 		border-radius: 999rpx;
-		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
-		color: #FFFFFF;
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		color: var(--cxk-chip-active-text, #ffffff);
 		font-size: 25rpx;
 		font-weight: 600;
 	}
@@ -840,21 +932,20 @@
 		margin-top: 22rpx;
 		text-align: center;
 		font-size: 21rpx;
-		color: #B0C0CE;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.page-sign {
 		margin-top: 30rpx;
 		text-align: center;
 		font-size: 20rpx;
-		color: #B0C0CE;
+		color: var(--cxk-text-muted, #647d96);
 	}
 	/* 播放态：右上角收起胶囊 */
-	/* 播放态右上角控制区：原声开关 + 收起，并排不重叠 */
+	/* 播放态右上角控制区：原声开关 + 收起，并排不重叠；顶距由 heroControlTop 计算 */
 	.hero-controls {
 		position: absolute;
 		right: 24rpx;
-		top: 60rpx;
 		display: flex;
 		align-items: center;
 		gap: 12rpx;
@@ -973,7 +1064,8 @@
 
 	/* 关键短语着色 */
 	.hl-num {
-		color: #087E8B;
+		background: var(--cxk-highlight-bg, linear-gradient(transparent 58%, rgba(56, 189, 248, 0.24) 58%));
+		color: var(--cxk-highlight-color, #0b4f6c);
 		font-weight: 700;
 	}
 
@@ -985,5 +1077,14 @@
 	.hl-warn {
 		color: #E04F2E;
 		font-weight: 700;
+	}
+
+	/* 深渊夜览：红橙在深蓝底上会发闷，提亮两级 */
+	[data-texture="abyss"] .hl-protect {
+		color: #FFB067;
+	}
+
+	[data-texture="abyss"] .hl-warn {
+		color: #FF8C80;
 	}
 </style>

@@ -99,13 +99,19 @@
 </script>
 
 <style scoped>
+	/*
+	 * 语音按钮同时出现在浅色卡片（文章导语、列表）和深色面板（详情铭牌、食物链）上。
+	 * 所以底色用"浮层色"而不是 accent-soft：浅底上是白胶囊 + 青字 + 描边，
+	 * 深底上是同一颗白胶囊，两边都有足够对比度；accent-soft 在深色铭牌上会糊成一片。
+	 */
 	.tts-btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		border-radius: 999rpx;
-		background-color: #E6F4F6;
-		color: #0E8C9E;
+		background-color: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+		color: var(--cxk-accent, #0e7490);
 		transition: background-color 0.2s ease, color 0.2s ease;
 	}
 
@@ -121,9 +127,11 @@
 		gap: 8rpx;
 	}
 
+	/* 播放中：整颗变成实心主题色，和"未播放"一眼可分 */
 	.tts-btn.is-active {
-		background-color: #0E8C9E;
-		color: #FFFFFF;
+		background-color: var(--cxk-accent, #0e7490);
+		border-color: var(--cxk-accent, #0e7490);
+		color: var(--cxk-chip-active-text, #ffffff);
 	}
 
 	.tts-btn:active {

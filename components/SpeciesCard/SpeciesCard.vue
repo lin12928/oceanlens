@@ -119,9 +119,9 @@
 		padding: 22rpx;
 		border-radius: 22rpx;
 		overflow: hidden;
-		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.16);
-		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 		margin-bottom: 22rpx;
 	}
 
@@ -150,7 +150,7 @@
 	}
 
 	.species-card:active {
-		background: linear-gradient(165deg, rgba(244, 252, 254, 0.98) 0%, rgba(224, 244, 249, 0.96) 100%);
+		background: var(--cxk-surface-sub, #f0f8fb);
 	}
 
 	.thumb-wrap {
@@ -161,7 +161,7 @@
 		border-radius: 16rpx;
 		overflow: hidden;
 		flex-shrink: 0;
-		background-color: #EEF4F6;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	.thumb {
@@ -199,7 +199,7 @@
 	.name {
 		font-size: 32rpx;
 		font-weight: 700;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 		line-height: 1.3;
 	}
 
@@ -213,7 +213,7 @@
 		margin-top: 6rpx;
 		font-size: 22rpx;
 		font-style: italic;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.tag-row {
@@ -227,8 +227,9 @@
 	.zone-pill {
 		padding: 4rpx 14rpx;
 		font-size: 20rpx;
-		color: #486581;
-		background-color: #F0F4F8;
+		color: var(--cxk-text-sub, #3b5978);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		border-radius: 999rpx;
 	}
 
@@ -242,8 +243,8 @@
 	.group-pill {
 		padding: 4rpx 14rpx;
 		font-size: 20rpx;
-		color: #0E8C9E;
-		background-color: #E6F4F6;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		border-radius: 999rpx;
 	}
 
@@ -251,12 +252,13 @@
 		margin-top: 12rpx;
 		font-size: 24rpx;
 		line-height: 1.5;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
 	}
+
 	.grade-pill {
 		font-size: 18rpx;
 		font-weight: 700;
@@ -266,14 +268,14 @@
 
 	.grade-pill.orange {
 		color: #E85535;
-		background-color: #FFF0EC;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
 		border: 1px solid rgba(232, 85, 53, 0.3);
 	}
 
 	.grade-pill.cyan {
-		color: #087E8B;
-		background-color: #E8F7FA;
-		border: 1px solid rgba(8, 126, 139, 0.22);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1px solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		font-weight: 600;
 	}
 </style>

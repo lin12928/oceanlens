@@ -30,11 +30,6 @@
 						:poster="detail.bigImage || detail.image" controls autoplay loop :muted="videoMuted" show-mute-btn
 						object-fit="cover" @play="onVideoPlay" @error="onVideoError"></video>
 
-					<!-- 视频模式左下角轻巧原声开关（避开右上角切换胶囊与原生控件） -->
-					<view v-if="hasVideo && mediaMode === 'video'" class="video-audio" @click="toggleVideoMuted">
-						<text class="video-audio-text">{{ videoMuted ? '🔇 开启原声' : '🔊 原声' }}</text>
-					</view>
-
 					<!-- 图集模式 -->
 					<swiper v-else class="gallery-swiper" :current="currentImage" circular @change="onSwiperChange">
 						<swiper-item v-for="(img, index) in galleryImages" :key="index">
@@ -42,11 +37,6 @@
 								@error="onGalleryError(index)" @click="previewGallery(index)"></image>
 						</swiper-item>
 					</swiper>
-
-					<!-- 图集模式：左下角只留一枚不挡点击的缩放提示（真机 7.jpg：中央播放按钮挡物种身体） -->
-					<view v-if="mediaMode !== 'video'" class="zoom-hint">
-						<text class="zoom-hint-text">🔍 轻触全屏缩放 · {{ currentImage + 1 }}/{{ galleryImages.length }}</text>
-					</view>
 
 					<!-- 毛玻璃切换胶囊：只有存在专属短片时才露出「生态视频」 -->
 					<view class="mode-capsule" v-if="hasVideo">
@@ -58,15 +48,26 @@
 						</view>
 					</view>
 
+					<!-- 图集圆点：半透明深色胶囊包裹，安稳停在舞台内部底部，不与下方任何条带重叠 -->
 					<view class="gallery-dots" v-if="mediaMode !== 'video' && galleryImages.length > 1">
 						<view class="dot" v-for="(img, index) in galleryImages" :key="index"
 							:class="{ active: index === currentImage }"></view>
 					</view>
 				</view>
 
-				<!-- 开源实拍署名：与图片署名同样严谨（Wikimedia Commons / CC 许可） -->
-				<view class="video-credit" v-if="hasVideo && (detail.videoAuthor || detail.videoLicense)">
-					<text class="video-credit-text">📽️ 实拍影像：{{ detail.videoAuthor || 'Wikimedia Commons' }} · {{ detail.videoLicense || 'CC 开放许可' }}</text>
+				<!--
+					剧场信息条：原声开关 / 全屏预览按钮 / 图片或视频署名全部搬到这里。
+					它们原本绝对定位在舞台左下角，正好压住 <video> 原生播放按钮与进度时间，
+					现在改为贴着舞台底部的独立条带，宽度自适应、允许换行，永不吃掉原生控件。
+				-->
+				<view class="theater-meta-bar">
+					<view v-if="hasVideo && mediaMode === 'video'" class="video-audio-btn" @click="toggleVideoMuted">
+						<text class="video-audio-text">{{ videoMuted ? '🔇 开启原声' : '🔊 播放原声' }}</text>
+					</view>
+					<view v-else class="gallery-zoom-btn" @click="previewGallery(currentImage)">
+						<text class="gallery-zoom-text">🔍 点击图片全屏预览 ({{ currentImage + 1 }}/{{ galleryImages.length }})</text>
+					</view>
+					<text class="meta-credit" v-if="metaCredit">{{ metaCredit }}</text>
 				</view>
 
 				<!-- 缩略图：2~4 张等分铺满整行（真机 7.jpg 的右侧黑底空洞），>=5 张退回横向胶片 -->
@@ -107,7 +108,9 @@
 
 					<view class="latin-row" v-if="detail.latinName || detail.enName">
 						<text class="latin" v-if="detail.latinName">{{ detail.latinName }}</text>
-						<text class="en-name" v-if="detail.enName">{{ detail.enName }}</text>
+						<!-- 139 个物种的 enName 与拉丁学名完全相同（如藤壶 Balanus balanus），字母一个不差就只显示一次 -->
+						<text class="en-name"
+							v-if="detail.enName && detail.enName.trim().toLowerCase() !== String(detail.latinName || '').trim().toLowerCase()">{{ detail.enName }}</text>
 					</view>
 
 					<view class="nameplate-meta">
@@ -188,7 +191,7 @@
 			</view>
 
 			<!-- 7. 野外观察与接触安全提示 -->
-			<view class="safety-banner" v-if="safety" :style="{ backgroundColor: safety.bg, borderColor: safety.color }">
+			<view class="safety-banner" v-if="safety" :style="{ borderColor: safety.color }">
 				<view class="safety-head">
 					<view class="safety-mark" :style="{ backgroundColor: safety.color }">
 						<text class="safety-mark-text">!</text>
@@ -290,9 +293,20 @@
 					<text class="section-bar"></text>
 					<text>物种介绍</text>
 				</view>
-				<view class="paragraph" v-if="introText">
-					<text v-for="(part, index) in introParts" :key="'i' + index" :class="'hl-' + part.type">{{ part.text }}</text>
-				</view>
+				<template v-if="introText">
+					<view class="paragraph" v-for="(para, pIndex) in introParagraphs" :key="'ip' + pIndex">
+						<text v-for="(part, index) in para" :key="'i' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+					</view>
+					<!-- 科普正文第一张生态实拍：直接用图集第 2 张，封面图不再重复出现 -->
+					<view class="inline-figure-card" v-if="introFigure">
+						<image class="inline-figure-img" :src="introFigure.url" mode="aspectFill" lazy-load
+							@click="previewGallery(introFigure.index)"></image>
+						<view class="inline-figure-meta">
+							<text class="inline-figure-caption">{{ introFigure.caption }}</text>
+							<text class="inline-figure-credit" v-if="introFigure.credit">{{ introFigure.credit }}</text>
+						</view>
+					</view>
+				</template>
 				<rich-text v-else :nodes="detail.descriptionNodes"></rich-text>
 			</view>
 
@@ -301,8 +315,17 @@
 					<text class="section-bar"></text>
 					<text>形态特征</text>
 				</view>
-				<view class="paragraph">
-					<text v-for="(part, index) in morphologyParts" :key="'m' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+				<view class="paragraph" v-for="(para, pIndex) in morphologyParagraphs" :key="'mp' + pIndex">
+					<text v-for="(part, index) in para" :key="'m' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+				</view>
+				<!-- 形态细节实拍：只有图集凑够 3 张才穿插，2 张的物种不会与上方插图重复 -->
+				<view class="inline-figure-card" v-if="morphologyFigure">
+					<image class="inline-figure-img" :src="morphologyFigure.url" mode="aspectFill" lazy-load
+						@click="previewGallery(morphologyFigure.index)"></image>
+					<view class="inline-figure-meta">
+						<text class="inline-figure-caption">{{ morphologyFigure.caption }}</text>
+						<text class="inline-figure-credit" v-if="morphologyFigure.credit">{{ morphologyFigure.credit }}</text>
+					</view>
 				</view>
 			</view>
 
@@ -322,8 +345,8 @@
 					<text class="section-bar"></text>
 					<text>保护现状</text>
 				</view>
-				<view class="paragraph">
-					<text v-for="(part, index) in conservationParts" :key="'c' + index" :class="'hl-' + part.type">{{ part.text }}</text>
+				<view class="paragraph" v-for="(para, pIndex) in conservationParagraphs" :key="'cp' + pIndex">
+					<text v-for="(part, index) in para" :key="'c' + index" :class="'hl-' + part.type">{{ part.text }}</text>
 				</view>
 			</view>
 
@@ -489,6 +512,69 @@
 		}
 		if (buffer) parts.push({ text: buffer, type: current || 'normal' })
 		return parts
+	}
+
+	/**
+	 * 把一整块长正文切成手机上更好读的短段落。
+	 *
+	 * 起因：后端下发的简介里有一条段落长达 200 多字（宽吻海豚 265 字、藤壶 232 字），
+	 * 在宽度只有 375pt 的 6 寸屏上连成一大坨灰字，读者第一反应是直接划过去。
+	 * 这里不引入分词库、也不改后端数据，纯字符串处理：
+	 *   1. 先按换行切块，本来就有空行的地方尊重原有分段；
+	 *   2. 超过 125 字的块，在「第 60~125 字」之间找最靠后的中文句末标点（。！？）下手，
+	 *      最多切成 3 段，保证每段都停在一句话说完的地方，不会把"宽吻海豚"劈成两半；
+	 *   3. 切出来的尾巴少于 40 字就并回上一段，避免屏幕上出现孤零零一小行。
+	 */
+	const PARAGRAPH_MAX = 125
+	const PARAGRAPH_MIN = 60
+	const PARAGRAPH_TAIL = 40
+
+	function splitReadableParagraphs(text) {
+		const source = String(text || '').replace(/\r\n?/g, '\n')
+		const blocks = source.split(/\n+/).map((item) => item.trim()).filter(Boolean)
+		const paragraphs = []
+		blocks.forEach((block) => {
+			if (block.length <= PARAGRAPH_MAX) {
+				paragraphs.push(block)
+				return
+			}
+			// 先记下每个中文句末标点之后的位置，这些才是允许下刀的地方
+			const sentenceEnds = []
+			for (let i = 0; i < block.length; i++) {
+				const char = block[i]
+				if (char === '。' || char === '！' || char === '？') sentenceEnds.push(i + 1)
+			}
+			if (sentenceEnds.length < 2) {
+				// 连两个句号都没有，硬切只会切坏专有名词，原样保留
+				paragraphs.push(block)
+				return
+			}
+			const pieces = []
+			let start = 0
+			// pieces 最多攒 2 段，剩下的一律作为第 3 段收尾，所以总段数不超过 3
+			while (block.length - start > PARAGRAPH_MAX && pieces.length < 2) {
+				let cut = -1
+				sentenceEnds.forEach((end) => {
+					const size = end - start
+					if (size >= PARAGRAPH_MIN && size <= PARAGRAPH_MAX) cut = end
+				})
+				if (cut <= start) {
+					// 区间里没有句末（一长串数字或拉丁名），退到之后最近的一个句末，保证循环一定推进
+					const fallback = sentenceEnds.find((end) => end > start + PARAGRAPH_MIN)
+					if (!fallback) break
+					cut = fallback
+				}
+				pieces.push(block.slice(start, cut).trim())
+				start = cut
+			}
+			const rest = block.slice(start).trim()
+			if (rest) pieces.push(rest)
+			if (pieces.length > 1 && pieces[pieces.length - 1].length < PARAGRAPH_TAIL) {
+				pieces[pieces.length - 2] = pieces[pieces.length - 2] + pieces.pop()
+			}
+			pieces.forEach((piece) => paragraphs.push(piece))
+		})
+		return paragraphs
 	}
 
 	/** IUCN 七个等级（从轻到重），用于横向游标尺 */
@@ -729,15 +815,44 @@
 			introText() {
 				return (this.detail && this.detail.intro) || ''
 			},
-			/** 介绍/形态/保护现状的着色片段：数字亮青、保护等级琥珀、危险词朱红 */
-			introParts() {
-				return highlightKeyPhrases(this.introText)
+			/** 介绍/形态/保护现状：先智能分段，再逐段做关键词着色（数字亮青、保护等级琥珀、危险词朱红） */
+			introParagraphs() {
+				return splitReadableParagraphs(this.introText).map((para) => highlightKeyPhrases(para))
 			},
-			morphologyParts() {
-				return highlightKeyPhrases((this.detail && this.detail.morphology) || '')
+			morphologyParagraphs() {
+				return splitReadableParagraphs((this.detail && this.detail.morphology) || '').map((para) => highlightKeyPhrases(para))
 			},
-			conservationParts() {
-				return highlightKeyPhrases((this.detail && this.detail.conservation) || '')
+			conservationParagraphs() {
+				return splitReadableParagraphs((this.detail && this.detail.conservation) || '').map((para) => highlightKeyPhrases(para))
+			},
+			/** 简介里穿插的生态实拍：取图集第 2 张（第 1 张是封面），少于 2 张整块不渲染 */
+			introFigure() {
+				const name = (this.detail && this.detail.name) || '本物种'
+				return this.buildInlineFigure(1, '📸 ' + name + ' · 生态近观实拍（点击放大）')
+			},
+			/** 形态特征里穿插的细节实拍：取图集第 3 张，只有 2 张图的物种跳过，绝不与简介重复 */
+			morphologyFigure() {
+				return this.buildInlineFigure(2, '🔎 形态特征细节实拍 · 点击全屏查看')
+			},
+			/**
+			 * 剧场信息条右侧的署名。
+			 * 视频只认自己的 videoAuthor / videoLicense；图集则取当前这一张的摄影署名。
+			 * 旧写法没判断 mediaMode，视频模式下会把图片作者挂到视频下面，属于张冠李戴。
+			 */
+			metaCredit() {
+				const detail = this.detail
+				if (!detail) return ''
+				if (this.hasVideo && this.mediaMode === 'video') {
+					if (!detail.videoAuthor && !detail.videoLicense) return ''
+					return '🎬 实拍影像：' + (detail.videoAuthor || 'Wikimedia Commons') +
+						(detail.videoLicense ? ' · ' + detail.videoLicense : '')
+				}
+				const current = this.galleryImages[this.currentImage]
+				if (!current) return ''
+				const author = current.author && current.author !== '未标注' ? current.author : ''
+				const license = current.license && current.license !== '未标注' ? current.license : ''
+				if (!author && !license) return ''
+				return '📷 ' + (author || 'Wikimedia Commons') + (license ? ' · ' + license : '')
 			},
 			summaryParts() {
 				return highlightKeyPhrases((this.detail && this.detail.summary) || '')
@@ -779,6 +894,22 @@
 		onLoad(options) {
 			const id = (options && options.id) || 1
 			this.loadDetail(id)
+			// #ifdef H5
+			/*
+			 * H5 端的滚动兜底。
+			 * App.vue 给 html/body 设了 overflow-x: hidden，按 CSS 规范另一轴会自动变成 auto，
+			 * 于是 body 成了真正的滚动容器，uni-app 的 onPageScroll 在 H5 下不会触发。
+			 * 这里补一个原生 scroll 监听，让"滚过剧场 → 导航落成实心 + 标题渐显"在两端一致。
+			 */
+			this._scrollHandler = () => {
+				const top = window.pageYOffset || document.body.scrollTop ||
+					(document.documentElement && document.documentElement.scrollTop) || 0
+				const next = top > 120
+				if (next !== this.scrolled) this.scrolled = next
+			}
+			window.addEventListener('scroll', this._scrollHandler, { passive: true })
+			this._scrollHandler()
+			// #endif
 		},
 		onShow() {
 			// 从登录页返回后，收藏状态可能已经可以显示了
@@ -788,8 +919,20 @@
 			// 切走页面立即停播，避免语音讲解在后台继续响
 			stop()
 		},
+		onPageScroll(event) {
+			// 滚过剧场就落成实心导航并渐显标题；只在状态真的翻转时赋值，避免每帧都触发视图层同步
+			const next = ((event && event.scrollTop) || 0) > 120
+			if (next !== this.scrolled) this.scrolled = next
+		},
 		onUnload() {
 			stop()
+			// #ifdef H5
+			// 页面销毁必须摘掉监听，否则来回进出详情页会累积多个 scroll 回调
+			if (this._scrollHandler) {
+				window.removeEventListener('scroll', this._scrollHandler)
+				this._scrollHandler = null
+			}
+			// #endif
 		},
 		methods: {
 			pad(n) {
@@ -996,6 +1139,23 @@
 				})
 			},
 			// #endif
+			/**
+			 * 内联插图统一入口。
+			 * index 从 1 开始是有意的：0 号是剧场封面，正文里再放一次就是浪费一屏。
+			 * 图集张数不够、或该位置没有可用地址时返回 null，模板那边整块不渲染。
+			 */
+			buildInlineFigure(index, caption) {
+				const list = this.galleryImages
+				if (!Array.isArray(list) || index < 1 || list.length <= index) return null
+				const image = list[index]
+				if (!image || !image.url) return null
+				const author = image.author && image.author !== '未标注' ? image.author : ''
+				const license = image.license && image.license !== '未标注' ? image.license : ''
+				const credit = (author || license)
+					? '📷 ' + (author || 'Wikimedia Commons') + (license ? ' · ' + license : '')
+					: ''
+				return { index: index, url: image.url, caption: caption, credit: credit }
+			},
 			/** 展示图全屏预览：多图可左右切换，从点击的那张开始 */
 			previewGallery(index) {
 				const urls = this.galleryImages.map((item) => item.url).filter(Boolean)
@@ -1012,7 +1172,9 @@
 <style scoped>
 	.detail-content {
 		min-height: 100vh;
-		background-color: #F4F7F9;
+		/* 底色交给 App.vue 的 [data-texture] 海洋纹理层，这里必须透明，否则整块把它盖死 */
+		background: transparent;
+		background-color: transparent;
 		/* 手机浏览器底部工具栏会盖住最后一张卡片，这里留出安全垫 */
 		padding-bottom: calc(96rpx + env(safe-area-inset-bottom));
 	}
@@ -1024,11 +1186,17 @@
 		left: 0;
 		right: 0;
 		z-index: 99;
-		/* 与剧场同色系的深海毛玻璃，避免灰蓝硬块与下方割裂（真机 7.jpg） */
-		background-color: rgba(7, 30, 46, 0.92);
+		/* 未滚动时是半透明深海磨砂：导航浮在页面底色之上，白字必须有这层底才看得见 */
+		background-color: rgba(7, 30, 46, 0.86);
 		backdrop-filter: blur(14px);
-		border-bottom: 1rpx solid rgba(111, 211, 227, 0.16);
-		transition: background-color 0.2s ease;
+		border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+		transition: background-color 0.2s ease, border-color 0.2s ease;
+	}
+
+	/* 滚过剧场大图后落成实心的主题导航底色，文字同步换成主题色 */
+	.custom-nav.is-immersive {
+		background-color: var(--cxk-nav-bg, #f3f9fc);
+		border-bottom-color: var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.nav-bar {
@@ -1046,8 +1214,13 @@
 
 	.nav-back {
 		font-size: 46rpx;
+		/* 透明态导航压在深色剧场上，只能是白字 */
 		color: #FFFFFF;
 		line-height: 1;
+	}
+
+	.custom-nav.is-immersive .nav-back {
+		color: var(--cxk-nav-text, #0f2942);
 	}
 
 	.nav-title {
@@ -1059,6 +1232,10 @@
 		/* 未滚动时头部有大图，标题先弱化；滚过大图再渐显 */
 		opacity: 0;
 		transition: opacity 0.2s ease;
+	}
+
+	.custom-nav.is-immersive .nav-title {
+		color: var(--cxk-nav-text, #0f2942);
 	}
 
 	.nav-title.visible {
@@ -1129,12 +1306,19 @@
 
 	.gallery-dots {
 		position: absolute;
-		bottom: 24rpx;
-		left: 0;
-		right: 0;
+		bottom: 18rpx;
+		left: 50%;
+		transform: translateX(-50%);
 		display: flex;
+		align-items: center;
 		justify-content: center;
 		gap: 10rpx;
+		padding: 8rpx 18rpx;
+		border-radius: 999rpx;
+		/* 深色半透明胶囊打底：下面这张既是亮沙滩也是深海黑，圆点都不会糊掉 */
+		background-color: rgba(7, 30, 46, 0.42);
+		border: 1rpx solid rgba(255, 255, 255, 0.22);
+		backdrop-filter: blur(8rpx);
 	}
 
 	.dot {
@@ -1173,14 +1357,65 @@
 		box-shadow: 0 0 18rpx rgba(111, 211, 227, 0.65);
 	}
 
+	/* ==================== 剧场信息条（替代原来的悬浮按钮与署名） ==================== */
+	.theater-meta-bar {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 12rpx 20rpx;
+		padding: 16rpx 24rpx;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border-top: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+	}
+
+	.video-audio-btn,
+	.gallery-zoom-btn {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		padding: 8rpx 20rpx;
+		border-radius: 999rpx;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+	}
+
+	.video-audio-btn:active,
+	.gallery-zoom-btn:active {
+		opacity: 0.82;
+	}
+
+	.video-audio-text,
+	.gallery-zoom-text {
+		font-size: 21rpx;
+		font-weight: 600;
+		color: var(--cxk-accent, #0e7490);
+		white-space: nowrap;
+	}
+
+	.meta-credit {
+		flex: 1;
+		min-width: 0;
+		font-size: 19rpx;
+		line-height: 1.5;
+		text-align: right;
+		background-color: var(--cxk-text-muted, #647d96);
+		/* 作者与协议可能很长，允许换行，绝不裁掉半截 */
+		word-break: break-word;
+	}
+
 	/* ==================== 暗色流光铭牌 ==================== */
 	.nameplate {
 		position: relative;
-		margin-top: -28rpx;
+		/* 原来的 margin-top: -28rpx 会向上顶进剧场，把视频原生进度栏、图集底部圆点
+		   各吃掉半截。改成正常间距 + 四角圆角，改用留白做层次而不是负边距。 */
+		margin: 18rpx 22rpx 0;
 		padding: 30rpx 26rpx 26rpx;
-		border-radius: 28rpx 28rpx 0 0;
-		background: linear-gradient(160deg, #0A2438 0%, #0C4A60 62%, #0E8C9E 100%);
+		border-radius: 24rpx;
+		background: var(--cxk-hero-card, linear-gradient(155deg, rgba(13, 59, 102, 0.96) 0%, rgba(14, 116, 144, 0.93) 100%));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		overflow: hidden;
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.nameplate-glow {
@@ -1297,7 +1532,7 @@
 	.action-bar {
 		display: flex;
 		align-items: center;
-		background-color: #FFFFFF;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
 		padding: 20rpx 24rpx;
 		gap: 16rpx;
 	}
@@ -1310,7 +1545,8 @@
 		gap: 8rpx;
 		height: 76rpx;
 		border-radius: 999rpx;
-		background-color: #F4F7F9;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.action-item.ai {
@@ -1336,7 +1572,7 @@
 
 	.action-text {
 		font-size: 26rpx;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.action-text.active {
@@ -1344,13 +1580,18 @@
 		font-weight: 600;
 	}
 
-	/* 安全横幅 */
+	/* 安全横幅：安全色只留在左侧粗边、标签与感叹号上，
+	   底色交给主题变量，这样深渊暗夜模式下不会出现一整块刺眼的浅色补丁 */
 	.safety-banner {
-		margin: 20rpx 20rpx 0;
+		margin: 20rpx 22rpx 0;
 		padding: 22rpx 24rpx;
 		border-radius: 18rpx;
 		border-left-width: 8rpx;
 		border-left-style: solid;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border-top: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		border-right: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.safety-head {
@@ -1384,7 +1625,7 @@
 		margin-top: 10rpx;
 		font-size: 23rpx;
 		line-height: 1.7;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	/* 通用区块 */
@@ -1392,9 +1633,9 @@
 		margin: 28rpx 22rpx 0;
 		padding: 26rpx;
 		border-radius: 22rpx;
-		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.16);
-		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.section-title {
@@ -1403,7 +1644,7 @@
 		gap: 12rpx;
 		font-size: 30rpx;
 		font-weight: 700;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 		margin-bottom: 18rpx;
 	}
 
@@ -1418,8 +1659,8 @@
 		margin-left: auto;
 		font-size: 18rpx;
 		font-weight: 500;
-		color: #0E8C9E;
-		background-color: #E6F4F6;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		padding: 4rpx 12rpx;
 		border-radius: 999rpx;
 	}
@@ -1464,12 +1705,12 @@
 	.iucn-code {
 		font-size: 20rpx;
 		font-weight: 700;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.iucn-name {
 		font-size: 18rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.iucn-cursor {
@@ -1501,7 +1742,7 @@
 
 	.stat-cell {
 		padding: 18rpx 10rpx;
-		background-color: #F7FAFC;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
 		border-radius: 16rpx;
 		text-align: center;
 	}
@@ -1509,14 +1750,14 @@
 	.stat-value {
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 		line-height: 1.35;
 	}
 
 	.stat-label {
 		margin-top: 8rpx;
 		font-size: 20rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	/* 水深剖面 */
@@ -1585,7 +1826,7 @@
 		margin-top: 14rpx;
 		font-size: 22rpx;
 		line-height: 1.6;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	/* 分类阶元链 */
@@ -1606,23 +1847,24 @@
 		flex-direction: column;
 		padding: 10rpx 18rpx;
 		border-radius: 14rpx;
-		background-color: #F4F7F9;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.taxon-rank {
 		font-size: 17rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.taxon-name {
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.taxon-arrow {
 		font-size: 26rpx;
-		color: #B0C0CE;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	/* 辨认特征对比卡 */
@@ -1635,8 +1877,8 @@
 	.tip-card {
 		padding: 18rpx;
 		border-radius: 16rpx;
-		background: linear-gradient(135deg, #FFF8EC 0%, #FFFDF8 100%);
-		border: 1rpx solid #FAE2B8;
+		background: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.tip-head {
@@ -1656,7 +1898,7 @@
 	.tip-tag {
 		font-size: 18rpx;
 		color: #B54708;
-		background-color: #FFEFC7;
+		background-color: rgba(247, 144, 9, 0.14);
 		padding: 3rpx 12rpx;
 		border-radius: 999rpx;
 	}
@@ -1664,13 +1906,55 @@
 	.tip-text {
 		font-size: 24rpx;
 		line-height: 1.7;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
+	/* 正文段落：智能分段后一段一个 view，段间距保证手机上不糊成一片 */
 	.paragraph {
 		font-size: 26rpx;
 		line-height: 1.8;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
+		margin-bottom: 16rpx;
+	}
+
+	.paragraph:last-child {
+		margin-bottom: 0;
+	}
+
+	/* 正文里穿插的生态实拍卡：和文字同宽，圆角 + 图注 + 摄影署名 */
+	.inline-figure-card {
+		margin: 20rpx 0 4rpx;
+		border-radius: 18rpx;
+		overflow: hidden;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+	}
+
+	.inline-figure-img {
+		display: block;
+		width: 100%;
+		height: 340rpx;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
+	}
+
+	.inline-figure-meta {
+		display: flex;
+		flex-direction: column;
+		gap: 4rpx;
+		padding: 12rpx 16rpx 14rpx;
+	}
+
+	.inline-figure-caption {
+		font-size: 21rpx;
+		font-weight: 600;
+		line-height: 1.5;
+		color: var(--cxk-text-main, #0f2942);
+	}
+
+	.inline-figure-credit {
+		font-size: 18rpx;
+		line-height: 1.5;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.habit-row {
@@ -1683,7 +1967,7 @@
 		width: 96rpx;
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 		flex-shrink: 0;
 	}
 
@@ -1691,12 +1975,13 @@
 		flex: 1;
 		font-size: 24rpx;
 		line-height: 1.6;
-		color: #486581;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
-	/* 冷知识流光卡 */
+	/* 冷知识流光卡：保留深海渐变的仪式感，边框与投影跟主题走 */
 	.facts-section {
-		background: linear-gradient(160deg, #0A2438 0%, #0C4A60 100%);
+		background: var(--cxk-hero-card, linear-gradient(155deg, rgba(13, 59, 102, 0.96) 0%, rgba(14, 116, 144, 0.93) 100%));
+		border-color: var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.facts-section .section-title {
@@ -1756,20 +2041,20 @@
 		width: 190rpx;
 		height: 150rpx;
 		border-radius: 16rpx;
-		background-color: #EEF4F6;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	.similar-name {
 		margin-top: 10rpx;
 		font-size: 24rpx;
 		font-weight: 600;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.similar-latin {
 		font-size: 20rpx;
 		font-style: italic;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1786,8 +2071,8 @@
 	.credit-badge {
 		font-size: 16rpx;
 		font-weight: 700;
-		color: #0E8C9E;
-		background-color: #E6F4F6;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		padding: 2rpx 10rpx;
 		border-radius: 6rpx;
 	}
@@ -1795,23 +2080,24 @@
 	.credit-text {
 		font-size: 20rpx;
 		line-height: 1.6;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.page-sign {
 		margin-top: 24rpx;
 		text-align: center;
 		font-size: 20rpx;
-		color: #B0C0CE;
+		color: var(--cxk-text-muted, #647d96);
 	}
+
 	/* ================= 核心体征巨字焦点带 ================= */
 	.kpi-board {
 		margin: 22rpx 22rpx 0;
 		padding: 24rpx 22rpx 20rpx;
 		border-radius: 22rpx;
-		background: linear-gradient(165deg, rgba(255, 255, 255, 0.97) 0%, rgba(228, 246, 251, 0.95) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.18);
-		box-shadow: 0 14rpx 32rpx rgba(7, 42, 64, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.kpi-grid {
@@ -1826,8 +2112,8 @@
 		gap: 4rpx;
 		padding: 18rpx 16rpx;
 		border-radius: 16rpx;
-		background: rgba(255, 255, 255, 0.72);
-		border: 1rpx solid rgba(14, 140, 158, 0.12);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.kpi-icon {
@@ -1838,13 +2124,13 @@
 		font-size: 34rpx;
 		font-weight: 700;
 		line-height: 1.3;
-		color: #086778;
+		color: var(--cxk-accent, #0e7490);
 		word-break: break-all;
 	}
 
 	.kpi-label {
 		font-size: 20rpx;
-		color: #7C93A5;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.kpi-quick {
@@ -1853,7 +2139,7 @@
 		gap: 20rpx;
 		margin-top: 16rpx;
 		padding-top: 16rpx;
-		border-top: 1rpx dashed rgba(14, 140, 158, 0.24);
+		border-top: 1rpx dashed var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.quick-item {
@@ -1869,14 +2155,14 @@
 
 	.quick-label {
 		font-size: 20rpx;
-		color: #7C93A5;
+		color: var(--cxk-text-muted, #647d96);
 		flex-shrink: 0;
 	}
 
 	.quick-value {
 		font-size: 22rpx;
 		font-weight: 600;
-		color: #17505E;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	/* ================= 一句话高光导读 ================= */
@@ -1886,9 +2172,9 @@
 		padding: 26rpx 26rpx 26rpx 34rpx;
 		border-radius: 20rpx;
 		overflow: hidden;
-		background: linear-gradient(150deg, rgba(226, 246, 251, 0.96) 0%, rgba(243, 252, 254, 0.96) 100%);
-		border: 1rpx solid rgba(14, 140, 158, 0.14);
-		box-shadow: 0 10rpx 26rpx rgba(7, 42, 64, 0.06);
+		background: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	/* 左侧青蓝渐变竖条 */
@@ -1905,7 +2191,8 @@
 	.spotlight-quote {
 		font-size: 44rpx;
 		line-height: 1;
-		color: rgba(14, 140, 158, 0.32);
+		color: var(--cxk-accent, #0e7490);
+		opacity: 0.34;
 	}
 
 	.spotlight-text {
@@ -1914,7 +2201,7 @@
 		font-size: 30rpx;
 		font-weight: 600;
 		line-height: 1.72;
-		color: #0B3D48;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	/* ================= 3 秒辨认焦点卡 ================= */
@@ -1922,8 +2209,8 @@
 		margin-left: auto;
 		font-size: 20rpx;
 		font-weight: 500;
-		color: #0E8C9E;
-		background-color: rgba(14, 140, 158, 0.1);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		padding: 4rpx 14rpx;
 		border-radius: 999rpx;
 	}
@@ -1967,7 +2254,8 @@
 		width: 100%;
 		padding: 24rpx 26rpx 34rpx;
 		border-radius: 28rpx 28rpx 0 0;
-		background: linear-gradient(170deg, #F7FCFD 0%, #E5F5F9 100%);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border-top: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.share-head {
@@ -1980,12 +2268,12 @@
 	.share-title {
 		font-size: 30rpx;
 		font-weight: 700;
-		color: #0A2438;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.share-close {
 		font-size: 28rpx;
-		color: #7C93A5;
+		color: var(--cxk-text-muted, #647d96);
 		padding: 0 8rpx;
 	}
 
@@ -2073,8 +2361,8 @@
 		margin-top: 16rpx;
 		padding: 16rpx 18rpx;
 		border-radius: 16rpx;
-		background-color: rgba(255, 255, 255, 0.78);
-		border: 1rpx solid rgba(14, 140, 158, 0.14);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.fact-mark {
@@ -2085,14 +2373,14 @@
 		flex: 1;
 		font-size: 22rpx;
 		line-height: 1.6;
-		color: #3E6B78;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.card-sign {
 		margin-top: 14rpx;
 		text-align: center;
 		font-size: 19rpx;
-		color: #8FA6B6;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.share-actions {
@@ -2113,9 +2401,9 @@
 	}
 
 	.share-btn.ghost {
-		color: #0E8C9E;
-		background-color: rgba(255, 255, 255, 0.9);
-		border: 1rpx solid rgba(14, 140, 158, 0.28);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 	}
 
 	.share-btn.primary {
@@ -2123,23 +2411,6 @@
 		background: linear-gradient(135deg, #0E8C9E 0%, #1A4B5C 100%);
 		box-shadow: 0 10rpx 24rpx rgba(14, 140, 158, 0.3);
 	}
-	/* 图集左下角缩放提示：pointer-events: none 保证不挡点击 */
-	.zoom-hint {
-		position: absolute;
-		left: 20rpx;
-		bottom: 20rpx;
-		padding: 6rpx 16rpx;
-		border-radius: 999rpx;
-		background-color: rgba(7, 30, 46, 0.45);
-		border: 1rpx solid rgba(255, 255, 255, 0.22);
-		pointer-events: none;
-	}
-
-	.zoom-hint-text {
-		font-size: 19rpx;
-		color: rgba(255, 255, 255, 0.92);
-	}
-
 	/* 2~4 张：等分铺满整行，右侧不留黑底空洞 */
 	.film-grid {
 		display: flex;
@@ -2215,8 +2486,10 @@
 	}
 
 	/* ================= 关键短语着色（颜色即优先级） ================= */
+	/* 数字用主题高亮底色，等于"铅笔划重点"，比单纯换字色更像讲义 */
 	.hl-num {
-		color: #087E8B;
+		background: var(--cxk-highlight-bg, linear-gradient(transparent 58%, rgba(56, 189, 248, 0.24) 58%));
+		color: var(--cxk-highlight-color, #0b4f6c);
 		font-weight: 700;
 	}
 
@@ -2230,13 +2503,22 @@
 		font-weight: 700;
 	}
 
+	/* 深渊夜览：这两档红橙压在深蓝底上会发闷，提亮两级保证"警告必须一眼看见" */
+	[data-texture="abyss"] .hl-protect {
+		color: #FFB067;
+	}
+
+	[data-texture="abyss"] .hl-warn {
+		color: #FF8C80;
+	}
+
 	/* 分享弹层专属直达链接栏 */
 	.share-link-box {
 		margin-top: 16rpx;
 		padding: 16rpx 20rpx;
 		border-radius: 16rpx;
-		background: linear-gradient(135deg, #EBF7FA 0%, #DFF1F6 100%);
-		border: 1rpx solid rgba(14, 140, 158, 0.24);
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.share-link-head {
@@ -2249,13 +2531,13 @@
 	.share-link-tag {
 		font-size: 22rpx;
 		font-weight: 700;
-		color: #087E8B;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.share-link-copy-hint {
 		font-size: 20rpx;
-		color: #0E8C9E;
-		background-color: rgba(255, 255, 255, 0.78);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-chip-bg, rgba(255, 255, 255, 0.9));
 		padding: 2rpx 12rpx;
 		border-radius: 999rpx;
 	}
@@ -2263,33 +2545,8 @@
 	.share-link-url {
 		display: block;
 		font-size: 21rpx;
-		color: #14304A;
+		color: var(--cxk-text-sub, #3b5978);
 		word-break: break-all;
 		line-height: 1.45;
-	}
-	.video-audio {
-		position: absolute;
-		left: 20rpx;
-		bottom: 20rpx;
-		padding: 8rpx 18rpx;
-		border-radius: 999rpx;
-		background-color: rgba(7, 30, 46, 0.55);
-		border: 1rpx solid rgba(111, 211, 227, 0.5);
-	}
-
-	.video-audio-text {
-		font-size: 20rpx;
-		font-weight: 600;
-		color: #FFFFFF;
-	}
-
-	.video-credit {
-		padding: 10rpx 24rpx 12rpx;
-		background-color: #071E2E;
-	}
-
-	.video-credit-text {
-		font-size: 18rpx;
-		color: rgba(200, 236, 243, 0.6);
 	}
 </style>

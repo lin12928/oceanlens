@@ -202,6 +202,7 @@
 				<video class="modal-video" :src="activeVideo.videoUrl" :poster="activeVideo.cover" controls autoplay loop
 					:muted="modalMuted" object-fit="cover" @error="onModalVideoError"></video>
 				<view class="modal-foot">
+					<!-- 署名单独占一行：作者名常常长达三四十字，和按钮挤一行必然被截断 -->
 					<view class="modal-source" v-if="activeVideo.videoAuthor || activeVideo.videoLicense">
 						<text class="modal-source-text">📽️ {{ activeVideo.videoAuthor || 'Wikimedia Commons' }} · {{ activeVideo.videoLicense || 'CC 开放许可' }}</text>
 					</view>
@@ -210,7 +211,7 @@
 							<text class="modal-mute-text">{{ modalMuted ? '🔇 开启声音' : '🔊 已开声音' }}</text>
 						</view>
 						<!-- 点语音解说时先把视频静音，避免两路声音打架 -->
-						<view @click="muteForTts">
+						<view class="modal-tts" @click="muteForTts">
 							<TtsButton v-if="activeVideo.readText" :tts-id="'feed-' + activeVideo.id" :text="activeVideo.readText"
 								label="语音解说" compact></TtsButton>
 						</view>
@@ -652,7 +653,9 @@
 		min-height: 100vh;
 		/* 手机浏览器底部工具栏遮挡兜底 */
 		padding-bottom: calc(80rpx + env(safe-area-inset-bottom));
-		background: linear-gradient(180deg, #EAF3F6 0%, #F4F8FA 46%, #EDF3F6 100%);
+		/* 大块灰白渐变会整片盖住 App.vue 的海水纹理，这里交还给主题层 */
+		background: transparent;
+		background-color: transparent;
 	}
 
 	/* ================= 深海焦散背景 ================= */
@@ -706,7 +709,7 @@
 		height: 300rpx;
 		background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0rpx, rgba(255, 255, 255, 0.5) 2rpx,
 				transparent 2rpx, transparent 26rpx);
-		opacity: 0.28;
+		opacity: 0.18;
 		transform: rotate(-3deg);
 	}
 
@@ -718,21 +721,25 @@
 		overflow: hidden;
 		padding-bottom: 10rpx;
 		border-radius: 0 0 32rpx 32rpx;
-		/* 兜底渐变：没有主题插画时也必须有海的气质 */
-		background: linear-gradient(180deg, #06202F 0%, #0C4A60 62%, #EAF3F6 100%);
+		/* 兜底渐变：没有主题插画时也必须有海的气质，底部一律渐隐到主题页色 */
+		background: linear-gradient(180deg, #06202F 0%, #0C4A60 62%, var(--cxk-page-bg, #eef7fa) 100%);
 	}
 
-	/* 三套主题各自的兜底渐变 */
+	/*
+	 * 三套主题各自的兜底渐变。
+	 * 底部原本写死亮白（caustics 的 #EAF3F6、abyss 的 #E7F1F4），
+	 * 在深渊夜览下会在顶栏底部拉出一条刺眼的白痕，所以统一渐隐到 --cxk-page-bg。
+	 */
 	.bili-skin-header.skin-caustics {
-		background: linear-gradient(180deg, #06202F 0%, #0C4A60 58%, #0E8C9E 82%, #EAF3F6 100%);
+		background: linear-gradient(180deg, #06202F 0%, #0C4A60 58%, #0E8C9E 82%, var(--cxk-page-bg, #eef7fa) 100%);
 	}
 
 	.bili-skin-header.skin-pearl {
-		background: linear-gradient(180deg, #123A4A 0%, #2E7C8C 55%, #A9D7DF 82%, #EFF8FA 100%);
+		background: linear-gradient(180deg, #123A4A 0%, #2E7C8C 55%, #A9D7DF 82%, var(--cxk-page-bg, #eef7fa) 100%);
 	}
 
 	.bili-skin-header.skin-abyss {
-		background: linear-gradient(180deg, #020A12 0%, #06202F 55%, #0A2438 82%, #E7F1F4 100%);
+		background: linear-gradient(180deg, #020A12 0%, #06202F 55%, #0A2438 82%, var(--cxk-page-bg, #eef7fa) 100%);
 	}
 
 	.skin-bg-img {
@@ -743,14 +750,15 @@
 		height: 100%;
 	}
 
-	/* 底部柔和渐变遮罩，衔接到下方内容流，消除生硬切割线 */
+	/* 底部柔和渐变遮罩，衔接到下方内容流，消除生硬切割线；
+	   最后一档必须是主题页色而不是写死浅灰，否则深色主题下会泛白 */
 	.skin-veil {
 		position: absolute;
 		left: 0;
 		right: 0;
 		top: 0;
 		bottom: 0;
-		background: linear-gradient(180deg, rgba(3, 14, 22, 0.34) 0%, rgba(3, 14, 22, 0.12) 46%, rgba(234, 243, 246, 0.96) 100%);
+		background: linear-gradient(180deg, rgba(3, 14, 22, 0.34) 0%, rgba(3, 14, 22, 0.12) 46%, var(--cxk-page-bg, #eef7fa) 100%);
 	}
 
 	.skin-content {
@@ -773,8 +781,8 @@
 		height: 82rpx;
 		padding: 0 24rpx;
 		border-radius: 999rpx;
-		background-color: rgba(255, 255, 255, 0.96);
-		border: 1px solid rgba(255, 255, 255, 0.7);
+		background-color: var(--cxk-input-bg, #f4f9fc);
+		border: 1px solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		box-shadow: 0 12rpx 30rpx rgba(3, 14, 22, 0.22);
 	}
 
@@ -814,11 +822,11 @@
 		flex: 1;
 		height: 84rpx;
 		font-size: 25rpx;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.search-ph {
-		color: #8FA6B6;
+		color: var(--cxk-text-muted, #647d96);
 		font-size: 24rpx;
 	}
 
@@ -849,7 +857,9 @@
 		white-space: nowrap;
 	}
 
-	/* B站式频道：悬浮在皮肤上的纯文字标签，选中加粗放大 + 短下划线 */
+	/* B站式频道：悬浮在皮肤上的纯文字标签，选中加粗放大 + 短下划线。
+	   文字固定白色（皮肤顶栏背后永远是深色插画 + 暗色蒙版），
+	   加一层深色投影，避免顶栏下缘渐浅时"综合推荐"之类被背景吃掉。 */
 	.channel-chip {
 		position: relative;
 		display: inline-flex;
@@ -860,6 +870,7 @@
 		margin-right: 6rpx;
 		font-size: 27rpx;
 		color: rgba(255, 255, 255, 0.82);
+		text-shadow: 0 2rpx 10rpx rgba(3, 14, 22, 0.55);
 	}
 
 	.channel-chip.active {
@@ -917,11 +928,12 @@
 		background: linear-gradient(110deg, rgba(7, 30, 46, 0.72) 0%, rgba(7, 30, 46, 0.08) 100%);
 	}
 
+	/* 文字整体上抬：原来 bottom: 28rpx，正好压住 swiper 自带的指示圆点 */
 	.banner-text {
 		position: absolute;
 		left: 28rpx;
 		right: 28rpx;
-		bottom: 28rpx;
+		bottom: 54rpx;
 	}
 
 	.banner-title {
@@ -947,13 +959,13 @@
 	.section-title {
 		font-size: 34rpx;
 		font-weight: 700;
-		color: #0A2438;
+		color: var(--cxk-text-main, #0f2942);
 		letter-spacing: 1rpx;
 	}
 
 	.section-more {
 		font-size: 21rpx;
-		color: #0E8C9E;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.biome-scroll {
@@ -1025,6 +1037,8 @@
 		height: 380rpx;
 		border-radius: 26rpx;
 		overflow: hidden;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		box-shadow: 0 16rpx 38rpx rgba(7, 42, 64, 0.2);
 	}
 
@@ -1129,9 +1143,9 @@
 		margin-bottom: 24rpx;
 		border-radius: 22rpx;
 		overflow: hidden;
-		background: linear-gradient(165deg, rgba(255, 255, 255, 0.96) 0%, rgba(236, 248, 251, 0.95) 58%, rgba(222, 242, 248, 0.92) 100%);
-		border: 1px solid rgba(14, 140, 158, 0.16);
-		box-shadow: 0 12rpx 30rpx rgba(7, 42, 64, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
 	}
 
 	.cover-img {
@@ -1266,7 +1280,7 @@
 	.species-cover {
 		position: relative;
 		height: 210rpx;
-		background-color: #E6F4F6;
+		background-color: var(--cxk-skeleton-bg, #e2eef4);
 	}
 
 	.species-cover .cover-img {
@@ -1294,7 +1308,7 @@
 		font-size: 26rpx;
 		font-weight: 700;
 		line-height: 1.45;
-		color: #102A43;
+		color: var(--cxk-text-main, #0f2942);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
@@ -1304,13 +1318,13 @@
 	.card-latin {
 		font-size: 19rpx;
 		font-style: italic;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.card-sub {
 		font-size: 21rpx;
 		line-height: 1.55;
-		color: #6B7C93;
+		color: var(--cxk-text-sub, #3b5978);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
@@ -1326,8 +1340,8 @@
 
 	.pill {
 		font-size: 17rpx;
-		color: #0E8C9E;
-		background-color: #E6F4F6;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		padding: 2rpx 10rpx;
 		border-radius: 999rpx;
 	}
@@ -1336,7 +1350,7 @@
 		padding: 40rpx 0 20rpx;
 		text-align: center;
 		font-size: 22rpx;
-		color: #829AB1;
+		color: var(--cxk-text-muted, #647d96);
 	}
 
 	.refresh-fab {
@@ -1429,10 +1443,15 @@
 		background-color: #000000;
 	}
 
+	/*
+	 * 弹层底部：纵向排列。
+	 * 原来是「署名 + 声音开关 + 语音解说 + 查看详情」挤在一行 justify-content: space-between，
+	 * 6.1 寸窄屏上署名被压成两三个字一行。现在署名独占一行，按钮另起一行横向舒展。
+	 */
 	.modal-foot {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
+		flex-direction: column;
+		align-items: stretch;
 		gap: 14rpx;
 		padding: 18rpx 22rpx 22rpx;
 	}
@@ -1443,6 +1462,7 @@
 		color: #6FD3E3;
 	}
 	/* ============ 四类卡差异化微色调（海盐冰青体系） ============ */
+	/* 视频卡保留深色（画面本身是暗的，浅底会让封面像贴纸），只把描边接到主题上 */
 	.feed-card.card-video {
 		background: linear-gradient(180deg, #0D2E42 0%, #081F2E 100%);
 		border-color: rgba(111, 211, 227, 0.24);
@@ -1457,31 +1477,34 @@
 		color: rgba(206, 236, 243, 0.74);
 	}
 
+	/* 群系卡用次级面板色 + 主题描边，暗夜模式下自动变深，不再是一块亮绿 */
 	.feed-card.card-biome {
-		background: linear-gradient(165deg, #F2FBF9 0%, #DCF4EF 100%);
-		border-color: rgba(20, 140, 120, 0.2);
+		background: var(--cxk-surface-sub, #f0f8fb);
+		border-color: var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.card-biome .card-title {
-		color: #0A4B44;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.card-biome .pill {
-		color: #0B6B5E;
-		background-color: rgba(11, 107, 94, 0.1);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 	}
 
+	/* 专栏卡：底色跟主题，靠左侧细线做"书页"识别，不再写死米黄 */
 	.feed-card.card-article {
-		background: linear-gradient(165deg, #FFFDF9 0%, #F7F1E6 100%);
-		border-color: rgba(178, 138, 78, 0.22);
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border-color: var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		border-left: 6rpx solid var(--cxk-accent, #0e7490);
 	}
 
 	.card-article .card-title {
-		color: #4A3A22;
+		color: var(--cxk-text-main, #0f2942);
 	}
 
 	.card-article .card-sub {
-		color: #7A6A50;
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.feed-card.card-species {
@@ -1506,8 +1529,8 @@
 	.card-species .card-sub {
 		padding: 8rpx 12rpx;
 		border-radius: 12rpx;
-		background-color: rgba(14, 140, 158, 0.08);
-		color: #3E6B78;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		color: var(--cxk-text-sub, #3b5978);
 	}
 
 	.card-species .card-body {
@@ -1522,11 +1545,12 @@
 		margin-bottom: 6rpx;
 	}
 
+	/* 分级标签：底色跟主题面板走，橙/青只留在字与描边上，深色主题下不会剩下两块亮白小方块 */
 	.tag-orange {
 		font-size: 17rpx;
 		font-weight: 700;
 		color: #E85535;
-		background-color: #FFF0EC;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
 		border: 1px solid rgba(232, 85, 53, 0.28);
 		padding: 3rpx 10rpx;
 		border-radius: 8rpx;
@@ -1535,9 +1559,9 @@
 	.tag-cyan {
 		font-size: 17rpx;
 		font-weight: 600;
-		color: #087E8B;
-		background-color: #E8F7FA;
-		border: 1px solid rgba(8, 126, 139, 0.2);
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1px solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		padding: 3rpx 10rpx;
 		border-radius: 8rpx;
 	}
@@ -1558,19 +1582,26 @@
 	}
 
 	.modal-source {
-		padding: 0 22rpx 8rpx;
+		padding: 0;
 	}
 
 	.modal-source-text {
-		font-size: 17rpx;
+		font-size: 18rpx;
+		line-height: 1.5;
 		color: rgba(200, 236, 243, 0.58);
+		word-break: break-word;
 	}
 
 	.modal-actions {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 12rpx;
+	}
+
+	.modal-tts {
+		flex-shrink: 0;
 	}
 
 	.modal-mute {

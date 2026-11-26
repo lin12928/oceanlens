@@ -52,11 +52,13 @@
 	.cxk-nav {
 		position: relative;
 		z-index: 20;
-		background-color: #1A4B5C;
+		background-color: var(--cxk-nav-bg, #f3f9fc);
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 	}
 
 	.cxk-nav.transparent {
 		background-color: transparent;
+		border-bottom-color: transparent;
 	}
 
 	.nav-inner {
@@ -100,15 +102,21 @@
 		text-overflow: ellipsis;
 	}
 
+	/*
+	 * theme-dark 表示"浅色导航底上的深色文字"。
+	 * 这里吃 --cxk-nav-text / --cxk-accent-soft，abyss 暗夜主题下会自动变成
+	 * 荧光青白字 + 深色胶囊，不用给每个页面单独写暗色补丁。
+	 */
 	.theme-dark .nav-back {
-		color: #14304A;
-		background-color: rgba(20, 48, 74, 0.08);
+		color: var(--cxk-nav-text, #0f2942);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 	}
 
 	.theme-dark .nav-title {
-		color: #14304A;
+		color: var(--cxk-nav-text, #0f2942);
 	}
 
+	/* theme-light 用于压在深色大图头图上的导航，必须固定白字，不能跟主题走 */
 	.theme-light .nav-back {
 		color: #FFFFFF;
 		background-color: rgba(255, 255, 255, 0.18);
