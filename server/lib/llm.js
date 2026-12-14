@@ -529,7 +529,9 @@ async function customChat({ provider, messages, model, systemPrompt, temperature
 /* ==================== 默认网关 / 热备网关 ==================== */
 
 async function primaryChat({ sessionSeed, messages, model, signal, systemPrompt, temperature, maxTokens, allowEmptyReply }) {
-	const timeout = isFallbackConfigured() ? Math.min(config.LLM_TIMEOUT, 18000) : config.LLM_TIMEOUT
+	const hasFallback = isFallbackConfigured()
+	// 思考型模型在复杂路线规划题常需 25~40s，单次给足 48s 预算避免误杀；有热备时不重复超时重试
+	const timeout = hasFallback ? Math.min(config.LLM_TIMEOUT, 48000) : config.LLM_TIMEOUT
 	const payload = {
 		model,
 		messages: [{ role: 'system', content: systemPrompt }].concat(messages),
@@ -538,6 +540,7 @@ async function primaryChat({ sessionSeed, messages, model, signal, systemPrompt,
 	}
 	if (temperature !== undefined) payload.temperature = temperature
 
+	// 有热备网关时非流式主通道只试 1 次，避免连续 3 次超时白耗 54 秒、让热备毫秒级接管
 	const result = await requestWithRetry(endpoint(), {
 		method: 'POST',
 		headers: {
@@ -547,7 +550,7 @@ async function primaryChat({ sessionSeed, messages, model, signal, systemPrompt,
 			'User-Agent': USER_AGENT
 		},
 		body: JSON.stringify(payload)
-	}, timeout, signal)
+	}, timeout, signal, hasFallback ? 0 : 2)
 
 	const body = parseJson(result.text)
 	if (!result.ok) {

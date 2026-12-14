@@ -2,7 +2,7 @@
 	<view class="scene-page">
 		<CxkNavbar title="海况定位与生态场景">
 			<template #right>
-				<view class="nav-spots-btn" @click="goSpots">打卡点</view>
+				<view class="nav-spots-btn" @click="goSpots">打卡</view>
 			</template>
 		</CxkNavbar>
 
@@ -1064,10 +1064,13 @@
 		color: var(--cxk-text, #0F172A);
 	}
 	.nav-spots-btn {
-		padding: 8rpx 18rpx;
+		padding: 8rpx 20rpx;
 		border-radius: 999rpx;
 		font-size: 24rpx;
 		font-weight: 600;
+		white-space: nowrap;
+		flex-shrink: 0;
+		line-height: 1.2;
 		background: rgba(14, 140, 158, 0.14);
 		color: var(--cxk-accent, #0E8C9E);
 	}

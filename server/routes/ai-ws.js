@@ -174,8 +174,9 @@ async function handleChat(conn, state, msg) {
 
 	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
 	const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+	const spotGuideRag = enableRag ? ecoScene.buildSpotGuideRagPrompt(userTexts.join('\n'), 4) : ''
 	const sceneCtx = await ecoScene.buildAiSceneContext(rawGeoContext)
-	const knowledge = [sceneCtx.promptText, kbText].filter(Boolean).join('\n\n')
+	const knowledge = [sceneCtx.promptText, spotGuideRag, kbText].filter(Boolean).join('\n\n')
 	const refs = mentioned.map(speciesKb.toMatched)
 
 	// v3.0 上下文预算裁剪：先成对裁旧历史 -> 再截知识库尾部 -> 绝不截本轮提问

@@ -213,8 +213,9 @@ async function chat(req, res) {
 		.map((message) => message.content)
 	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
 	const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+	const spotGuideRag = enableRag ? ecoScene.buildSpotGuideRagPrompt(userTexts.join('\n'), 4) : ''
 	const sceneCtx = await ecoScene.buildAiSceneContext(body.geoContext || body.geo_context)
-	const knowledge = [sceneCtx.promptText, kbText].filter(Boolean).join('\n\n')
+	const knowledge = [sceneCtx.promptText, spotGuideRag, kbText].filter(Boolean).join('\n\n')
 
 	// v3.0 上下文预算裁剪：先成对丢最早历史 -> 再截知识库尾部 -> 绝不截本轮提问
 	let lastUserIdx = -1

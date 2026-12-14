@@ -483,6 +483,89 @@ function enrichIdentifyResultsWithScene(matchedResults, identifyScene) {
 	return enriched.map((entry) => entry.item)
 }
 
+/**
+ * 海岸观察点与 28 篇生态讲解词 RAG 检索：
+ * 当用户提问涉及泉州/福建海岸观察点、海丝古港地标（如洛阳桥/六胜塔/崇武古城/蟳埔蚵壳厝）
+ * 或赶海路线/开放规则时，从 SQLite 实时抽取匹配的观察点与讲解词片段，杜绝误拒答与编造。
+ */
+function buildSpotGuideRagPrompt(rawText, maxGuides = 4) {
+	const text = String(rawText || '').trim()
+	if (!text) return ''
+
+	try {
+		const res = spotsRepo.listSpots({ onlyOnline: true, page: 1, pageSize: 50 })
+		const spots = Array.isArray(res && res.list) ? res.list : []
+		if (!spots.length) return ''
+
+		const isRouteQuery = /路线|一日游|一天|半天|安排|怎么玩|去哪|推荐.*观察点/.test(text)
+		const isQuanzhouRoute = isRouteQuery && /泉州|洛江|石狮|丰泽|惠安|晋江|海岸|赶海/.test(text)
+
+		// 地标与别名匹配词表，增强短称命中（例如“六胜塔”“崇武古城”“蚵壳厝”“北岐”“蓝眼泪”）
+		const SPOT_ALIASES = [
+			['洛阳桥', ['洛阳桥', '万安桥', '种蛎固基']],
+			['六胜塔', ['六胜塔', '石湖', '古港']],
+			['蟳埔', ['蟳埔', '蚵壳厝', '簪花围']],
+			['崇武', ['崇武', '崇武古城']],
+			['围头湾', ['围头湾', '围头']],
+			['泉州湾河口湿地', ['泉州湾', '河口湿地', '自然保护区', '无人机']],
+			['五缘湾', ['五缘湾']],
+			['鼓浪屿', ['鼓浪屿']],
+			['坛南湾', ['坛南湾', '蓝眼泪']],
+			['东庠岛', ['东庠岛', '东庠']],
+			['北岐', ['霞浦', '北岐']],
+			['马銮湾', ['东山', '东山岛', '马銮湾', '海草床']]
+		]
+
+		const matchedSpots = []
+		for (const spot of spots) {
+			let score = 0
+			if (text.includes(spot.name)) score += 10
+			if (spot.district && text.includes(spot.district)) score += 4
+			for (const [key, aliases] of SPOT_ALIASES) {
+				if (spot.name.includes(key)) {
+					for (const alias of aliases) {
+						if (text.includes(alias)) score += 8
+					}
+				}
+			}
+			if (isQuanzhouRoute && String(spot.district || '').startsWith('泉州')) {
+				score += 3
+			}
+			if (score > 0) {
+				matchedSpots.push({ spot, score })
+			}
+		}
+
+		if (!matchedSpots.length) return ''
+		matchedSpots.sort((a, b) => b.score - a.score || a.spot.id - b.spot.id)
+
+		const lines = ['【本地海岸生态观察点与官方讲解词资料（严格依据此资料回答，勿编造未提及的票价或机构）】']
+		if (isQuanzhouRoute) {
+			const qzSpots = spots.filter((s) => String(s.district || '').startsWith('泉州'))
+			lines.push('泉州真实收录观察点：' + qzSpots.map((s) => `${s.name}（${s.district}·${s.category}；${s.openTime}）`).join('；'))
+		}
+
+		let guideCount = 0
+		for (const entry of matchedSpots.slice(0, 3)) {
+			const sp = entry.spot
+			lines.push(`- 观察点「${sp.name}」（${sp.district} · ${sp.category}）：${sp.summary}｜开放：${sp.openTime}｜潮汐安全：${sp.tideTip}`)
+			if (guideCount < maxGuides) {
+				const guides = spotsRepo.listAllGuidesBySpot(sp.id) || []
+				for (const g of guides.slice(0, 2)) {
+					if (guideCount >= maxGuides) break
+					const body = String(g.content || '').replace(/\s+/g, ' ').slice(0, 180)
+					lines.push(`  · 讲解词《${g.title}》：${body}`)
+					guideCount += 1
+				}
+			}
+		}
+
+		return lines.join('\n').slice(0, 1100)
+	} catch (e) {
+		return ''
+	}
+}
+
 module.exports = {
 	formatDistanceText,
 	matchDatabaseSpots,
@@ -490,6 +573,7 @@ module.exports = {
 	buildCoastalContext,
 	parseOptionalGeoInput,
 	buildAiSceneContext,
+	buildSpotGuideRagPrompt,
 	prepareIdentifyScene,
 	enrichIdentifyResultsWithScene
 }
