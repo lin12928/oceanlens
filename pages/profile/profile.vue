@@ -68,6 +68,12 @@
 					<text class="menu-arrow" v-else>›</text>
 				</view>
 
+				<view class="menu-row" @click="goCheckinMine">
+					<view class="menu-icon icon-checkin">📍</view>
+					<text class="menu-label">我的海岸打卡足迹</text>
+					<text class="menu-arrow">›</text>
+				</view>
+
 				<view class="menu-row" @click="goChat">
 					<view class="menu-icon icon-chat">💬</view>
 					<text class="menu-label">AI 问答</text>
@@ -280,6 +286,9 @@
 			/** 收藏并进历史页的第二个 tab，未登录时由该 tab 自己给登录引导 */
 			goFavorites() {
 				go(ROUTES.HISTORY + '?tab=favorites')
+			},
+			goCheckinMine() {
+				go(ROUTES.CHECKIN_MINE)
 			},
 			goChat() {
 				go(ROUTES.CHAT)
@@ -584,6 +593,10 @@
 
 	.icon-star {
 		background-color: #FFF6E6;
+	}
+
+	.icon-checkin {
+		background-color: #E7F7F3;
 	}
 
 	.icon-chat {

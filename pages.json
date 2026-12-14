@@ -173,6 +173,36 @@
 					}
 				}
 			]
+		},
+		{
+			"root": "pkg-checkin",
+			"pages": [
+				{
+					"path": "spots/spots",
+					"style": {
+						"navigationStyle": "custom",
+						"navigationBarTitleText": "海岸生态观察点",
+						"enablePullDownRefresh": true,
+						"onReachBottomDistance": 200
+					}
+				},
+				{
+					"path": "detail/detail",
+					"style": {
+						"navigationStyle": "custom",
+						"navigationBarTitleText": "观察点详情与打卡"
+					}
+				},
+				{
+					"path": "mine/mine",
+					"style": {
+						"navigationStyle": "custom",
+						"navigationBarTitleText": "我的海岸打卡足迹",
+						"enablePullDownRefresh": true,
+						"onReachBottomDistance": 200
+					}
+				}
+			]
 		}
 	],
 	"preloadRule": {
@@ -186,7 +216,7 @@
 		},
 		"pages/discover/discover": {
 			"network": "all",
-			"packages": ["pkg-identify", "pkg-chat", "pkg-species"]
+			"packages": ["pkg-identify", "pkg-chat", "pkg-species", "pkg-checkin"]
 		},
 		"pages/list/list": {
 			"network": "all",
@@ -194,7 +224,7 @@
 		},
 		"pages/profile/profile": {
 			"network": "all",
-			"packages": ["pkg-user"]
+			"packages": ["pkg-user", "pkg-checkin"]
 		}
 	},
 	"tabBar": {

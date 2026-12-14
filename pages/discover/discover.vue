@@ -54,6 +54,18 @@
 		</view>
 
 		<view class="content-body">
+			<!-- 1.5 福建海岸生态观察与 GPS 实地打卡入口 -->
+			<view class="section-card checkin-entry-card" @click="goCoastalSpots">
+				<view class="section-header">
+					<view class="section-title-wrap">
+						<text class="section-icon">📍</text>
+						<text class="section-title">福建海岸生态观察与 GPS 打卡</text>
+					</view>
+					<text class="section-tag">实地地理围栏</text>
+				</view>
+				<view class="section-subtitle">浏览泉州洛阳桥、石狮红树林等海岸观察点，查看赶海潮汐提示并完成实时 GPS 打卡 ›</view>
+			</view>
+
 			<!-- 2. 五大群系实拍纪录长片展映（45~70s 沉浸纪录长片） -->
 			<view class="section-card docu-section" v-if="biomes.length">
 				<view class="section-header">
@@ -406,6 +418,9 @@
 			handleGoChat() {
 				go(ROUTES.CHAT)
 			},
+			goCoastalSpots() {
+				go(ROUTES.SPOTS)
+			},
 			goBiome(key) {
 				if (!key) return
 				go(ROUTES.BIOME + '?key=' + encodeURIComponent(key))
@@ -656,6 +671,16 @@
 		border-radius: 28rpx;
 		padding: 28rpx 24rpx;
 		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
+	}
+
+	.checkin-entry-card {
+		background: var(--cxk-surface-sub, #f0f8fb);
+		border-color: var(--cxk-chip-border, rgba(14, 116, 144, 0.22));
+		transition: transform 0.15s ease;
+	}
+
+	.checkin-entry-card:active {
+		transform: scale(0.99);
 	}
 
 	.section-header {

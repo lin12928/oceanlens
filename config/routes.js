@@ -21,7 +21,10 @@ export const ROUTES = {
 	PRIVACY: '/pkg-user/legal/privacy',
 	TERMS: '/pkg-user/legal/terms',
 	FEEDBACK: '/pkg-user/feedback/feedback',
-	ABOUT: '/pkg-user/about/about'
+	ABOUT: '/pkg-user/about/about',
+	SPOTS: '/pkg-checkin/spots/spots',
+	SPOT_DETAIL: '/pkg-checkin/detail/detail',
+	CHECKIN_MINE: '/pkg-checkin/mine/mine'
 }
 
 /** tabBar 五项，顺序与 pages.json 的 tabBar.list 一致 */
