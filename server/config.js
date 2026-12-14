@@ -10,7 +10,7 @@ if (fs.existsSync(ENV_FILE)) {
 	try {
 		process.loadEnvFile(ENV_FILE)
 	} catch (error) {
-		console.error('[config] 读取 server/.env 失败：' + ((error && error.message) || error))
+		process.stderr.write('[config] 读取 server/.env 失败：' + ((error && error.message) || error) + '\n')
 		throw error
 	}
 }
@@ -47,7 +47,7 @@ function splitList(value) {
 
 const originList = splitList(
 	process.env.CORS_ORIGINS ||
-	'http://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:8080,http://localhost:8080'
+	'http://127.0.0.1:5180,http://localhost:5180,http://127.0.0.1:8080,http://localhost:8080,http://127.0.0.1:5173,http://localhost:5173'
 )
 
 const defaultModel = String(process.env.LLM_MODEL || 'deepseek-v4.1-flash').trim()
@@ -99,5 +99,16 @@ module.exports = {
 	// 独立管理后台账号（仅服务端校验，密钥不进入前端/仓库）
 	ADMIN_USER: String(process.env.ADMIN_USER || 'admin').trim(),
 	ADMIN_PASS: String(process.env.ADMIN_PASS || 'OceanAdmin@2026').trim(),
-	VERSION: '2.6.0'
+	// v3.0 GPS 打卡默认半径（米）、上传目录与大小上限、运行环境
+	CHECKIN_RADIUS_M: Number(process.env.CHECKIN_RADIUS_M) > 0
+		? Math.round(Number(process.env.CHECKIN_RADIUS_M))
+		: 500,
+	UPLOAD_DIR: process.env.UPLOAD_DIR
+		? path.resolve(ROOT, process.env.UPLOAD_DIR)
+		: path.join(ROOT, 'uploads'),
+	UPLOAD_MAX_MB: Number(process.env.UPLOAD_MAX_MB) > 0
+		? Number(process.env.UPLOAD_MAX_MB)
+		: 5,
+	APP_ENV: String(process.env.APP_ENV || process.env.NODE_ENV || 'development').trim() || 'development',
+	VERSION: '3.0.0'
 }

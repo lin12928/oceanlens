@@ -5,7 +5,7 @@ const baidu = require('../lib/baidu')
 const speciesKb = require('../lib/species-kb')
 const tts = require('../lib/tts')
 const telemetry = require('../lib/telemetry')
-const { clientIp, readBody, sendOk } = require('../lib/http')
+const { clientIp, readBody, sendOk, logInfo } = require('../lib/http')
 const { optionalUser, requireUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
@@ -28,13 +28,19 @@ function enforceLimit(key, max, message) {
 	rate.record(key)
 }
 
-/** 未登录 / token 失效统一 401，不向前端泄露具体失效原因 */
+/** 未登录 / token 失效统一 401；已停用用户直接透传 403 */
 function requireAiUser(req, message) {
+	let user
 	try {
-		return requireUser(req)
+		user = requireUser(req)
 	} catch (error) {
 		throw new HttpError(CODES.UNAUTHORIZED, message, 401)
 	}
+	const status = user.status === undefined || user.status === null ? 1 : Number(user.status)
+	if (status !== 1) {
+		throw new HttpError(403, '账号已被停用，当前仅支持浏览', 403)
+	}
+	return user
 }
 
 /** 识别 / 对话准入：必须先登录，再按用户限流 */
@@ -73,6 +79,39 @@ function stripDataPrefix(value) {
 	if (text.indexOf('data:') !== 0) return text
 	const comma = text.indexOf(',')
 	return comma < 0 ? '' : text.slice(comma + 1)
+}
+
+/**
+ * 校验解码后字节流前 16 字节图片魔数（Magic Bytes）：
+ * - JPEG: FF D8 FF
+ * - PNG: 89 50 4E 47 0D 0A 1A 0A
+ * - WebP: RIFF....WEBP
+ */
+function hasValidImageMagic(buffer) {
+	if (!Buffer.isBuffer(buffer) || buffer.length < 12) return false
+	// JPEG
+	if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return true
+	// PNG
+	if (
+		buffer[0] === 0x89 &&
+		buffer[1] === 0x50 &&
+		buffer[2] === 0x4e &&
+		buffer[3] === 0x47 &&
+		buffer[4] === 0x0d &&
+		buffer[5] === 0x0a &&
+		buffer[6] === 0x1a &&
+		buffer[7] === 0x0a
+	) {
+		return true
+	}
+	// WebP
+	if (
+		buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+		buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+	) {
+		return true
+	}
+	return false
 }
 
 /** 对话可选参数：temperature / maxTokens / systemPrompt */
@@ -178,7 +217,7 @@ async function chat(req, res) {
 		if (res.writableEnded) return
 		clientClosed = true
 		controller.abort()
-		console.log('[ai] chat aborted by client')
+		logInfo('[ai] chat aborted by client')
 	})
 
 	const startedAt = Date.now()
@@ -317,10 +356,22 @@ async function identify(req, res) {
 
 	const image = stripDataPrefix(body.image).replace(/\s+/g, '')
 	if (!image) {
-		throw new HttpError(CODES.PARAM, '请提供图片的 base64 内容')
+		throw new HttpError(CODES.PARAM, '请提供图片的 base64 内容', 400)
 	}
 	if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image)) {
-		throw new HttpError(CODES.PARAM, '图片内容不是合法的 base64')
+		throw new HttpError(CODES.PARAM, '图片内容不是合法的 base64', 400)
+	}
+
+	const decoded = Buffer.from(image, 'base64')
+	if (!decoded.length) {
+		throw new HttpError(CODES.PARAM, '图片内容为空', 400)
+	}
+	const maxBytes = (Number(config.UPLOAD_MAX_MB) || 5) * 1024 * 1024
+	if (decoded.length > maxBytes) {
+		throw new HttpError(CODES.PARAM, `图片体积超过 ${config.UPLOAD_MAX_MB || 5}MB 上限`, 413)
+	}
+	if (!hasValidImageMagic(decoded)) {
+		throw new HttpError(415, '文件内容与图片格式不符', 415)
 	}
 
 	const startedAt = Date.now()

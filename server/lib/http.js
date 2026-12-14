@@ -1,9 +1,51 @@
+const crypto = require('node:crypto')
 const zlib = require('node:zlib')
 const config = require('../config')
 const { CODES, HttpError } = require('./errors')
 
 const BODY_LIMIT = 64 * 1024
 const GZIP_MIN_BYTES = 1024
+const REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/
+
+const SECURITY_HEADERS = Object.freeze({
+	'X-Content-Type-Options': 'nosniff',
+	'X-Frame-Options': 'DENY',
+	'Referrer-Policy': 'strict-origin-when-cross-origin'
+})
+
+/**
+ * 统一日志脱敏：遮蔽 Authorization / Bearer / sk-* 与常见敏感字段键值，并剥离换行防日志注入。
+ */
+function redactLogText(value) {
+	return String(value === undefined || value === null ? '' : value)
+		.replace(/[\r\n]+/g, ' ')
+		.replace(/(Authorization\s*:\s*)(?:Bearer\s+)?[^\s,;]+/gi, '$1***')
+		.replace(/\bBearer\s+[A-Za-z0-9._:-]+/gi, 'Bearer ***')
+		.replace(/\bsk-[A-Za-z0-9_-]{6,}/g, 'sk-***')
+		.replace(
+			/("?(?:password|passwd|currentPassword|newPassword|oldPassword|api_?key|apikey|access_token|refresh_token|secret|token|authorization)"?\s*[:=]\s*)"?([^"&,\s}]+)"?/gi,
+			'$1***'
+		)
+		.trim()
+}
+
+function logInfo(message) {
+	process.stdout.write(redactLogText(message) + '\n')
+}
+
+function logError(message, error) {
+	const prefix = redactLogText(message)
+	if (!error) {
+		process.stderr.write(prefix + '\n')
+		return
+	}
+	const errMsg = redactLogText((error && error.message) || error)
+	process.stderr.write(`${prefix} ${errMsg}\n`)
+	if (error && error.stack && config.APP_ENV !== 'production') {
+		const stackLines = String(error.stack).split(/\r?\n/).slice(1, 5).map(redactLogText).join(' | ')
+		if (stackLines) process.stderr.write(`${prefix} stack: ${stackLines}\n`)
+	}
+}
 
 function acceptsGzip(res) {
 	const req = res.req
@@ -18,14 +60,39 @@ function appendVary(res, value) {
 	res.setHeader('Vary', parts.join(', '))
 }
 
+/**
+ * 生成或透传 X-Request-Id，并为所有 HTTP 响应预设安全响应头三件套。
+ */
+function attachRequestContext(req, res) {
+	const incoming = String((req && req.headers && req.headers['x-request-id']) || '').trim()
+	const requestId = REQUEST_ID_RE.test(incoming) ? incoming : crypto.randomUUID()
+	req.requestId = requestId
+	res.requestId = requestId
+	res.setHeader('X-Request-Id', requestId)
+	for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+		res.setHeader(key, value)
+	}
+	return requestId
+}
+
+function logAccess(req, res, startedAt) {
+	const reqId = (req && req.requestId) || '-'
+	const rawUrl = String((req && req.url) || '/')
+	const qIndex = rawUrl.indexOf('?')
+	const pathname = qIndex >= 0 ? rawUrl.slice(0, qIndex) : rawUrl
+	const elapsed = Math.max(0, Date.now() - (Number(startedAt) || Date.now()))
+	logInfo(`[http] reqId=${reqId} ${req.method} ${pathname} ${res.statusCode} ${elapsed}ms`)
+}
+
 function applyCors(req, res) {
 	const origin = req.headers.origin
 	if (origin && config.CORS_ORIGINS.includes(origin)) {
 		res.setHeader('Access-Control-Allow-Origin', origin)
-		res.setHeader('Vary', 'Origin')
+		appendVary(res, 'Origin')
 	}
-	res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+	res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Device-Id, X-Request-Id')
 	res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS')
+	res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, Content-Disposition')
 	res.setHeader('Access-Control-Max-Age', '86400')
 }
 
@@ -36,8 +103,12 @@ function sendJSON(res, status, payload) {
 	const headers = {
 		'Content-Type': 'application/json; charset=utf-8',
 		'Cache-Control': 'no-store',
-		'X-Content-Type-Options': 'nosniff'
+		'X-Content-Type-Options': SECURITY_HEADERS['X-Content-Type-Options'],
+		'X-Frame-Options': SECURITY_HEADERS['X-Frame-Options'],
+		'Referrer-Policy': SECURITY_HEADERS['Referrer-Policy']
 	}
+	const reqId = res.requestId || res.getHeader('X-Request-Id')
+	if (reqId) headers['X-Request-Id'] = String(reqId)
 
 	// JSON 大于 1KB 且客户端支持时启用 gzip，减少移动网络传输体积
 	if (body.length > GZIP_MIN_BYTES && acceptsGzip(res)) {
@@ -62,11 +133,22 @@ function sendOk(res, data) {
 function sendError(res, error) {
 	if (res.writableEnded) return
 	const known = error instanceof HttpError
-	if (!known) console.error('[server]', error)
+	if (!known) {
+		const reqId = res.requestId || '-'
+		logError(`[server] reqId=${reqId}`, error)
+	}
 	const status = known ? error.status : 500
 	const code = known ? error.code : CODES.SERVER
 	const message = known ? error.message : '服务开小差了，请稍后再试'
-	sendJSON(res, status, { code, message, data: null })
+	const payload = {
+		code,
+		message,
+		data: known && error.data !== undefined ? error.data : null
+	}
+	if (known && Array.isArray(error.errors) && error.errors.length) {
+		payload.errors = error.errors
+	}
+	sendJSON(res, status, payload)
 }
 
 function sendOptions(req, res) {
@@ -155,6 +237,7 @@ function readBody(req, limit = BODY_LIMIT) {
 
 module.exports = {
 	applyCors,
+	attachRequestContext,
 	sendJSON,
 	sendOk,
 	sendError,
@@ -163,5 +246,9 @@ module.exports = {
 	describeNetworkError,
 	readBody,
 	acceptsGzip,
-	appendVary
+	appendVary,
+	redactLogText,
+	logInfo,
+	logError,
+	logAccess
 }

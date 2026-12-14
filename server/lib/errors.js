@@ -14,11 +14,14 @@ const CODES = Object.freeze({
 })
 
 class HttpError extends Error {
-	constructor(code, message, status = 200) {
+	constructor(code, message, status = 400, extra = {}) {
 		super(message || '请求失败')
 		this.name = 'HttpError'
 		this.code = Number(code) || CODES.SERVER
-		this.status = Number(status) || 200
+		this.status = Number(status) || 400
+		const opts = extra && typeof extra === 'object' ? extra : {}
+		this.data = opts.data !== undefined ? opts.data : null
+		this.errors = Array.isArray(opts.errors) && opts.errors.length ? opts.errors : null
 	}
 }
 

@@ -1,7 +1,7 @@
 const db = require('../lib/db')
 const rate = require('../lib/rate-limit')
 const { clientIp, readBody, sendOk } = require('../lib/http')
-const { optionalUser } = require('../lib/auth')
+const { optionalActiveUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
 
@@ -14,7 +14,7 @@ const RATE_WINDOW = 10 * 60 * 1000
  * 按用户 id 或客户端 IP 限流（10 分钟 5 次），只对校验通过的提交计数。
  */
 async function create(req, res) {
-	const user = optionalUser(req)
+	const user = optionalActiveUser(req)
 	const ip = clientIp(req)
 	const key = user ? 'feedback:' + user.id : 'feedback-ip:' + ip
 
