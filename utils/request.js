@@ -1,15 +1,19 @@
 import { API_BASE } from '@/config/app.js'
 import { SERVER_ORIGIN } from '@/config/env.js'
 import { ROUTES } from '@/config/routes.js'
+import { API_HEADERS } from '@/config/api-contracts.js'
 import { KEYS, read, remove } from '@/utils/storage.js'
 import { ApiError } from '@/utils/api-error.js'
+import { getDeviceId, createUuidV4 } from '@/utils/device.js'
 import { go } from '@/utils/router.js'
 
 /**
  * uni.request 与 uni.connectSocket 的统一出口。
- * - 补 /api 前缀与 Authorization；
- * - 把后端的 { code, message, data } 归一：成功只返回 data，失败抛 ApiError；
- * - 1004（登录失效）时清掉本地会话、广播 auth:expired，并带 redirect 跳登录页；
+ * - 补 /api 前缀、Authorization、X-Device-Id 与 X-Request-Id；
+ * - GET 请求自动过滤 undefined / null / '' 空查询参数；
+ * - 把后端的 { code, message, data, errors } 归一：成功只返回 data，失败抛 ApiError；
+ * - 401 / 1004（登录失效）时清掉本地会话、广播 auth:expired，并带 redirect 跳登录页；
+ * - 403（账号停用）绝不清登录态、不跳登录页，仅抛出 ApiError(403, ...) 提示写受限；
  * - onTask 把 RequestTask 交给调用方，「停止生成」时用它 abort；
  * - requestExternal: 供外部直连模型供应商调用；
  * - createAiSocketClient: 基于官方 SocketTask 的 AI 问答持久 TCP 长连接客户端。
@@ -17,6 +21,32 @@ import { go } from '@/utils/router.js'
 function authHeader() {
 	const token = read(KEYS.TOKEN, '')
 	return token ? { Authorization: 'Bearer ' + token } : {}
+}
+
+/** 大小写无关读取响应/请求头字段 */
+function readHeader(headers, targetName) {
+	if (!headers || typeof headers !== 'object' || !targetName) return ''
+	const expected = String(targetName).toLowerCase()
+	const keys = Object.keys(headers)
+	for (let i = 0; i < keys.length; i++) {
+		if (keys[i].toLowerCase() === expected) {
+			const val = headers[keys[i]]
+			return val === undefined || val === null ? '' : String(val)
+		}
+	}
+	return ''
+}
+
+/** 过滤 GET 请求里的 undefined / null / '' 空查询参数，保留 0 和 false */
+function cleanGetParams(data) {
+	if (!data || typeof data !== 'object' || Array.isArray(data)) return data
+	const cleaned = {}
+	Object.keys(data).forEach((key) => {
+		const val = data[key]
+		if (val === undefined || val === null || val === '') return
+		cleaned[key] = val
+	})
+	return cleaned
 }
 
 /** 同一时间只跳一次登录页，避免并发请求把登录页叠成一摞 */
@@ -64,31 +94,60 @@ export function request(options = {}) {
 		onTask = null
 	} = options
 
+	const finalMethod = String(method || 'GET').toUpperCase()
+	const finalData = finalMethod === 'GET' ? cleanGetParams(data) : data
 	const baseUrl = String(base || '').replace(/\/+$/, '')
 	const finalUrl = baseUrl + (url.indexOf('/') === 0 ? url : '/' + url)
+
+	const mergedHeaders = Object.assign(
+		{ 'Content-Type': 'application/json' },
+		auth ? authHeader() : {},
+		header
+	)
+	if (!readHeader(mergedHeaders, API_HEADERS.DEVICE_ID)) {
+		const deviceId = getDeviceId()
+		if (deviceId) mergedHeaders[API_HEADERS.DEVICE_ID] = deviceId
+	}
+	let requestId = readHeader(mergedHeaders, API_HEADERS.REQUEST_ID)
+	if (!requestId) {
+		requestId = createUuidV4()
+		mergedHeaders[API_HEADERS.REQUEST_ID] = requestId
+	}
 
 	return new Promise((resolve, reject) => {
 		const task = uni.request({
 			url: finalUrl,
-			method: method,
-			data: data,
+			method: finalMethod,
+			data: finalData,
 			timeout: timeout,
-			header: Object.assign(
-				{ 'Content-Type': 'application/json' },
-				auth ? authHeader() : {},
-				header
-			),
+			header: mergedHeaders,
 			success(res) {
 				const status = res.statusCode || 0
 				const body = res.data
+				const resRequestId = readHeader(res.header, API_HEADERS.REQUEST_ID) || requestId
+				const makeError = (errCode, errMsg) => {
+					const errData = body && typeof body === 'object' && body.data !== undefined ? body.data : null
+					const errErrors = body && typeof body === 'object' && Array.isArray(body.errors) ? body.errors : []
+					return new ApiError(errCode, errMsg, {
+						statusCode: status,
+						data: errData,
+						errors: errErrors,
+						requestId: resRequestId
+					})
+				}
 
 				if (status === 401) {
 					handleExpired()
-					reject(new ApiError(1004, '登录已过期，请重新登录'))
+					reject(makeError(1004, (body && typeof body === 'object' && body.message) || '登录已过期，请重新登录'))
+					return
+				}
+				if (status === 403) {
+					// 停用用户写接口被拒时绝不清登录态、不跳登录页，保留浏览能力并提示受限原因
+					reject(makeError(403, (body && typeof body === 'object' && body.message) || '账号已被停用，当前仅支持浏览'))
 					return
 				}
 				if (!body || typeof body !== 'object') {
-					reject(new ApiError(1006, '服务返回格式异常'))
+					reject(makeError(status >= 400 ? status : 1006, '服务返回格式异常'))
 					return
 				}
 
@@ -103,25 +162,26 @@ export function request(options = {}) {
 						resolve(body)
 						return
 					}
-					reject(new ApiError(1006, '请求失败（HTTP ' + status + '）'))
+					reject(makeError(status >= 400 ? status : 1006, body.message || ('请求失败（HTTP ' + status + '）')))
 					return
 				}
 				if (code === 1004) handleExpired()
-				reject(new ApiError(code || 1006, body.message || '请求失败'))
+				reject(makeError(code || (status >= 400 ? status : 1006), body.message || '请求失败'))
 			},
 			fail(err) {
 				const message = (err && err.errMsg) || ''
+				const netMeta = { statusCode: 0, requestId: requestId }
 				if (/abort/i.test(message)) {
-					const stopped = new ApiError(1007, '已停止生成')
+					const stopped = new ApiError(1007, '已停止生成', netMeta)
 					stopped.aborted = true
 					reject(stopped)
 					return
 				}
 				if (/timeout|超时/i.test(message)) {
-					reject(new ApiError(1007, '网络超时，请稍后重试'))
+					reject(new ApiError(1007, '网络超时，请稍后重试', netMeta))
 					return
 				}
-				reject(new ApiError(1007, '网络异常，请检查网络后重试'))
+				reject(new ApiError(1007, '网络异常，请检查网络后重试', netMeta))
 			}
 		})
 		if (typeof onTask === 'function') onTask(task)

@@ -27,8 +27,26 @@
 			</view>
 		</view>
 
-		<!-- 五张巨幅群系卡 -->
-		<view class="biome-list">
+		<!-- 三态兜底：加载态 / 错误可重试 / 空态 / 五张巨幅群系卡 -->
+		<view v-if="loading && !biomes.length" class="biome-state-wrap">
+			<SkeletonList :count="3" variant="card"></SkeletonList>
+		</view>
+
+		<view v-else-if="errorMsg && !biomes.length" class="biome-state-wrap">
+			<view class="biome-error-card">
+				<text class="biome-error-icon">⚠️</text>
+				<text class="biome-error-title">群系图谱加载失败</text>
+				<text class="biome-error-desc">{{ errorMsg }}</text>
+				<view class="biome-retry-btn" @click="() => retryLoad()">重新加载</view>
+			</view>
+		</view>
+
+		<view v-else-if="!biomes.length" class="biome-state-wrap">
+			<EmptyState title="暂无生态群系数据" description="暂未获取到群系档案，可点击下方按钮重试" action-text="重新加载"
+				@action="() => retryLoad()"></EmptyState>
+		</view>
+
+		<view v-else class="biome-list">
 			<view class="biome-card" v-for="(item, index) in biomes" :key="item.key">
 				<view class="card-cover-wrap" @click="goDetail(item)">
 					<image lazy-load class="card-cover" :src="item.coverImage" mode="aspectFill" @error="onCoverError(item)"></image>
@@ -125,6 +143,7 @@
 			return {
 				biomes: [],
 				loading: true,
+				errorMsg: '',
 				preview: null,
 				// 自动播放一律先静音：移动端 WebView / 浏览器会拦截"有声自动播放"，
 				// 用户点开关再开原声，和详情页、群系页保持同一套交互
@@ -151,6 +170,9 @@
 				return '📽️ 实拍素材：' + author + license + more
 			}
 		},
+		created() {
+			this._reqSeq = 0
+		},
 		onLoad() {
 			this.loadBiomes()
 		},
@@ -158,6 +180,7 @@
 			stop()
 		},
 		onUnload() {
+			this._reqSeq++
 			stop()
 		},
 		methods: {
@@ -165,16 +188,24 @@
 				return n < 10 ? '0' + n : String(n)
 			},
 			async loadBiomes() {
+				const current = ++this._reqSeq
 				this.loading = true
+				this.errorMsg = ''
 				try {
 					const list = await fetchBiomes()
+					if (current !== this._reqSeq) return
 					this.biomes = Array.isArray(list) ? list : []
 				} catch (e) {
+					if (current !== this._reqSeq) return
 					this.biomes = []
-					toast('群系图谱加载失败')
+					this.errorMsg = (e && e.message) || '群系图谱加载失败，请稍后重试'
+					toast(this.errorMsg)
 				} finally {
-					this.loading = false
+					if (current === this._reqSeq) this.loading = false
 				}
+			},
+			retryLoad() {
+				this.loadBiomes()
 			},
 			onCoverError(item) {
 				if (item) item.coverImage = '/static/species/placeholder-1.png'
@@ -656,5 +687,52 @@
 		font-size: 18rpx;
 		font-weight: 600;
 		color: #CFF3F7;
+	}
+
+	/* ================= 三态兜底：加载 / 错误 / 空态 ================= */
+	.biome-state-wrap {
+		padding: 28rpx 24rpx 40rpx;
+	}
+
+	.biome-error-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding: 80rpx 36rpx;
+		border-radius: 26rpx;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
+	}
+
+	.biome-error-icon {
+		font-size: 64rpx;
+		margin-bottom: 16rpx;
+	}
+
+	.biome-error-title {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: var(--cxk-text-main, #0f2942);
+		margin-bottom: 10rpx;
+	}
+
+	.biome-error-desc {
+		font-size: 24rpx;
+		line-height: 1.6;
+		color: var(--cxk-text-muted, #647d96);
+		text-align: center;
+		max-width: 520rpx;
+	}
+
+	.biome-retry-btn {
+		margin-top: 28rpx;
+		padding: 16rpx 44rpx;
+		border-radius: 999rpx;
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		color: var(--cxk-chip-active-text, #ffffff);
+		font-size: 26rpx;
+		font-weight: 600;
+		box-shadow: 0 8rpx 22rpx rgba(14, 140, 158, 0.28);
 	}
 </style>

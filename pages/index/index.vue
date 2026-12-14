@@ -100,86 +100,109 @@
 			<text class="section-more">{{ feed.length }} 条 · 第 {{ page }} 页</text>
 		</view>
 
-		<view class="waterfall">
-			<view class="column" v-for="(column, ci) in columns" :key="'col' + ci">
-				<view class="feed-card" :class="'card-' + item.cardType" v-for="(item, idx) in column"
-					:key="item.cardType + '-' + item.id + '-' + ci + '-' + idx" @click="onCardClick(item)">
-					<block v-if="item.cardType === 'video'">
-						<view class="video-cover">
-							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
-							<view class="cover-shade"></view>
-							<view class="play-btn">▶</view>
-							<text class="video-tag">🎬 生态影像</text>
-							<text class="video-duration">{{ item.duration }}</text>
-						</view>
-						<view class="card-body">
-							<view class="tag-row" v-if="cardTags(item).length">
-								<text v-for="(tag, ti) in cardTags(item)" :key="'vt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
-							</view>
-							<text class="card-title">{{ item.title }}</text>
-							<text class="card-sub">{{ item.subtitle }}</text>
-						</view>
-					</block>
+		<view v-if="loading && !feed.length" class="feed-state-wrap">
+			<SkeletonList :count="4" variant="card" />
+		</view>
 
-					<block v-else-if="item.cardType === 'biome'">
-						<view class="biome-cover">
-							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
-							<view class="cover-shade"></view>
-							<text class="biome-card-badge">🌊 群系专题</text>
-							<text class="biome-card-name">{{ item.title }}</text>
-						</view>
-						<view class="card-body">
-							<view class="tag-row" v-if="cardTags(item).length">
-								<text v-for="(tag, ti) in cardTags(item)" :key="'bt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
-							</view>
-							<text class="card-sub">{{ item.subtitle }}</text>
-							<view class="card-pills">
-								<text class="pill">{{ item.depthLabel }}</text>
-								<text class="pill">{{ item.speciesCount }} 种</text>
-							</view>
-						</view>
-					</block>
-
-					<block v-else-if="item.cardType === 'article'">
-						<view class="article-cover">
-							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
-							<text class="article-tag">📖 {{ item.category }} · {{ item.badge }}</text>
-						</view>
-						<view class="card-body">
-							<view class="tag-row" v-if="cardTags(item).length">
-								<text v-for="(tag, ti) in cardTags(item)" :key="'at' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
-							</view>
-							<text class="card-title">{{ item.title }}</text>
-							<text class="card-sub">{{ item.subtitle }}</text>
-						</view>
-					</block>
-
-					<block v-else>
-						<view class="species-cover">
-							<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
-							<view class="species-badge">
-								<IucnBadge :code="item.iucn && item.iucn.code" :label="item.iucn && item.iucn.label" size="sm"></IucnBadge>
-							</view>
-						</view>
-						<view class="card-body">
-							<view class="tag-row" v-if="cardTags(item).length">
-								<text v-for="(tag, ti) in cardTags(item)" :key="'st' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
-							</view>
-							<text class="card-title">{{ item.title }}</text>
-							<text class="card-latin">{{ item.latinName }}</text>
-							<text class="card-sub">💡 {{ item.subtitle }}</text>
-						</view>
-					</block>
-				</view>
+		<view v-else-if="errorMsg && !feed.length" class="feed-state-wrap">
+			<view class="feed-error-card">
+				<text class="feed-error-icon">⚠️</text>
+				<text class="feed-error-title">推荐流加载失败</text>
+				<text class="feed-error-desc">{{ errorMsg }}</text>
+				<view class="feed-retry-btn" @click="() => retryLoad()">重新加载</view>
 			</view>
 		</view>
 
-		<view class="feed-footer">
-			<text v-if="loading">加载中…</text>
-			<text v-else-if="loadingMore">正在加载更多内容…</text>
-			<text v-else-if="hasMore">上拉加载更多</text>
-			<text v-else>已经到底啦 · 共 {{ feed.length }} 条</text>
+		<view v-else-if="!feed.length" class="feed-state-wrap">
+			<EmptyState title="当前频道暂无推荐内容" description="换个频道或刷新试试吧" action-text="重新加载"
+				@action="() => retryLoad()" />
 		</view>
+
+		<block v-else>
+			<view class="waterfall">
+				<view class="column" v-for="(column, ci) in columns" :key="'col' + ci">
+					<view class="feed-card" :class="'card-' + item.cardType" v-for="(item, idx) in column"
+						:key="item.cardType + '-' + item.id + '-' + ci + '-' + idx" @click="onCardClick(item)">
+						<block v-if="item.cardType === 'video'">
+							<view class="video-cover">
+								<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+								<view class="cover-shade"></view>
+								<view class="play-btn">▶</view>
+								<text class="video-tag">🎬 生态影像</text>
+								<text class="video-duration">{{ item.duration }}</text>
+							</view>
+							<view class="card-body">
+								<view class="tag-row" v-if="cardTags(item).length">
+									<text v-for="(tag, ti) in cardTags(item)" :key="'vt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+								</view>
+								<text class="card-title">{{ item.title }}</text>
+								<text class="card-sub">{{ item.subtitle }}</text>
+							</view>
+						</block>
+
+						<block v-else-if="item.cardType === 'biome'">
+							<view class="biome-cover">
+								<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+								<view class="cover-shade"></view>
+								<text class="biome-card-badge">🌊 群系专题</text>
+								<text class="biome-card-name">{{ item.title }}</text>
+							</view>
+							<view class="card-body">
+								<view class="tag-row" v-if="cardTags(item).length">
+									<text v-for="(tag, ti) in cardTags(item)" :key="'bt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+								</view>
+								<text class="card-sub">{{ item.subtitle }}</text>
+								<view class="card-pills">
+									<text class="pill">{{ item.depthLabel }}</text>
+									<text class="pill">{{ item.speciesCount }} 种</text>
+								</view>
+							</view>
+						</block>
+
+						<block v-else-if="item.cardType === 'article'">
+							<view class="article-cover">
+								<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+								<text class="article-tag">📖 {{ item.category }} · {{ item.badge }}</text>
+							</view>
+							<view class="card-body">
+								<view class="tag-row" v-if="cardTags(item).length">
+									<text v-for="(tag, ti) in cardTags(item)" :key="'at' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+								</view>
+								<text class="card-title">{{ item.title }}</text>
+								<text class="card-sub">{{ item.subtitle }}</text>
+							</view>
+						</block>
+
+						<block v-else>
+							<view class="species-cover">
+								<image lazy-load class="cover-img" :src="item.cover" mode="aspectFill" @error="onCardCoverError(item)"></image>
+								<view class="species-badge">
+									<IucnBadge :code="item.iucn && item.iucn.code" :label="item.iucn && item.iucn.label" size="sm"></IucnBadge>
+								</view>
+							</view>
+							<view class="card-body">
+								<view class="tag-row" v-if="cardTags(item).length">
+									<text v-for="(tag, ti) in cardTags(item)" :key="'st' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
+								</view>
+								<text class="card-title">{{ item.title }}</text>
+								<text class="card-latin">{{ item.latinName }}</text>
+								<text class="card-sub">💡 {{ item.subtitle }}</text>
+							</view>
+						</block>
+					</view>
+				</view>
+			</view>
+
+			<view class="feed-footer">
+				<text v-if="loading">加载中…</text>
+				<text v-else-if="loadingMore">正在加载更多内容…</text>
+				<view v-else-if="loadMoreError" class="load-more-error" @click="() => retryLoadMore()">
+					<text>{{ loadMoreError }}，点击重试</text>
+				</view>
+				<text v-else-if="hasMore">上拉加载更多</text>
+				<text v-else>已经到底啦 · 共 {{ feed.length }} 条</text>
+			</view>
+		</block>
 
 		<view class="refresh-fab" @click="shuffleFeed">
 			<text class="fab-icon">🔄</text>
@@ -279,6 +302,8 @@
 				hasMore: true,
 				loading: true,
 				loadingMore: false,
+				errorMsg: '',
+				loadMoreError: '',
 				activeVideo: null,
 				// 自动播放默认静音：移动端浏览器会拦截"有声自动播放"
 				modalMuted: true
@@ -337,6 +362,7 @@
 			this.activeVideo = null
 		},
 		onUnload() {
+			this._reqSeq++
 			stop()
 		},
 
@@ -391,32 +417,39 @@
 			},
 			/** 拉第一页（切频道 / 洗牌 / 下拉都会走这里） */
 			async reloadFeed() {
-				const seq = ++this._reqSeq
+				const current = ++this._reqSeq
 				this.loading = true
+				this.loadingMore = false
 				this.page = 1
 				this.hasMore = true
+				this.errorMsg = ''
+				this.loadMoreError = ''
 				try {
 					const res = await fetchHomeFeed({ tab: this.tab, page: 1, pageSize: this.pageSize, seed: this.seed })
-					if (seq !== this._reqSeq) return
+					if (current !== this._reqSeq) return
 					const raw = Array.isArray(res.list) ? res.list : []
 					this.feed = this.dedupeFeedCards(raw, [])
 					this.hasMore = res.hasMore !== false
 					this.page = 1
 				} catch (e) {
-					if (seq === this._reqSeq) this.feed = []
+					if (current !== this._reqSeq) return
+					this.feed = []
+					this.hasMore = false
+					this.errorMsg = (e && e.message) || '推荐流加载失败，请检查网络后重试'
 				} finally {
-					if (seq === this._reqSeq) this.loading = false
+					if (current === this._reqSeq) this.loading = false
 				}
 			},
 			/** 触底追加 */
 			async loadMore() {
-				if (this.loadingMore || !this.hasMore) return
+				if (this.loading || this.loadingMore || !this.hasMore) return
+				const current = ++this._reqSeq
 				this.loadingMore = true
-				const seq = this._reqSeq
+				this.loadMoreError = ''
 				try {
 					const nextPage = this.page + 1
 					const res = await fetchHomeFeed({ tab: this.tab, page: nextPage, pageSize: this.pageSize, seed: this.seed })
-					if (seq !== this._reqSeq) return
+					if (current !== this._reqSeq) return
 					const list = Array.isArray(res.list) ? res.list : []
 					if (!list.length) {
 						this.hasMore = false
@@ -426,14 +459,32 @@
 					this.feed = this.feed.concat(uniqueMore)
 					this.page = nextPage
 					this.hasMore = res.hasMore !== false
+				} catch (e) {
+					if (current !== this._reqSeq) return
+					this.loadMoreError = (e && e.message) || '加载更多失败'
 				} finally {
-					this.loadingMore = false
+					if (current === this._reqSeq) this.loadingMore = false
 				}
+			},
+			retryLoad() {
+				this.reloadFeed()
+				if (this.tab === 'all' && (!this.bannerList.length || !this.biomes.length)) {
+					this.loadStatic()
+				}
+			},
+			retryLoadMore() {
+				this.loadMoreError = ''
+				this.loadMore()
 			},
 			async switchTab(key) {
 				if (this.tab === key) return
 				this.tab = key
+				this.page = 1
 				this.feed = []
+				this.errorMsg = ''
+				this.loadMoreError = ''
+				this.hasMore = true
+				this.loadingMore = false
 				await this.reloadFeed()
 			},
 			/** 换一批：换 seed 并回到顶部 */
@@ -441,13 +492,17 @@
 				this.seed = Date.now()
 				await this.reloadFeed()
 				uni.pageScrollTo({ scrollTop: 0, duration: 260 })
-				uni.showToast({ title: '已换一批推荐', icon: 'none' })
+				if (!this.errorMsg) {
+					uni.showToast({ title: '已换一批推荐', icon: 'none' })
+				}
 			},
 			async pullRefresh() {
 				this.seed = Date.now()
 				try {
 					await this.reloadFeed()
-					uni.showToast({ title: '已为您刷新推荐内容', icon: 'none' })
+					if (!this.errorMsg) {
+						uni.showToast({ title: '已为您刷新推荐内容', icon: 'none' })
+					}
 				} finally {
 					uni.stopPullDownRefresh()
 				}
@@ -1616,5 +1671,63 @@
 		font-size: 20rpx;
 		font-weight: 600;
 		color: #FFFFFF;
+	}
+
+	/* ================= 三态兜底：加载 / 错误 / 空态 ================= */
+	.feed-state-wrap {
+		padding: 16rpx 24rpx 40rpx;
+	}
+
+	.feed-error-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding: 72rpx 36rpx;
+		border-radius: 26rpx;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
+	}
+
+	.feed-error-icon {
+		font-size: 64rpx;
+		margin-bottom: 16rpx;
+	}
+
+	.feed-error-title {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: var(--cxk-text-main, #0f2942);
+		margin-bottom: 10rpx;
+	}
+
+	.feed-error-desc {
+		font-size: 24rpx;
+		line-height: 1.6;
+		color: var(--cxk-text-muted, #647d96);
+		text-align: center;
+		max-width: 520rpx;
+	}
+
+	.feed-retry-btn {
+		margin-top: 28rpx;
+		padding: 16rpx 44rpx;
+		border-radius: 999rpx;
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		color: var(--cxk-chip-active-text, #ffffff);
+		font-size: 26rpx;
+		font-weight: 600;
+		box-shadow: 0 8rpx 22rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.load-more-error {
+		display: inline-block;
+		padding: 10rpx 26rpx;
+		border-radius: 999rpx;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+		font-size: 24rpx;
+		font-weight: 600;
 	}
 </style>

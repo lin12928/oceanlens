@@ -66,16 +66,27 @@
 		<!-- 首屏骨架屏 -->
 		<SkeletonList v-if="isLoading && !list.length" :count="4" variant="card"></SkeletonList>
 
+		<!-- 错误可重试态 -->
+		<view v-else-if="errorMsg && !list.length" class="list-error-card">
+			<text class="list-error-icon">⚠️</text>
+			<text class="list-error-title">物种列表加载失败</text>
+			<text class="list-error-desc">{{ errorMsg }}</text>
+			<view class="list-retry-btn" @click="() => retryLoad()">重新加载</view>
+		</view>
+
 		<view v-else-if="list.length">
 			<SpeciesCard v-for="item in list" :key="item.id" :item="item" :favorited="!!favoriteMap[item.id]"
 				:name-nodes="item.nameHtml" :desc-nodes="item.descHtml" @select="goToDetail"></SpeciesCard>
 
-			<view class="load-more" v-if="isLoading">加载中…</view>
+			<view class="load-more" v-if="loadingMore">加载中…</view>
+			<view class="load-more" v-else-if="loadMoreError">
+				<text class="load-more-error" @click="() => retryLoadMore()">{{ loadMoreError }}，点击重试</text>
+			</view>
 			<view class="load-more" v-else-if="!hasMore">没有更多了~</view>
 		</view>
 
 		<EmptyState v-else title="没有找到相关物种" :description="emptyDesc" action-text="清空搜索与筛选"
-			@action="resetFilter"></EmptyState>
+			@action="() => resetFilter()"></EmptyState>
 	</view>
 </template>
 
@@ -143,6 +154,9 @@
 				page: 1,
 				pageSize: 10,
 				isLoading: false,
+				loadingMore: false,
+				errorMsg: '',
+				loadMoreError: '',
 				hasMore: true,
 				// 首次进入才自动加载，从别的 tab 切回来不重复请求
 				loaded: false,
@@ -228,6 +242,7 @@
 			if (this._searchTask) this._searchTask.cancel()
 		},
 		onUnload() {
+			this._reqSeq++
 			if (this._searchTask) this._searchTask.cancel()
 			this._searchTask = null
 		},
@@ -239,7 +254,7 @@
 			}
 		},
 		onReachBottom() {
-			if (!this.hasMore || this.isLoading) return
+			if (!this.hasMore || this.isLoading || this.loadingMore) return
 			this.loadMoreData()
 		},
 		methods: {
@@ -276,8 +291,8 @@
 			},
 			applyKeyword(keyword) {
 				const next = String(keyword === undefined || keyword === null ? '' : keyword)
-				// 关键词没变就不重复请求，避免点两次搜索闪一下
-				if (next === this.keyword && this.list.length > 0) return
+				// 关键词没变且当前非失败态就不重复请求，避免点两次搜索闪一下
+				if (next === this.keyword && this.list.length > 0 && !this.errorMsg) return
 				this.keyword = next
 				this.reload()
 			},
@@ -339,11 +354,44 @@
 				})
 				this.favoriteMap = map
 			},
+			/** 首屏/切筛选条件重载：抢占递增 _reqSeq，不被旧请求 loading 锁死 */
 			async reload() {
+				const current = ++this._reqSeq
 				this.page = 1
 				this.list = []
+				this.total = 0
+				this.unfilteredTotal = 0
 				this.hasMore = true
-				await this.loadMoreData()
+				this.errorMsg = ''
+				this.loadMoreError = ''
+				this.isLoading = true
+				this.loadingMore = false
+				try {
+					const res = await fetchSpeciesList({
+						page: 1,
+						pageSize: this.pageSize,
+						keyword: this.keyword,
+						group: this.activeGroup,
+						local: this.activeLocal,
+						iucn: this.activeIucn,
+						zone: this.activeZone
+					})
+					if (current !== this._reqSeq) return
+					const items = Array.isArray(res && res.data)
+						? res.data
+						: (Array.isArray(res && res.list) ? res.list : [])
+					this.list = this.decorate(items)
+					this.total = Number(res && res.total) || 0
+					this.unfilteredTotal = res && res.unfilteredTotal !== undefined ? res.unfilteredTotal : this.total
+					this.hasMore = !!(res && res.hasMore)
+					if (this.hasMore) this.page = 2
+				} catch (error) {
+					if (current !== this._reqSeq) return
+					this.errorMsg = (error && error.message) || '物种数据加载失败，请检查网络后重试'
+					this.hasMore = false
+				} finally {
+					if (current === this._reqSeq) this.isLoading = false
+				}
 			},
 			/** 名称与描述预先算好高亮 HTML，不在模板里逐帧算 */
 			decorate(items) {
@@ -354,10 +402,11 @@
 				}))
 			},
 			async loadMoreData() {
-				if (this.isLoading) return
-				this.isLoading = true
+				if (this.isLoading || this.loadingMore || !this.hasMore) return
 				// 每次请求领一个序号；回来时序号变了说明用户又切了筛选，这条结果直接丢弃
-				const seq = ++this._reqSeq
+				const current = ++this._reqSeq
+				this.loadingMore = true
+				this.loadMoreError = ''
 				try {
 					const res = await fetchSpeciesList({
 						page: this.page,
@@ -368,19 +417,30 @@
 						iucn: this.activeIucn,
 						zone: this.activeZone
 					})
-					if (seq !== this._reqSeq) return
-					this.list = this.list.concat(this.decorate(res.data))
-					this.total = res.total
-					this.unfilteredTotal = res.unfilteredTotal !== undefined ? res.unfilteredTotal : res.total
-					this.hasMore = res.hasMore
+					if (current !== this._reqSeq) return
+					const items = Array.isArray(res && res.data)
+						? res.data
+						: (Array.isArray(res && res.list) ? res.list : [])
+					this.list = this.list.concat(this.decorate(items))
+					this.total = Number(res && res.total) || this.total
+					this.unfilteredTotal = res && res.unfilteredTotal !== undefined ? res.unfilteredTotal : this.total
+					this.hasMore = !!(res && res.hasMore) && items.length > 0
 					if (this.hasMore) this.page++
 				} catch (error) {
-					if (seq !== this._reqSeq) return
-					uni.showToast({ title: '加载失败，请下拉重试', icon: 'none' })
+					if (current !== this._reqSeq) return
+					this.loadMoreError = (error && error.message) || '加载更多失败'
+					uni.showToast({ title: this.loadMoreError, icon: 'none' })
 				} finally {
 					// 只有最新那次请求才允许解锁，否则旧请求会把新请求的加载态放掉
-					if (seq === this._reqSeq) this.isLoading = false
+					if (current === this._reqSeq) this.loadingMore = false
 				}
+			},
+			retryLoad() {
+				this.reload()
+			},
+			retryLoadMore() {
+				this.loadMoreError = ''
+				this.loadMoreData()
 			}
 		}
 	}
@@ -622,6 +682,60 @@
 		font-size: 23rpx;
 		font-weight: 700;
 		color: var(--cxk-accent, #0e7490);
+	}
+
+	.list-error-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		margin-top: 20rpx;
+		padding: 80rpx 36rpx;
+		border-radius: 26rpx;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
+	}
+
+	.list-error-icon {
+		font-size: 64rpx;
+		margin-bottom: 16rpx;
+	}
+
+	.list-error-title {
+		font-size: 30rpx;
+		font-weight: 600;
+		color: var(--cxk-text-main, #0f2942);
+		margin-bottom: 10rpx;
+	}
+
+	.list-error-desc {
+		font-size: 24rpx;
+		line-height: 1.6;
+		color: var(--cxk-text-muted, #647d96);
+		text-align: center;
+		max-width: 520rpx;
+	}
+
+	.list-retry-btn {
+		margin-top: 28rpx;
+		padding: 16rpx 44rpx;
+		border-radius: 999rpx;
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
+		color: var(--cxk-chip-active-text, #ffffff);
+		font-size: 26rpx;
+		font-weight: 600;
+		box-shadow: 0 8rpx 22rpx rgba(14, 140, 158, 0.28);
+	}
+
+	.load-more-error {
+		display: inline-block;
+		padding: 10rpx 26rpx;
+		border-radius: 999rpx;
+		color: var(--cxk-accent, #0e7490);
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+		font-size: 24rpx;
+		font-weight: 600;
 	}
 
 </style>
