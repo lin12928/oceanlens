@@ -20,8 +20,19 @@
 					<view class="clear-btn" v-if="historyList.length" @click="clearAllHistory">清空</view>
 				</view>
 
-				<view v-if="loading" class="state-box">
+				<view v-if="historyError && historyList.length" class="error-banner">
+					<text class="error-banner-text">⚠️ {{ historyError }}，已展示本机缓存</text>
+					<text class="error-banner-retry" @click="() => retryHistory()">重试</text>
+				</view>
+
+				<view v-if="loading && !historyList.length" class="state-box">
 					<text class="state-text">正在同步云端记录…</text>
+				</view>
+
+				<view v-else-if="historyError && !historyList.length" class="state-box">
+					<text class="state-icon">⚠️</text>
+					<text class="state-text">{{ historyError }}</text>
+					<view class="state-btn" @click="() => retryHistory()">重新加载</view>
 				</view>
 
 				<view v-else-if="historyList.length === 0" class="state-box">
@@ -58,14 +69,25 @@
 					<view class="clear-btn" v-if="favoriteList.length" @click="clearAllFavorites">清空</view>
 				</view>
 
+				<view v-if="isLoggedIn && favoriteError && favoriteList.length" class="error-banner">
+					<text class="error-banner-text">⚠️ {{ favoriteError }}，已展示本机缓存</text>
+					<text class="error-banner-retry" @click="() => retryFavorites()">重试</text>
+				</view>
+
 				<view v-if="!isLoggedIn" class="state-box">
 					<text class="state-icon">🔒</text>
 					<text class="state-text">登录后可以收藏喜欢的物种</text>
 					<view class="state-btn" @click="goLogin">去登录</view>
 				</view>
 
-				<view v-else-if="loadingFavorites" class="state-box">
+				<view v-else-if="loadingFavorites && !favoriteList.length" class="state-box">
 					<text class="state-text">收藏加载中…</text>
+				</view>
+
+				<view v-else-if="favoriteError && !favoriteList.length" class="state-box">
+					<text class="state-icon">⚠️</text>
+					<text class="state-text">{{ favoriteError }}</text>
+					<view class="state-btn" @click="() => retryFavorites()">重新加载</view>
 				</view>
 
 				<view v-else-if="favoriteList.length === 0" class="state-box">
@@ -132,6 +154,8 @@
 				favoriteList: [],
 				loading: false,
 				loadingFavorites: false,
+				historyError: '',
+				favoriteError: '',
 				syncState: 'local', // local | cloud | fallback | guest
 				favoriteSyncState: 'local',
 				serverMode: false
@@ -169,6 +193,11 @@
 				return '暂无历史记录，去拍一张吧！'
 			}
 		},
+		created() {
+			// 识别历史与我的收藏并行加载，使用两把独立非响应式 seq 锁避免互相取消
+			this._reqSeq = 0
+			this._favReqSeq = 0
+		},
 		onLoad(options) {
 			const query = options || {}
 			let tab = ''
@@ -184,6 +213,10 @@
 			this.settingsStore.applyToDom()
 			this.loadAll()
 		},
+		onUnload() {
+			this._reqSeq++
+			this._favReqSeq++
+		},
 		methods: {
 			switchTab(name) {
 				if (this.activeTab === name) return
@@ -196,35 +229,45 @@
 				await Promise.all([this.loadHistory(), this.loadFavorites()])
 			},
 			async loadHistory() {
+				const current = ++this._reqSeq
 				const httpMode = AUTH_MODE === 'http'
+				this.historyError = ''
 
 				if (httpMode && this.isLoggedIn) {
 					this.loading = true
 					try {
-						this.historyList = await fetchServerHistory(20)
+						const list = await fetchServerHistory(20)
+						if (current !== this._reqSeq) return
+						this.historyList = list
 						this.syncState = 'cloud'
 						this.serverMode = true
 					} catch (e) {
+						if (current !== this._reqSeq) return
 						logWarn('[history] 云端加载失败，回退本机', e)
 						// 先落回本地模式，normalizeHistory 才知道该不该回写缓存
 						this.serverMode = false
 						this.historyList = this.normalizeHistory(readLocalHistory(this.uid))
 						this.syncState = 'fallback'
+						this.historyError = (e && e.message) || '云端识别历史同步失败'
 					} finally {
-						this.loading = false
+						if (current === this._reqSeq) this.loading = false
 					}
 					return
 				}
 
+				this.loading = false
 				this.serverMode = false
 				this.historyList = this.normalizeHistory(readLocalHistory(this.uid))
 				this.syncState = httpMode ? 'guest' : 'local'
 			},
 			/** 加载收藏：http 模式先以服务端覆盖本地缓存，再补全物种信息 */
 			async loadFavorites() {
+				const current = ++this._favReqSeq
+				this.favoriteError = ''
 				if (!this.isLoggedIn) {
 					this.favoriteList = []
 					this.favoriteSyncState = 'guest'
+					this.loadingFavorites = false
 					return
 				}
 				this.loadingFavorites = true
@@ -232,18 +275,32 @@
 					if (AUTH_MODE === 'http') {
 						try {
 							await refreshFavoritesFromServer(this.uid)
+							if (current !== this._favReqSeq) return
 							this.favoriteSyncState = 'cloud'
 						} catch (e) {
+							if (current !== this._favReqSeq) return
 							logWarn('[history] 收藏同步失败，用本地缓存', e)
 							this.favoriteSyncState = 'fallback'
+							this.favoriteError = (e && e.message) || '云端收藏同步失败'
 						}
 					} else {
 						this.favoriteSyncState = 'local'
 					}
-					this.favoriteList = await this.buildFavoriteList(this.uid)
+					const built = await this.buildFavoriteList(this.uid)
+					if (current !== this._favReqSeq) return
+					this.favoriteList = built
+				} catch (e) {
+					if (current !== this._favReqSeq) return
+					this.favoriteError = (e && e.message) || '收藏加载失败，请重试'
 				} finally {
-					this.loadingFavorites = false
+					if (current === this._favReqSeq) this.loadingFavorites = false
 				}
+			},
+			retryHistory() {
+				this.loadHistory()
+			},
+			retryFavorites() {
+				this.loadFavorites()
 			},
 			/**
 			 * 收藏列表。
@@ -500,6 +557,36 @@
 		color: #E86A5E;
 		border: 2rpx solid rgba(232, 106, 94, 0.4);
 		border-radius: 30rpx;
+	}
+
+	.error-banner {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16rpx;
+		margin-bottom: 20rpx;
+		padding: 14rpx 20rpx;
+		border-radius: 16rpx;
+		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+	}
+
+	.error-banner-text {
+		flex: 1;
+		min-width: 0;
+		font-size: 22rpx;
+		line-height: 1.5;
+		color: var(--cxk-text-sub, #3b5978);
+	}
+
+	.error-banner-retry {
+		flex-shrink: 0;
+		padding: 6rpx 18rpx;
+		border-radius: 999rpx;
+		font-size: 22rpx;
+		font-weight: 600;
+		color: var(--cxk-chip-active-text, #ffffff);
+		background: var(--cxk-chip-active-bg, linear-gradient(135deg, #0e7490 0%, #0284c7 100%));
 	}
 
 	/* ==================== 空态 / 加载态 ==================== */
