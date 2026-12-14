@@ -20,14 +20,25 @@ import {
   resolveMediaUrl
 } from '../../utils/format'
 
-const CATEGORY_OPTIONS = ['潮间带滩涂', '红树林湿地', '海湾礁石', '科普展馆', '古港生态']
-const DISTRICT_OPTIONS = ['泉州洛江', '泉州石狮', '泉州丰泽', '泉州惠安', '厦门湖里', '福州平潭']
+const CATEGORY_OPTIONS = ['潮间带滩涂', '红树林湿地', '海湾礁石', '海湾浅海', '古港生态', '科普展馆']
+const DISTRICT_OPTIONS = [
+  '泉州洛江',
+  '泉州石狮',
+  '泉州丰泽',
+  '泉州惠安',
+  '泉州晋江',
+  '厦门湖里',
+  '厦门思明',
+  '福州平潭',
+  '宁德霞浦',
+  '漳州东山'
+]
 const BIOME_OPTIONS = [
-  { value: 'intertidal', label: '潮间带礁石滩涂' },
-  { value: 'mangrove', label: '红树林河口湿地' },
-  { value: 'coral_reef', label: '珊瑚礁浅海' },
-  { value: 'pelagic', label: '近岸开阔海域' },
-  { value: 'abyssal', label: '深海生态科普' }
+  { value: 'intertidal', label: '潮间带与滩涂 (intertidal)' },
+  { value: 'coral_reef', label: '珊瑚礁与浅海 (coral_reef)' },
+  { value: 'kelp_forest', label: '海藻林与近岸岩礁 (kelp_forest)' },
+  { value: 'pelagic', label: '远洋与开阔浅海 (pelagic)' },
+  { value: 'polar_deep', label: '极地与深海奇观 (polar_deep)' }
 ]
 
 const query = reactive({

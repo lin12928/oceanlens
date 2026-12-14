@@ -3,10 +3,7 @@
 零 npm 依赖的 Node HTTP 服务：`node:http` + `node:sqlite` + `scrypt` + HMAC token。
 v3.0 起再叠一层版本化 SQL 迁移引擎、多管理员认证与独立管理端 `admin-web/`。
 
-> **版本说明**：本文档描述 **v3.0** 的完整形态。`server/` 的 v3.0 能力由两个任务包落地——
-> `WP18a`（分层架构、迁移引擎、管理员认证、安全响应头）与 `WP18b`（CMS、上传四道关、GPS 打卡、CSV 导出）。
-> 如果你的分支还没合流这两包，文中的 `/api/spots`、`/api/checkins`、`/api/admin/spots` 等接口会返回
-> `404 接口不存在`，`APP_ENV` 等 v3.0 变量也会被忽略（不报错），属正常现象。
+> **版本状态**：`WP18a` ~ `WP18h` 与红队复审已全部合流到 `master`（`v3.0.0`），文中的 `/api/spots`、`/api/checkins`、`/api/admin/*` 与新版管理端 `admin-web/` 均已就绪。
 
 ---
 
@@ -14,7 +11,7 @@ v3.0 起再叠一层版本化 SQL 迁移引擎、多管理员认证与独立管�
 
 | 项 | 要求 |
 | --- | --- |
-| Node.js | **≥ 22.5**（需要内置 `node:sqlite`；本机实测 v24.22.2） |
+| Node.js | **≥ 22.12**（需要内置 `node:sqlite` 与 `process.loadEnvFile`；推荐 24.x LTS，本机实测 v24.22.2） |
 | 后端依赖 | **不需要 `npm install`**，全部用 Node 标准库 |
 | 管理端依赖 | `admin-web/` 需要 `npm install`（Vue 3 + Element Plus + Vite） |
 | 移动端工具 | HBuilderX（本机在 `A:\work\APP1\HBuilderX`） |
@@ -36,14 +33,12 @@ v3.0 起再叠一层版本化 SQL 迁移引擎、多管理员认证与独立管�
 
 | 端 | 目录 | 开发端口 | 与后端的关系 |
 | --- | --- | :---: | --- |
-| 后端 | `server/` | `3000` | 本体 |
-| 管理端 | `admin-web/` | `5173` | Vite 代理 `/api`、`/uploads`、`/media` 到 `3000` |
-| 移动端 H5 | 仓库根 | `5180` / `8080` | `manifest.json` 的 `devServer.proxy` 转发到 **`3100`** |
+| 后端 | `server/` | `3000` | 本体，同时在 `/admin/` 托管 `admin-web/dist/` 构建产物 |
+| 管理端 | `admin-web/` | `5173` | Vite 代理 `/api`、`/uploads`、`/media` 到 `127.0.0.1:3000` |
+| 移动端 H5 | 仓库根 | `5180` / `8080` | `manifest.json` 的 `devServer.proxy` 已统一转发到 `127.0.0.1:3000` |
 | 移动端 App | 仓库根 | — | 无同源概念，直连 `config/env.js` 的 `SERVER_ORIGIN` |
 
-> ⚠️ **两个端口坑，先记下来**：H5 的 devServer 代理目标写的是 `3100`，而后端默认监听 `3000`；
-> `config/env.js` 的注释却写着 3000。三处对不上时，**最省事的做法是把后端跑在 3100**
-> （`$env:PORT=3100`），或者把 `manifest.json` 里 7 条代理的 `target` 统一改成本机后端端口。
+> **提示**：仓库根目录已提供双击即用的 `一键安装与启动.bat`（底层调用 `scripts/setup-and-start.ps1`），组员拿到代码后直接双击即可自动检测 Node 版本、生成 `.env`、执行迁移与 CSV 导入并启动服务。
 
 ---
 

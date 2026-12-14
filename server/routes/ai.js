@@ -1,12 +1,15 @@
 const config = require('../config')
+const crypto = require('node:crypto')
 const rate = require('../lib/rate-limit')
 const llm = require('../lib/llm')
 const baidu = require('../lib/baidu')
 const speciesKb = require('../lib/species-kb')
 const tts = require('../lib/tts')
 const telemetry = require('../lib/telemetry')
+const promptBudget = require('../lib/prompt-budget')
+const chatLogsRepo = require('../repositories/chat-logs')
 const { clientIp, readBody, sendOk, logInfo } = require('../lib/http')
-const { optionalUser, requireUser } = require('../lib/auth')
+const { optionalUser, requireUser, getDeviceId } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
 
@@ -210,6 +213,37 @@ async function chat(req, res) {
 	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
 	const knowledge = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
 
+	// v3.0 上下文预算裁剪：先成对丢最早历史 -> 再截知识库尾部 -> 绝不截本轮提问
+	let lastUserIdx = -1
+	for (let i = messages.length - 1; i >= 0; i -= 1) {
+		if (messages[i].role === 'user') {
+			lastUserIdx = i
+			break
+		}
+	}
+	const userQuestion = lastUserIdx >= 0 ? messages[lastUserIdx].content : ''
+	const historyMessages = lastUserIdx >= 0 ? messages.slice(0, lastUserIdx) : messages.slice()
+	const basePrompt = promptBudget.composeSystemBase(options.systemPrompt || config.LLM_SYSTEM_PROMPT)
+	const trimmed = promptBudget.trimPromptContext({
+		systemBase: basePrompt,
+		knowledgeText: knowledge,
+		historyMessages,
+		userQuestion
+	})
+	const llmMessages = trimmed.historyMessages.concat(
+		userQuestion ? [{ role: 'user', content: userQuestion }] : []
+	)
+	const llmOptions = Object.assign({}, options, { systemPrompt: trimmed.systemContent })
+
+	const conversationId = asString(body.conversationId || body.conversation_id).trim().slice(0, 64) || crypto.randomUUID()
+	const rawSpotId = Number(body.spotId !== undefined ? body.spotId : body.spot_id)
+	const spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : null
+	const rawSpeciesId = Number(body.speciesId !== undefined ? body.speciesId : body.species_id)
+	const speciesId = Number.isInteger(rawSpeciesId) && rawSpeciesId > 0
+		? rawSpeciesId
+		: (mentioned[0] ? Number(mentioned[0].id) || null : null)
+	const deviceId = getDeviceId(req) || String(actor.user.device_id || '')
+
 	// 停止生成：客户端断开时中断上游请求，避免白烧 token。
 	const controller = new AbortController()
 	let clientClosed = false
@@ -225,13 +259,13 @@ async function chat(req, res) {
 	try {
 		const result = await llm.chat({
 			sessionSeed: actor.sessionSeed,
-			messages,
+			messages: llmMessages,
 			model,
 			signal: controller.signal,
-			knowledge,
+			knowledge: '',
 			customProvider,
-			options,
-			enableRag
+			options: llmOptions,
+			enableRag: false
 		})
 		telemetry.logLlmCall({
 			kind: 'chat_http',
@@ -243,9 +277,24 @@ async function chat(req, res) {
 			summary: querySummary,
 			startedAt
 		})
+		try {
+			chatLogsRepo.insertChatLog({
+				conversationId,
+				userId: actor.user.id,
+				deviceId,
+				spotId,
+				speciesId,
+				question: userQuestion || querySummary,
+				answer: result.reply || '',
+				provider: result.provider || (customProvider ? 'custom' : 'primary'),
+				model: result.model || model,
+				errorMsg: ''
+			})
+		} catch (logErr) {}
 		sendOk(res, {
 			reply: result.reply,
 			model: result.model,
+			conversationId,
 			refs: mentioned.map(speciesKb.toMatched)
 		})
 	} catch (error) {
@@ -261,6 +310,20 @@ async function chat(req, res) {
 			summary: querySummary,
 			startedAt
 		})
+		try {
+			chatLogsRepo.insertChatLog({
+				conversationId,
+				userId: actor.user.id,
+				deviceId,
+				spotId,
+				speciesId,
+				question: userQuestion || querySummary,
+				answer: '',
+				provider: customProvider ? 'custom' : 'primary',
+				model,
+				errorMsg: aborted ? 'client disconnected' : telemetry.safeErrorText(error)
+			})
+		} catch (logErr) {}
 		if (aborted) return
 		throw error
 	}

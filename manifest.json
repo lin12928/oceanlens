@@ -2,8 +2,8 @@
     "name" : "观海识物",
     "appid" : "__UNI__3EED047",
     "description" : "观海识物 —— 从海岸潮间带、滨海飞鸟到蔚蓝深海的 AI 生物识别与科普图鉴",
-    "versionName" : "2.6.0",
-    "versionCode" : "260",
+    "versionName" : "3.0.0",
+    "versionCode" : "300",
     "networkTimeout" : {
         "request" : 60000,
         "connectSocket" : 20000,
@@ -76,6 +76,8 @@
             "android" : {
                 "permissions" : [
                     "<uses-permission android:name=\"android.permission.CAMERA\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>",
                     "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
                     "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>",
                     "<uses-permission android:name=\"android.permission.VIBRATE\"/>",
@@ -107,32 +109,48 @@
                改完 manifest.json 需要重新运行 H5 才生效 */
             "proxy" : {
                 "/api/auth/" : {
-                    "target" : "http://127.0.0.1:3100",
+                    "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
                 },
                 "/api/user/" : {
-                    "target" : "http://127.0.0.1:3100",
+                    "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
                 },
                 "/api/health" : {
-                    "target" : "http://127.0.0.1:3100",
+                    "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
                 },
                 "/api/ai/" : {
-                    "target" : "http://127.0.0.1:3100",
+                    "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true,
                     "ws" : true
                 },
-                "/api/species/" : {
-                    "target" : "http://127.0.0.1:3100",
+                "^/api/species(?:/|$)" : {
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
+                },
+                "^/api/spots(?:/|$)" : {
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
+                },
+                "^/api/checkins(?:/|$)" : {
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
+                },
+                "/api/admin/" : {
+                    "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
                 },
                 "/api/feedback" : {
-                    "target" : "http://127.0.0.1:3100",
+                    "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
                 },
                 "/media/" : {
-                    "target" : "http://127.0.0.1:3100",
+                    "target" : "http://127.0.0.1:3000",
+                    "changeOrigin" : true
+                },
+                "/uploads/" : {
+                    "target" : "http://127.0.0.1:3000",
                     "changeOrigin" : true
                 }
             }

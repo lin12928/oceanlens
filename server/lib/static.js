@@ -348,9 +348,21 @@ async function serve(req, res) {
 }
 
 /**
- * 独立管理后台静态页：/admin、/admin/、/admin/<file> 从 server/admin 读取。
- * 与 PUBLIC_DIR 无关；严格 resolve 前缀校验，绝不跳出 server/admin。
+ * 独立管理后台静态页：优先托管新版 Vue 3 构建产物（admin-web/dist 或 server/admin-dist），
+ * 若尚未构建则优雅回退旧版 server/admin；严格 resolve 前缀校验，绝不越界读取。
  */
+function resolveAdminRoot() {
+	const candidates = [
+		path.resolve(config.ROOT, '..', 'admin-web', 'dist'),
+		path.join(config.ROOT, 'admin-dist'),
+		path.join(config.ROOT, 'admin')
+	]
+	for (const dir of candidates) {
+		if (fs.existsSync(path.join(dir, 'index.html'))) return dir
+	}
+	return path.join(config.ROOT, 'admin')
+}
+
 function isAdminRequest(req, pathname) {
 	if (req.method !== 'GET' && req.method !== 'HEAD') return false
 	return pathname === '/admin' || pathname.indexOf('/admin/') === 0
@@ -365,7 +377,7 @@ async function serveAdmin(req, res, pathname) {
 		return
 	}
 
-	const adminRoot = path.join(config.ROOT, 'admin')
+	const adminRoot = resolveAdminRoot()
 	let relative = decoded.slice('/admin'.length).replace(/^\/+/, '')
 	if (!relative || relative.endsWith('/')) relative += 'index.html'
 
@@ -384,8 +396,10 @@ async function serveAdmin(req, res, pathname) {
 
 	const ext = path.extname(target).toLowerCase()
 	const etag = weakEtag(stat)
-	// 管理台静态资源未带内容 Hash，HTML/JS/CSS 必须走 ETag 协商缓存，防止更新后 HTML 与旧 JS 错配
-	const cacheControl = (ext === '.html' || ext === '.js' || ext === '.css') ? 'no-cache' : 'public, max-age=3600'
+	const isHashedAsset = relative.indexOf('assets/') === 0
+	const cacheControl = isHashedAsset
+		? 'public, max-age=31536000, immutable'
+		: ((ext === '.html' || ext === '.js' || ext === '.css') ? 'no-cache' : 'public, max-age=3600')
 	if (matchesEtag(req, etag)) {
 		res.writeHead(304, { ETag: etag, 'Cache-Control': cacheControl })
 		res.end()
@@ -398,7 +412,9 @@ async function serveAdmin(req, res, pathname) {
 		'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
 		'Cache-Control': cacheControl,
 		ETag: etag,
-		'X-Content-Type-Options': 'nosniff'
+		'X-Content-Type-Options': 'nosniff',
+		'X-Frame-Options': 'DENY',
+		'Referrer-Policy': 'strict-origin-when-cross-origin'
 	}
 	if (compressible) headers.Vary = 'Accept-Encoding'
 	if (useGzip) headers['Content-Encoding'] = 'gzip'

@@ -57,6 +57,15 @@ const modelList = splitList(
 // 默认模型必须可用，否则前端拿到的 default 会被后端判成"不在白名单"。
 if (defaultModel && modelList.indexOf(defaultModel) < 0) modelList.unshift(defaultModel)
 
+const appEnv = String(process.env.APP_ENV || process.env.NODE_ENV || 'development').trim() || 'development'
+const resolvedSecret = loadSecret()
+if (
+	appEnv.toLowerCase() === 'production' &&
+	(resolvedSecret.length < 32 || /^(dev-only|change[_-]?me)/i.test(resolvedSecret))
+) {
+	throw new Error('生产环境必须设置不少于 32 位的强随机 AUTH_SECRET')
+}
+
 module.exports = {
 	ROOT,
 	DATA_DIR,
@@ -65,7 +74,7 @@ module.exports = {
 	PORT: Number(process.env.PORT) || 3000,
 	TRUST_PROXY: readFlag('TRUST_PROXY'),
 	TOKEN_TTL: Number(process.env.AUTH_TTL) || 7 * 24 * 60 * 60 * 1000,
-	SECRET: loadSecret(),
+	SECRET: resolvedSecret,
 	CORS_ORIGINS: originList,
 	// 设了就托管该目录下的 H5 构建产物；相对路径按 server/ 目录解析。
 	PUBLIC_DIR: process.env.PUBLIC_DIR ? path.resolve(ROOT, process.env.PUBLIC_DIR) : '',

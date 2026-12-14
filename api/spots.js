@@ -7,8 +7,8 @@ import { request } from '@/utils/request.js'
  * 全部请求统一走 utils/request.js，严禁绕过统一封装发起网络请求。
  */
 
-export const SPOT_CATEGORIES = ['潮间带滩涂', '红树林湿地', '海湾礁石', '科普展馆', '古港生态']
-export const SPOT_DISTRICTS = ['泉州洛江', '泉州石狮', '泉州丰泽', '泉州惠安', '厦门湖里', '福州平潭']
+export const SPOT_CATEGORIES = ['潮间带滩涂', '红树林湿地', '海湾礁石', '海湾浅海', '古港生态', '科普展馆']
+export const SPOT_DISTRICTS = ['泉州洛江', '泉州石狮', '泉州丰泽', '泉州惠安', '泉州晋江', '厦门湖里', '厦门思明', '福州平潭', '宁德霞浦', '漳州东山']
 
 const FALLBACK_SPOT_IMAGE = '/static/zones/zone-intertidal.jpg'
 const FALLBACK_SPECIES_IMAGE = '/static/species/placeholder-1.png'

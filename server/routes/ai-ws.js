@@ -1,3 +1,4 @@
+const crypto = require('node:crypto')
 const config = require('../config')
 const rate = require('../lib/rate-limit')
 const llm = require('../lib/llm')
@@ -5,6 +6,9 @@ const speciesKb = require('../lib/species-kb')
 const tokenLib = require('../lib/token')
 const db = require('../lib/db')
 const telemetry = require('../lib/telemetry')
+const promptBudget = require('../lib/prompt-budget')
+const chatLogsRepo = require('../repositories/chat-logs')
+const { logError } = require('../lib/http')
 const { CODES, HttpError } = require('../lib/errors')
 const { asString } = require('../lib/validate')
 
@@ -103,7 +107,7 @@ function guardChat(user) {
 
 function sendError(conn, reqId, error) {
 	const known = error instanceof HttpError
-	if (!known) console.error('[ws] chat error:', error)
+	if (!known) logError('[ws] chat error:', error)
 	conn.sendJson({
 		type: 'error',
 		reqId: reqId || '',
@@ -135,10 +139,14 @@ async function handleChat(conn, state, msg) {
 		throw new HttpError(CODES.PARAM, '该 reqId 正在生成，请先 abort 或换一个 reqId')
 	}
 
-	// 强制登录：未登录/失效 token 直接 401，绝不调用上游大模型、不消耗额度
+	// 强制登录：未登录/失效 token 直接 401；已停用账号禁止写操作返 403（堵死 WS 旁路）
 	const user = resolveUser(msg.token || state.token)
 	if (!user) {
 		throw new HttpError(CODES.UNAUTHORIZED, '请先登录后再使用 AI 智能问答功能', 401)
+	}
+	const userStatus = user.status === undefined || user.status === null ? 1 : Number(user.status)
+	if (userStatus !== 1) {
+		throw new HttpError(403, '账号已被停用，当前仅支持浏览', 403)
 	}
 	guardChat(user)
 
@@ -166,6 +174,35 @@ async function handleChat(conn, state, msg) {
 	const knowledge = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
 	const refs = mentioned.map(speciesKb.toMatched)
 
+	// v3.0 上下文预算裁剪：先成对裁旧历史 -> 再截知识库尾部 -> 绝不截本轮提问
+	let lastUserIdx = -1
+	for (let i = messages.length - 1; i >= 0; i -= 1) {
+		if (messages[i].role === 'user') {
+			lastUserIdx = i
+			break
+		}
+	}
+	const userQuestion = lastUserIdx >= 0 ? messages[lastUserIdx].content : ''
+	const historyMessages = lastUserIdx >= 0 ? messages.slice(0, lastUserIdx) : messages.slice()
+	const basePrompt = promptBudget.composeSystemBase(options.systemPrompt || config.LLM_SYSTEM_PROMPT)
+	const trimmed = promptBudget.trimPromptContext({
+		systemBase: basePrompt,
+		knowledgeText: knowledge,
+		historyMessages,
+		userQuestion
+	})
+	const llmMessages = trimmed.historyMessages.concat(
+		userQuestion ? [{ role: 'user', content: userQuestion }] : []
+	)
+	const llmOptions = Object.assign({}, options, { systemPrompt: trimmed.systemContent })
+	const conversationId = asString(msg.conversationId || msg.conversation_id).trim().slice(0, 64) || crypto.randomUUID()
+	const rawSpotId = Number(msg.spotId !== undefined ? msg.spotId : msg.spot_id)
+	const spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : null
+	const rawSpeciesId = Number(msg.speciesId !== undefined ? msg.speciesId : msg.species_id)
+	const speciesId = Number.isInteger(rawSpeciesId) && rawSpeciesId > 0
+		? rawSpeciesId
+		: (mentioned[0] ? Number(mentioned[0].id) || null : null)
+
 	// 契约要求先推 refs，再开始流式正文
 	conn.sendJson({ type: 'refs', reqId: reqId, refs: refs })
 	conn.sendJson({
@@ -180,19 +217,21 @@ async function handleChat(conn, state, msg) {
 	state.inflight.set(reqId, record)
 	const startedAt = Date.now()
 	const querySummary = telemetry.summarizeMessages(messages)
+	let streamedReply = ''
 
 	try {
 		const result = await llm.streamChat({
 			sessionSeed: user.id,
-			messages: messages,
+			messages: llmMessages,
 			model: model,
 			signal: controller.signal,
-			knowledge: knowledge,
+			knowledge: '',
 			customProvider: customProvider,
-			options: options,
-			enableRag: enableRag,
+			options: llmOptions,
+			enableRag: false,
 			onDelta: (piece) => {
 				if (record.aborted) return
+				streamedReply += piece
 				conn.sendJson({ type: 'delta', reqId: reqId, content: piece })
 			},
 			onReasoning: (piece) => {
@@ -212,6 +251,20 @@ async function handleChat(conn, state, msg) {
 				summary: querySummary,
 				startedAt
 			})
+			try {
+				chatLogsRepo.insertChatLog({
+					conversationId,
+					userId: user.id,
+					deviceId: String(user.device_id || ''),
+					spotId,
+					speciesId,
+					question: userQuestion || querySummary,
+					answer: streamedReply || (result && result.reply) || '',
+					provider: (result && result.provider) || (customProvider ? 'custom' : 'primary'),
+					model: (result && result.model) || model,
+					errorMsg: 'client aborted'
+				})
+			} catch (logErr) {}
 			return
 		}
 		telemetry.logLlmCall({
@@ -224,11 +277,26 @@ async function handleChat(conn, state, msg) {
 			summary: querySummary,
 			startedAt
 		})
+		try {
+			chatLogsRepo.insertChatLog({
+				conversationId,
+				userId: user.id,
+				deviceId: String(user.device_id || ''),
+				spotId,
+				speciesId,
+				question: userQuestion || querySummary,
+				answer: result.reply || streamedReply || '',
+				provider: result.provider || (customProvider ? 'custom' : 'primary'),
+				model: result.model || model,
+				errorMsg: ''
+			})
+		} catch (logErr) {}
 		conn.sendJson({
 			type: 'done',
 			reqId: reqId,
 			reply: result.reply,
 			model: result.model,
+			conversationId,
 			refs: refs,
 			reasoning: result.reasoning || ''
 		})
@@ -245,6 +313,20 @@ async function handleChat(conn, state, msg) {
 			summary: querySummary,
 			startedAt
 		})
+		try {
+			chatLogsRepo.insertChatLog({
+				conversationId,
+				userId: user.id,
+				deviceId: String(user.device_id || ''),
+				spotId,
+				speciesId,
+				question: userQuestion || querySummary,
+				answer: streamedReply,
+				provider: customProvider ? 'custom' : 'primary',
+				model,
+				errorMsg: aborted ? 'client aborted' : telemetry.safeErrorText(error)
+			})
+		} catch (logErr) {}
 		if (aborted) {
 			if (!record.aborted) conn.sendJson({ type: 'aborted', reqId: reqId })
 			return
