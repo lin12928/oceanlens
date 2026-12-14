@@ -5,7 +5,14 @@ const db = require('./lib/db')
 const router = require('./router')
 const staticFiles = require('./lib/static')
 const wsServer = require('./lib/ws')
-const { sendOk, sendError } = require('./lib/http')
+const {
+	attachRequestContext,
+	sendOk,
+	sendError,
+	logInfo,
+	logError,
+	logAccess
+} = require('./lib/http')
 const authRoutes = require('./routes/auth')
 const userRoutes = require('./routes/user')
 const favoriteRoutes = require('./routes/favorites')
@@ -15,6 +22,17 @@ const aiWsRoutes = require('./routes/ai-ws')
 const speciesRoutes = require('./routes/species')
 const feedbackRoutes = require('./routes/feedback')
 const adminRoutes = require('./routes/admin')
+
+let v3Registry = null
+try {
+	v3Registry = require('./routes/v3-registry')
+} catch (error) {
+	if (!error || error.code !== 'MODULE_NOT_FOUND' || !/v3-registry/.test(String(error.message || ''))) {
+		throw error
+	}
+}
+
+let routesRegistered = false
 
 function health(req, res) {
 	sendOk(res, {
@@ -27,6 +45,9 @@ function health(req, res) {
 }
 
 function registerRoutes() {
+	if (routesRegistered) return
+	routesRegistered = true
+
 	router.add('GET', '/api/health', health)
 
 	router.add('POST', '/api/auth/register', authRoutes.register)
@@ -73,13 +94,22 @@ function registerRoutes() {
 
 	// 独立管理后台 API（Bearer 管理员 Token）
 	router.add('POST', '/api/admin/login', adminRoutes.login)
+	router.add('GET', '/api/admin/me', adminRoutes.me)
+	router.add('POST', '/api/admin/logout', adminRoutes.logout)
+	router.add('PUT', '/api/admin/me/password', adminRoutes.changePassword)
 	router.add('GET', '/api/admin/overview', adminRoutes.overview)
 	router.add('GET', '/api/admin/feedbacks', adminRoutes.feedbacks)
 	router.add('PATCH', '/api/admin/feedbacks/:id', adminRoutes.updateFeedback)
 	router.add('GET', '/api/admin/users', adminRoutes.users)
+	router.add('PATCH', '/api/admin/users/:id/status', adminRoutes.updateUserStatus)
 	router.add('GET', '/api/admin/invites', adminRoutes.invites)
 	router.add('GET', '/api/admin/telemetry', adminRoutes.telemetry)
 	router.add('GET', '/api/admin/ai-logs', adminRoutes.aiLogs)
+
+	// WP18b 合流钩子：若存在 routes/v3-registry.js 则自动挂载观察点/打卡/CMS/导出接口
+	if (v3Registry && typeof v3Registry.register === 'function') {
+		v3Registry.register(router)
+	}
 }
 
 /** 本机所有非回环的 IPv4 地址，供 HOST=0.0.0.0 时真机联调使用。 */
@@ -98,12 +128,23 @@ function lanAddresses() {
 function createServer() {
 	const server = http.createServer((req, res) => {
 		const startedAt = Date.now()
+		attachRequestContext(req, res)
+
 		const pathname = String(req.url || '').split('?')[0]
 		// HEAD 复用 GET 路由：Node 会自动丢弃响应体，只保留头，方便 curl -I 测 gzip/ETag
 		if (req.method === 'HEAD' && pathname.indexOf('/api/') === 0) req.method = 'GET'
 		res.on('finish', () => {
-			console.log(`[http] ${req.method} ${pathname} ${res.statusCode} ${Date.now() - startedAt}ms`)
+			logAccess(req, res, startedAt)
 		})
+
+		if (
+			v3Registry &&
+			typeof v3Registry.handleUploadStatic === 'function' &&
+			v3Registry.handleUploadStatic(req, res)
+		) {
+			return
+		}
+
 		// 设置了 PUBLIC_DIR 时先尝试托管 H5 构建产物，其余请求交给接口路由。
 		if (staticFiles.handle(req, res)) return
 		router.handle(req, res).catch((error) => {
@@ -124,9 +165,9 @@ function createServer() {
 
 	server.on('error', (error) => {
 		if (error && error.code === 'EADDRINUSE') {
-			console.error(`[server] 端口 ${config.PORT} 已被占用，请设置 PORT 环境变量换一个端口`)
+			logError(`[server] 端口 ${config.PORT} 已被占用，请设置 PORT 环境变量换一个端口`)
 		} else {
-			console.error('[server]', error)
+			logError('[server]', error)
 		}
 		process.exitCode = 1
 	})
@@ -139,27 +180,27 @@ function main() {
 	const server = createServer()
 
 	server.listen(config.PORT, config.HOST, () => {
-		console.log(`[server] listening on http://${config.HOST}:${config.PORT}`)
+		logInfo(`[server] listening on http://${config.HOST}:${config.PORT}`)
 		if (config.HOST === '0.0.0.0' || config.HOST === '::') {
 			const addresses = lanAddresses()
 			if (addresses.length) {
-				console.log('[server] 局域网地址（真机 / 同网段设备填这里）：')
+				logInfo('[server] 局域网地址（真机 / 同网段设备填这里）：')
 				for (const item of addresses) {
-					console.log(`[server]   http://${item.address}:${config.PORT}  (${item.name})`)
+					logInfo(`[server]   http://${item.address}:${config.PORT}  (${item.name})`)
 				}
 			} else {
-				console.log('[server] 没有检测到局域网 IPv4 地址，请确认已联网')
+				logInfo('[server] 没有检测到局域网 IPv4 地址，请确认已联网')
 			}
 		}
-		console.log(`[server] db: ${config.DB_PATH}`)
-		if (config.PUBLIC_DIR) console.log(`[server] static: ${config.PUBLIC_DIR}`)
+		logInfo(`[server] db: ${config.DB_PATH}`)
+		if (config.PUBLIC_DIR) logInfo(`[server] static: ${config.PUBLIC_DIR}`)
 	})
 
 	let closing = false
 	function shutdown(signal) {
 		if (closing) return
 		closing = true
-		console.log(`\n[server] ${signal}, shutting down...`)
+		logInfo(`[server] ${signal}, shutting down...`)
 		wsServer.closeAll(1001, 'server shutting down')
 		server.close(() => {
 			db.close()
@@ -171,8 +212,12 @@ function main() {
 	process.on('SIGINT', () => shutdown('SIGINT'))
 	process.on('SIGTERM', () => shutdown('SIGTERM'))
 	process.on('unhandledRejection', (error) => {
-		console.error('[server] unhandledRejection:', error)
+		logError('[server] unhandledRejection:', error)
 	})
 }
 
-main()
+if (require.main === module) {
+	main()
+}
+
+module.exports = { createServer, registerRoutes, main }

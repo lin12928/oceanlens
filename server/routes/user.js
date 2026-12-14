@@ -1,7 +1,7 @@
 const db = require('../lib/db')
 const rate = require('../lib/rate-limit')
 const { readBody, sendOk } = require('../lib/http')
-const { requireUser } = require('../lib/auth')
+const { requireUser, requireActiveUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
 const { hashPassword, verifyPassword } = require('../lib/password')
 const {
@@ -13,26 +13,41 @@ const {
 } = require('../lib/validate')
 
 async function profile(req, res) {
-	const row = requireUser(req)
+	const row = requireActiveUser(req)
 	const body = await readBody(req)
+	// 严格白名单只读取允许用户自行修改的 3 个字段，显式忽略 status 等敏感字段防越权
 	const patch = {}
+	const errors = []
 
 	if (body.nickname !== undefined) {
 		const nickname = asString(body.nickname).trim()
-		if (!isNickname(nickname)) throw new HttpError(CODES.PARAM, '昵称为 2–12 个字')
-		patch.nickname = nickname
+		if (!isNickname(nickname)) {
+			errors.push({ field: 'nickname', message: '昵称为 2–12 个字' })
+		} else {
+			patch.nickname = nickname
+		}
 	}
 
 	if (body.avatar !== undefined) {
 		const avatar = asString(body.avatar)
-		if (avatar.length > 500) throw new HttpError(CODES.PARAM, '头像地址过长')
-		patch.avatar = avatar
+		if (avatar.length > 500) {
+			errors.push({ field: 'avatar', message: '头像地址过长' })
+		} else {
+			patch.avatar = avatar
+		}
 	}
 
 	if (body.bio !== undefined) {
 		const bio = asString(body.bio)
-		if (!isBio(bio)) throw new HttpError(CODES.PARAM, '个性签名最多 60 个字')
-		patch.bio = bio
+		if (!isBio(bio)) {
+			errors.push({ field: 'bio', message: '个性签名最多 60 个字' })
+		} else {
+			patch.bio = bio
+		}
+	}
+
+	if (errors.length) {
+		throw new HttpError(CODES.PARAM, errors[0].message, 400, { errors })
 	}
 
 	const updated = db.updateProfile(row.id, patch)
@@ -51,19 +66,25 @@ async function stats(req, res) {
 }
 
 async function password(req, res) {
-	const row = requireUser(req)
+	const row = requireActiveUser(req)
 	const body = await readBody(req)
 	const oldPassword = asString(body.oldPassword)
 	const newPassword = asString(body.newPassword)
 
 	if (!oldPassword) {
-		throw new HttpError(CODES.PARAM, '请输入当前密码')
+		throw new HttpError(CODES.PARAM, '请输入当前密码', 400, {
+			errors: [{ field: 'oldPassword', message: '请输入当前密码' }]
+		})
 	}
 	if (!isPassword(newPassword) || !hasLetterAndDigit(newPassword)) {
-		throw new HttpError(CODES.PARAM, '新密码为 6–20 位，且同时包含字母和数字')
+		throw new HttpError(CODES.PARAM, '新密码为 6–20 位，且同时包含字母和数字', 400, {
+			errors: [{ field: 'newPassword', message: '新密码为 6–20 位，且同时包含字母和数字' }]
+		})
 	}
 	if (oldPassword === newPassword) {
-		throw new HttpError(CODES.PARAM, '新密码不能与当前密码相同')
+		throw new HttpError(CODES.PARAM, '新密码不能与当前密码相同', 400, {
+			errors: [{ field: 'newPassword', message: '新密码不能与当前密码相同' }]
+		})
 	}
 
 	const key = 'pwd:' + row.id
@@ -73,7 +94,7 @@ async function password(req, res) {
 
 	if (!verifyPassword(oldPassword, row.password_salt, row.password_hash)) {
 		rate.record(key)
-		throw new HttpError(CODES.BAD_CREDENTIALS, '当前密码不正确')
+		throw new HttpError(CODES.BAD_CREDENTIALS, '当前密码不正确', 400)
 	}
 
 	rate.reset(key)
@@ -88,7 +109,7 @@ async function password(req, res) {
  * 演示账号删掉后立即重建，避免答辩前误删无法登录；旧 token 仍然失效。
  */
 async function deleteAccount(req, res) {
-	const row = requireUser(req)
+	const row = requireActiveUser(req)
 	const key = 'del-account:' + row.id
 	if (rate.tooMany(key, 5, 60 * 1000)) {
 		throw new HttpError(CODES.RATE_LIMIT, '操作太频繁，请稍后再试', 429)
@@ -97,7 +118,7 @@ async function deleteAccount(req, res) {
 	const body = await readBody(req)
 	const password = asString(body.password)
 	if (!password) {
-		throw new HttpError(CODES.PARAM, '请输入密码')
+		throw new HttpError(CODES.PARAM, '请输入密码', 400)
 	}
 	if (!verifyPassword(password, row.password_salt, row.password_hash)) {
 		rate.record(key)

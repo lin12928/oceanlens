@@ -1,8 +1,34 @@
 const db = require('../lib/db')
 const kb = require('../lib/species-kb')
-const articlesData = require('../lib/articles-data')
 const { sendOk } = require('../lib/http')
 const { CODES, HttpError } = require('../lib/errors')
+
+let cachedSpeciesSig = ''
+
+/** 感知管理端物种上下架 / 排序变化，自动刷新内存索引 */
+function syncKbCache() {
+	const sig = db.getActiveSpeciesSignature()
+	if (sig !== cachedSpeciesSig) {
+		cachedSpeciesSig = sig
+		kb.refreshIndex()
+	}
+}
+
+function parsePositiveIntParam(raw, fieldName, fallback, max) {
+	if (raw === null || raw === '') return fallback
+	if (!/^\d+$/.test(String(raw).trim())) {
+		throw new HttpError(400, `${fieldName} 必须是正整数`, 400, {
+			errors: [{ field: fieldName, message: `${fieldName} 必须是正整数` }]
+		})
+	}
+	const num = Number(raw)
+	if (num < 1) {
+		throw new HttpError(400, `${fieldName} 必须大于等于 1`, 400, {
+			errors: [{ field: fieldName, message: `${fieldName} 必须大于等于 1` }]
+		})
+	}
+	return max ? Math.min(max, num) : num
+}
 
 function parseIdList(raw) {
 	return String(raw || '')
@@ -264,8 +290,10 @@ function interleaveByGroup(rows) {
 }
 
 function buildFeedPool(tab, seed) {
+	syncKbCache()
 	const rows = kb.getIndex().rows
 	const biomesList = kb.listBiomes()
+	const publishedArticles = db.listPublishedArticles()
 
 	if (tab === 'video') {
 		const biomeVids = shuffleList(biomesList.map(biomeVideoCard), 'bvid:' + seed)
@@ -316,10 +344,10 @@ function buildFeedPool(tab, seed) {
 
 	if (tab === 'article') {
 		// 科普专栏频道：首屏固定优先展示全部科普专栏长文卡，下方附严格去重的关联物种卡（绝不让重复海豚卡霸占首屏）
-		const artCards = shuffleList(articlesData.ARTICLES.map(articleCard), 'art-top:' + seed)
+		const artCards = shuffleList(publishedArticles.map(articleCard), 'art-top:' + seed)
 		const seenSpecies = new Set()
 		const relSpecies = []
-		for (const article of articlesData.ARTICLES) {
+		for (const article of publishedArticles) {
 			kb.getRowsByIds(article.relatedIds || []).forEach((species) => {
 				if (!species || seenSpecies.has(species.id)) return
 				seenSpecies.add(species.id)
@@ -358,7 +386,7 @@ function buildFeedPool(tab, seed) {
 		'video:' + seed
 	)
 	const features = shuffleList(
-		biomesList.map(biomeCard).concat(articlesData.ARTICLES.map(articleCard)),
+		biomesList.map(biomeCard).concat(publishedArticles.map(articleCard)),
 		'feature:' + seed
 	)
 	const nonVideoSpeciesCards = shuffleList(
@@ -402,21 +430,25 @@ function paginateFeed(pool, page, pageSize) {
 }
 
 async function groups(req, res) {
+	syncKbCache()
 	sendOk(res, kb.groupSummary())
 }
 
 async function home(req, res) {
+	syncKbCache()
 	const data = kb.homeData()
-	data.articles = articlesData.ARTICLES.slice(0, 4).map((article) => resolveArticle(article, false))
+	data.articles = db.listPublishedArticles().slice(0, 4).map((article) => resolveArticle(article, false))
 	data.biomes = kb.listBiomes()
 	sendOk(res, data)
 }
 
 async function biomes(req, res) {
+	syncKbCache()
 	sendOk(res, { list: kb.listBiomes() })
 }
 
 async function biomeDetail(req, res, ctx) {
+	syncKbCache()
 	const key = String(ctx.params.key || '')
 	const biome = kb.getBiome(key)
 	if (!biome) {
@@ -433,9 +465,7 @@ async function biomeDetail(req, res, ctx) {
 	})
 
 	const articleIds = kb.BIOME_ARTICLE_IDS[key] || []
-	const articles = articleIds
-		.map((id) => articlesData.getArticleById(id))
-		.filter(Boolean)
+	const articles = db.getPublishedArticlesByIds(articleIds)
 		.map((article) => resolveArticle(article, false))
 
 	sendOk(res, Object.assign({}, biome, {
@@ -464,17 +494,19 @@ async function feed(req, res, ctx) {
 }
 
 async function articles(req, res) {
+	syncKbCache()
 	sendOk(res, {
-		list: articlesData.ARTICLES.map((article) => resolveArticle(article, false))
+		list: db.listPublishedArticles().map((article) => resolveArticle(article, false))
 	})
 }
 
 async function articleDetail(req, res, ctx) {
+	syncKbCache()
 	const raw = String(ctx.params.id || '')
 	if (!/^\d+$/.test(raw)) {
 		throw new HttpError(CODES.USER_NOT_FOUND, '未找到该文章', 404)
 	}
-	const article = articlesData.getArticleById(Number(raw))
+	const article = db.getPublishedArticleById(Number(raw))
 	if (!article) {
 		throw new HttpError(CODES.USER_NOT_FOUND, '未找到该文章', 404)
 	}
@@ -482,6 +514,7 @@ async function articleDetail(req, res, ctx) {
 }
 
 async function list(req, res, ctx) {
+	syncKbCache()
 	const params = ctx.url.searchParams
 	const ids = parseIdList(params.get('ids'))
 
@@ -498,8 +531,8 @@ async function list(req, res, ctx) {
 		return
 	}
 
-	const page = Math.max(1, Number(params.get('page')) || 1)
-	const pageSize = Math.min(50, Math.max(1, Number(params.get('pageSize')) || 10))
+	const page = parsePositiveIntParam(params.get('page'), 'page', 1)
+	const pageSize = parsePositiveIntParam(params.get('pageSize'), 'pageSize', 10, 50)
 	const offset = (page - 1) * pageSize
 	const keyword = params.get('keyword') || ''
 	const group = params.get('group') || ''
@@ -532,6 +565,7 @@ async function list(req, res, ctx) {
 }
 
 async function detail(req, res, ctx) {
+	syncKbCache()
 	const raw = String(ctx.params.id || '')
 	if (!/^\d+$/.test(raw)) {
 		throw new HttpError(CODES.USER_NOT_FOUND, '未找到该物种', 404)

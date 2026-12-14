@@ -1,6 +1,6 @@
 const db = require('../lib/db')
 const { readBody, sendOk } = require('../lib/http')
-const { requireUser } = require('../lib/auth')
+const { requireUser, requireActiveUser } = require('../lib/auth')
 const { CODES, HttpError } = require('../lib/errors')
 const {
 	asString,
@@ -14,7 +14,7 @@ const {
 const BODY_LIMIT = 128 * 1024
 
 async function create(req, res) {
-	const user = requireUser(req)
+	const user = requireActiveUser(req)
 	const body = await readBody(req, BODY_LIMIT)
 
 	const speciesName = asString(body.speciesName).trim()
@@ -66,14 +66,14 @@ async function list(req, res, ctx) {
 }
 
 async function remove(req, res, ctx) {
-	const user = requireUser(req)
+	const user = requireActiveUser(req)
 	const id = String(ctx.params.id || '')
 	if (id) db.deleteRecognition(user.id, id)
 	sendOk(res, { deleted: true })
 }
 
 async function clear(req, res) {
-	const user = requireUser(req)
+	const user = requireActiveUser(req)
 	db.clearRecognitions(user.id)
 	sendOk(res, { cleared: true })
 }
