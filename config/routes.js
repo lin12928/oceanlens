@@ -24,7 +24,8 @@ export const ROUTES = {
 	ABOUT: '/pkg-user/about/about',
 	SPOTS: '/pkg-checkin/spots/spots',
 	SPOT_DETAIL: '/pkg-checkin/detail/detail',
-	CHECKIN_MINE: '/pkg-checkin/mine/mine'
+	CHECKIN_MINE: '/pkg-checkin/mine/mine',
+	SCENE: '/pkg-checkin/scene/scene'
 }
 
 /** tabBar 五项，顺序与 pages.json 的 tabBar.list 一致 */

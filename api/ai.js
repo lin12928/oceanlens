@@ -134,6 +134,9 @@ export async function chat(messages, options = {}) {
 	if (options && options.customProvider && typeof options.customProvider === 'object') {
 		data.customProvider = options.customProvider
 	}
+	if (options && options.geoContext && typeof options.geoContext === 'object') {
+		data.geoContext = options.geoContext
+	}
 
 	const isCustom = options && options.customProvider && options.customProvider.baseUrl && options.customProvider.apiKey
 
@@ -293,14 +296,19 @@ export async function testProviderConnection({ baseUrl = '', apiKey = '', protoc
 }
 
 /**
- * 动物识别。
+ * 动物识别（支持可选 geoContext 地理与海况先验校准）。
  * @param {string} base64 图片 base64，可带 data: 前缀（后端会去掉）
+ * @param {object|null} geoContext 可选地理上下文 { lat, lng, datum, label, spotId }
  */
-export function identify(base64) {
+export function identify(base64, geoContext = null) {
+	const data = { image: base64 }
+	if (geoContext && typeof geoContext === 'object') {
+		data.geoContext = geoContext
+	}
 	return request({
 		url: '/ai/identify',
 		method: 'POST',
-		data: { image: base64 },
+		data,
 		timeout: 30000
 	})
 }

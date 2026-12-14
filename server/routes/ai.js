@@ -7,6 +7,7 @@ const speciesKb = require('../lib/species-kb')
 const tts = require('../lib/tts')
 const telemetry = require('../lib/telemetry')
 const promptBudget = require('../lib/prompt-budget')
+const ecoScene = require('../lib/eco-scene')
 const chatLogsRepo = require('../repositories/chat-logs')
 const { clientIp, readBody, sendOk, logInfo } = require('../lib/http')
 const { optionalUser, requireUser, getDeviceId } = require('../lib/auth')
@@ -205,13 +206,15 @@ async function chat(req, res) {
 		}
 	}
 
-	// 知识库增强：从最近两条用户提问里找出提到的物种，注入 system prompt 并返回 refs
+	// 知识库增强 + 可选实时地理海况场景上下文注入（均纳入 Prompt 预算裁剪，不挤占本轮提问）
 	const userTexts = messages
 		.filter((message) => message.role === 'user')
 		.slice(-2)
 		.map((message) => message.content)
 	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
-	const knowledge = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+	const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+	const sceneCtx = await ecoScene.buildAiSceneContext(body.geoContext || body.geo_context)
+	const knowledge = [sceneCtx.promptText, kbText].filter(Boolean).join('\n\n')
 
 	// v3.0 上下文预算裁剪：先成对丢最早历史 -> 再截知识库尾部 -> 绝不截本轮提问
 	let lastUserIdx = -1
@@ -237,7 +240,7 @@ async function chat(req, res) {
 
 	const conversationId = asString(body.conversationId || body.conversation_id).trim().slice(0, 64) || crypto.randomUUID()
 	const rawSpotId = Number(body.spotId !== undefined ? body.spotId : body.spot_id)
-	const spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : null
+	const spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : (sceneCtx.spotId || null)
 	const rawSpeciesId = Number(body.speciesId !== undefined ? body.speciesId : body.species_id)
 	const speciesId = Number.isInteger(rawSpeciesId) && rawSpeciesId > 0
 		? rawSpeciesId
@@ -295,7 +298,8 @@ async function chat(req, res) {
 			reply: result.reply,
 			model: result.model,
 			conversationId,
-			refs: mentioned.map(speciesKb.toMatched)
+			refs: mentioned.map(speciesKb.toMatched),
+			sceneContext: sceneCtx.summary || null
 		})
 	} catch (error) {
 		const aborted = clientClosed || (error && error.code === 'CLIENT_ABORT')
@@ -438,9 +442,13 @@ async function identify(req, res) {
 	}
 
 	const startedAt = Date.now()
+	const identifyScene = await ecoScene.prepareIdentifyScene(body.geoContext || body.geo_context)
 	let out
 	try {
-		out = await baidu.identifyWithMeta(image)
+		out = await baidu.identifyWithMeta(
+			image,
+			identifyScene ? { geoHint: identifyScene.geoHint, cacheScope: identifyScene.cacheScope } : {}
+		)
 	} catch (error) {
 		telemetry.logAiCall({
 			kind: 'identify',
@@ -457,13 +465,14 @@ async function identify(req, res) {
 
 	const results = out.results
 	const meta = out.meta || {}
-	const matchedResults = results.map((item) => {
+	const rawMatchedResults = results.map((item) => {
 		const matched = speciesKb.matchSpeciesByName(item.name)
 		const extra = matched ? {} : { unlistedCard: speciesKb.buildUnlistedCard(item.name) }
 		return Object.assign({}, item, { matched: matched }, extra)
 	})
+	const matchedResults = ecoScene.enrichIdentifyResultsWithScene(rawMatchedResults, identifyScene)
 	const kbHits = matchedResults.filter((item) => Boolean(item.matched)).length
-	const topItem = results[0]
+	const topItem = matchedResults[0] || results[0]
 	const status = meta.cacheHit ? 'cache_hit' : (meta.fallbackUsed ? 'fallback_ok' : 'ok')
 	telemetry.logAiCall({
 		kind: 'identify',
@@ -478,7 +487,10 @@ async function identify(req, res) {
 		cacheHit: Boolean(meta.cacheHit),
 		summary: topItem ? (topItem.name + ' (' + topItem.score + '%)') : '未命中生物候选'
 	})
-	sendOk(res, { results: matchedResults })
+	sendOk(res, {
+		results: matchedResults,
+		sceneContext: identifyScene ? identifyScene.summary : null
+	})
 }
 
 const TTS_LIMIT = 30

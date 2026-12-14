@@ -7,6 +7,7 @@ const tokenLib = require('../lib/token')
 const db = require('../lib/db')
 const telemetry = require('../lib/telemetry')
 const promptBudget = require('../lib/prompt-budget')
+const ecoScene = require('../lib/eco-scene')
 const chatLogsRepo = require('../repositories/chat-logs')
 const { logError } = require('../lib/http')
 const { CODES, HttpError } = require('../lib/errors')
@@ -161,17 +162,20 @@ async function handleChat(conn, state, msg) {
 		.slice(-2)
 		.map((message) => message.content)
 
-	if (enableRag) {
+	const rawGeoContext = msg.geoContext || msg.geo_context || null
+	if (enableRag || rawGeoContext) {
 		conn.sendJson({
 			type: 'status',
 			reqId: reqId,
 			stage: 'rag',
-			message: '正在检索海洋图鉴知识库…'
+			message: rawGeoContext ? '正在结合当前位置海况与海洋知识库…' : '正在检索海洋图鉴知识库…'
 		})
 	}
 
 	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
-	const knowledge = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+	const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+	const sceneCtx = await ecoScene.buildAiSceneContext(rawGeoContext)
+	const knowledge = [sceneCtx.promptText, kbText].filter(Boolean).join('\n\n')
 	const refs = mentioned.map(speciesKb.toMatched)
 
 	// v3.0 上下文预算裁剪：先成对裁旧历史 -> 再截知识库尾部 -> 绝不截本轮提问
@@ -197,7 +201,7 @@ async function handleChat(conn, state, msg) {
 	const llmOptions = Object.assign({}, options, { systemPrompt: trimmed.systemContent })
 	const conversationId = asString(msg.conversationId || msg.conversation_id).trim().slice(0, 64) || crypto.randomUUID()
 	const rawSpotId = Number(msg.spotId !== undefined ? msg.spotId : msg.spot_id)
-	const spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : null
+	const spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : (sceneCtx.spotId || null)
 	const rawSpeciesId = Number(msg.speciesId !== undefined ? msg.speciesId : msg.species_id)
 	const speciesId = Number.isInteger(rawSpeciesId) && rawSpeciesId > 0
 		? rawSpeciesId

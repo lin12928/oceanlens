@@ -22,6 +22,20 @@
 				</view>
 			</view>
 
+			<!-- WP19 当前地理位置与海况感知联动条 -->
+			<view class="chat-scene-bar">
+				<view class="chat-scene-left" @click="goScene">
+					<text class="chat-scene-pin">📍</text>
+					<text class="chat-scene-text">{{ chatSceneLabel }}</text>
+				</view>
+				<view class="chat-scene-right">
+					<text class="chat-scene-toggle" :class="{ active: locationStore.aiLinkEnabled }" @click="toggleGeoLink">
+						{{ locationStore.aiLinkEnabled ? '海况联动:开' : '海况联动:关' }}
+					</text>
+					<text class="chat-scene-go" @click="goScene">切换 ›</text>
+				</view>
+			</view>
+
 			<!-- 消息列表：flex:1 + 高度锁死，撑满剩余空间 -->
 			<scroll-view class="message-list" scroll-y :scroll-into-view="scrollTarget" :scroll-with-animation="true">
 				<view class="list-pad"></view>
@@ -374,6 +388,7 @@
 	import { stop as stopTts } from '@/utils/tts.js'
 	import { useUserStore } from '@/stores/user.js'
 	import { useSettingsStore } from '@/stores/settings.js'
+	import { useLocationStore } from '@/stores/location.js'
 
 	// 复读风格（本地复读模式下生效）
 	const STYLES = [
@@ -520,7 +535,8 @@
 		setup() {
 			return {
 				userStore: useUserStore(),
-				settingsStore: useSettingsStore()
+				settingsStore: useSettingsStore(),
+				locationStore: useLocationStore()
 			}
 		},
 		data() {
@@ -647,14 +663,23 @@
 			showSuggest() {
 				return this.messageList.filter((item) => item.type === 'user').length === 0
 			},
-			/** 从 16 条池子按 offset 取 4 条轮换展示 */
+			/** 顶栏下方场景感知摘要文本 */
+			chatSceneLabel() {
+				const loc = this.locationStore.displayLocation || '泉州洛阳桥红树林'
+				const w = this.locationStore.shortWeatherText
+				return w ? `${loc} · ${w}` : `${loc}（点击查海况与潮汐）`
+			},
+			/** 从 16 条池子按 offset 取 4 条轮换展示，开启海况联动时首位插入场景提问 */
 			suggestions() {
 				const pool = this.quickPool || []
 				if (!pool.length) return []
+				const list = []
+				if (this.locationStore && this.locationStore.aiLinkEnabled) {
+					list.push(`我在「${this.locationStore.displayLocation}」附近，结合现在天气和潮汐能看到什么生物？`)
+				}
 				const size = 4
 				const start = this.suggestionOffset % pool.length
-				const list = []
-				for (let i = 0; i < size; i++) {
+				for (let i = 0; i < pool.length && list.length < size; i++) {
 					list.push(pool[(start + i) % pool.length])
 				}
 				return list
@@ -690,6 +715,7 @@
 			this.resetSession()
 			this.wasLoggedIn = this.isLoggedIn
 			this.initSocket()
+			this.locationStore.ensureContext()
 
 			// #ifdef APP-PLUS
 			try {
@@ -1171,6 +1197,14 @@
 			goRegister() {
 				go(ROUTES.REGISTER + '?redirect=' + encodeURIComponent(ROUTES.CHAT))
 			},
+			goScene() {
+				go(ROUTES.SCENE)
+			},
+			toggleGeoLink() {
+				const next = !this.locationStore.aiLinkEnabled
+				this.locationStore.setAiLinkEnabled(next)
+				uni.showToast({ title: next ? 'AI 将自动结合当前位置与海况回答' : '已关闭位置海况联动', icon: 'none' })
+			},
 			handleSendOrStop(event) {
 				if (this.isGenerating) {
 					this.stopGeneration()
@@ -1432,6 +1466,7 @@
 						token: (this.userStore && this.userStore.token) || '',
 						model: this.currentModel,
 						enableRag: !!this.config.enableRag,
+						geoContext: this.locationStore.aiGeoPayload,
 						messages: this.buildHistory(),
 						options: {
 							temperature: this.config.temperature,
@@ -1528,6 +1563,7 @@
 					const data = await requestChat(this.buildHistory(), {
 						model: this.currentModel,
 						enableRag: this.config.enableRag,
+						geoContext: this.locationStore.aiGeoPayload,
 						options: {
 							temperature: this.config.temperature,
 							maxTokens: this.config.maxTokens,
@@ -2833,5 +2869,49 @@
 	.md-bold {
 		font-weight: 700;
 		color: var(--cxk-text-main, #0f2942);
+	}
+
+	.chat-scene-bar {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12rpx;
+		padding: 10rpx 22rpx;
+		background-color: var(--cxk-surface-sub, rgba(14, 140, 158, 0.08));
+		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+	}
+	.chat-scene-left {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 6rpx;
+	}
+	.chat-scene-pin { font-size: 22rpx; flex-shrink: 0; }
+	.chat-scene-text {
+		font-size: 21rpx;
+		color: var(--cxk-text-sub, #3b5978);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chat-scene-right { display: flex; align-items: center; gap: 10rpx; flex-shrink: 0; }
+	.chat-scene-toggle {
+		font-size: 19rpx;
+		padding: 4rpx 12rpx;
+		border-radius: 999rpx;
+		background: rgba(100, 116, 139, 0.14);
+		color: var(--cxk-text-muted, #647d96);
+		font-weight: 700;
+	}
+	.chat-scene-toggle.active {
+		background: rgba(14, 140, 158, 0.18);
+		color: var(--cxk-accent, #0e7490);
+	}
+	.chat-scene-go {
+		font-size: 20rpx;
+		font-weight: 700;
+		color: var(--cxk-accent, #0e7490);
 	}
 </style>

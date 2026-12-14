@@ -12,6 +12,20 @@
 			</view>
 		</view>
 
+		<!-- WP19 当前地理与海况先验校准条 -->
+		<view class="scene-strip">
+			<view class="scene-strip-main" @click="goScene">
+				<text class="scene-strip-loc">📍 {{ locationStore.displayLocation }}</text>
+				<text class="scene-strip-weather">{{ sceneBriefText }}</text>
+			</view>
+			<view class="scene-strip-ops">
+				<view class="scene-toggle" :class="{ active: locationStore.aiLinkEnabled }" @click="toggleGeoLink">
+					<text>{{ locationStore.aiLinkEnabled ? '地理校准:开' : '地理校准:关' }}</text>
+				</view>
+				<text class="scene-switch" @click="goScene">切位置 ›</text>
+			</view>
+		</view>
+
 		<!-- 相机 / 相册用途说明：首次点击选图前提示一次（U4 合规项） -->
 		<view class="camera-notice" v-if="showCameraNotice">
 			<image class="notice-icon" src="/static/icons/camera.svg" mode="aspectFit"></image>
@@ -81,6 +95,7 @@
 							<view class="best-cat" v-else>{{ resultData.best.category }}</view>
 							<view class="best-tags">
 								<text class="best-zone" v-if="resultData.best.habitatZone">{{ resultData.best.habitatZone.name }}</text>
+								<text class="best-geo-tag" v-if="resultData.best.geoTag">📍 {{ resultData.best.geoTag }}</text>
 								<text class="best-safety" v-if="resultData.best.safety && resultData.best.safety.level !== 'safe'"
 									:style="{ color: resultData.best.safety.color, backgroundColor: resultData.best.safety.bg }">
 									{{ resultData.best.safety.label }}
@@ -108,6 +123,19 @@
 				<view class="best-safety-tip" v-if="resultData.best.safety">
 					<text class="best-safety-label" :style="{ color: resultData.best.safety.color }">{{ resultData.best.safety.label }}</text>
 					<text class="best-safety-text">{{ resultData.best.safety.tip }}</text>
+				</view>
+
+				<!-- 本次识图观测地点与当时天气海况记录 -->
+				<view class="obs-card" v-if="resultData.sceneContext">
+					<view class="obs-head">
+						<text class="obs-title">🧭 本次观测地点与海况</text>
+						<view class="obs-check" :class="{ on: recordGeoObs }" @click="toggleRecordGeoObs">
+							<text>{{ recordGeoObs ? '✓ 已记录本次观测场景' : '+ 记录地点与海况' }}</text>
+						</view>
+					</view>
+					<text class="obs-line">地点：{{ resultData.sceneContext.locationName }}{{ resultData.sceneContext.nearestSpotName ? '（近 ' + resultData.sceneContext.nearestSpotName + ' ' + resultData.sceneContext.nearestDistanceText + '）' : '' }}</text>
+					<text class="obs-line" v-if="resultData.sceneContext.weatherText">海况：{{ resultData.sceneContext.weatherText }}{{ resultData.sceneContext.suitabilityLabel ? ' · ' + resultData.sceneContext.suitabilityLabel : '' }}</text>
+					<text class="obs-link" @click="goScene">查看此地完整潮汐与周边观察点 ›</text>
 				</view>
 			</view>
 
@@ -185,6 +213,7 @@
 	import { go } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
 	import { useSettingsStore } from '@/stores/settings.js'
+	import { useLocationStore } from '@/stores/location.js'
 	import { addRecord } from '@/utils/recognitions.js'
 	import { identify } from '@/api/ai.js'
 	import { findLocalSpeciesByName, deriveSafety, deriveHabitatZone, resolveMediaUrl } from '@/api/species.js'
@@ -195,7 +224,8 @@
 		setup() {
 			return {
 				userStore: useUserStore(),
-				settingsStore: useSettingsStore()
+				settingsStore: useSettingsStore(),
+				locationStore: useLocationStore()
 			}
 		},
 		data() {
@@ -206,6 +236,7 @@
 				isRecognizing: false,
 				errorMessage: '',
 				resultData: null,
+				recordGeoObs: true,
 				// 进程内只提示一次相机/相册用途，之后不再打扰
 				cameraNoticeShown: false,
 				showCameraNotice: false
@@ -214,10 +245,15 @@
 		computed: {
 			isLoggedIn() {
 				return !!(this.userStore && this.userStore.isLogin)
+			},
+			sceneBriefText() {
+				if (this.locationStore.shortWeatherText) return this.locationStore.shortWeatherText
+				return this.locationStore.loading ? '正在刷新实时海况…' : '点击可切换定位点与海况'
 			}
 		},
 		onShow() {
 			this.settingsStore.applyToDom()
+			this.locationStore.ensureContext()
 		},
 		onHide() {
 			// 切走页面立即停播，避免识别结果的朗读在后台继续响
@@ -229,6 +265,18 @@
 			},
 			goRegister() {
 				go(ROUTES.REGISTER + '?redirect=' + encodeURIComponent(ROUTES.IDENTIFY))
+			},
+			goScene() {
+				go(ROUTES.SCENE)
+			},
+			toggleGeoLink() {
+				const next = !this.locationStore.aiLinkEnabled
+				this.locationStore.setAiLinkEnabled(next)
+				uni.showToast({ title: next ? '已开启地理海况辅助校准' : '已关闭地理校准', icon: 'none' })
+			},
+			toggleRecordGeoObs() {
+				this.recordGeoObs = !this.recordGeoObs
+				uni.showToast({ title: this.recordGeoObs ? '已记录本次观测地点与海况' : '已取消观测地点附记', icon: 'none' })
 			},
 			chooseImage() {
 				if (!this.isLoggedIn) {
@@ -428,14 +476,19 @@
 				uni.showLoading({ title: 'AI 识别中...', mask: true });
 
 				try {
-					const data = await identify(this.base64Data);
+					const geoPayload = this.locationStore.aiGeoPayload
+					const data = await identify(this.base64Data, geoPayload);
 					const list = (data && data.results) || [];
 
 					if (list.length > 0) {
 						const best = this.decorate(this.matchSpecies(list[0]));
 						const others = list.slice(1).map(item => this.decorate(this.matchSpecies(item)));
 
-						this.resultData = { best, others };
+						this.resultData = {
+							best,
+							others,
+							sceneContext: (data && data.sceneContext) || null
+						};
 						// 识别成功后才写历史，避免"选过图"被当成"识别过"
 						await this.saveHistory(this.resultData);
 						uni.hideLoading();
@@ -467,6 +520,7 @@
 						latinName: remote.latinName || '',
 						category: remote.groupName || remote.category || '',
 						iucn: remote.iucn || null,
+						geoTag: resultItem.geoTag || '',
 						// 后端给的是相对地址（/media/xxx.jpg），App 端必须补服务端来源，否则整张图裂开
 						image: resolveMediaUrl(remote.thumb || remote.image, remote.id),
 						score: resultItem.score
@@ -835,4 +889,58 @@
 		line-height: 1.6;
 		color: var(--cxk-text-sub, #3b5978);
 	}
+
+	.scene-strip {
+		margin-bottom: 20rpx;
+		padding: 14rpx 18rpx;
+		border-radius: 18rpx;
+		background-color: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.14));
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12rpx;
+	}
+	.scene-strip-main { flex: 1; min-width: 0; }
+	.scene-strip-loc { display: block; font-size: 24rpx; font-weight: 700; color: var(--cxk-text-main, #0f2942); }
+	.scene-strip-weather { display: block; margin-top: 4rpx; font-size: 20rpx; color: var(--cxk-text-muted, #647d96); }
+	.scene-strip-ops { display: flex; align-items: center; gap: 10rpx; flex-shrink: 0; }
+	.scene-toggle {
+		padding: 6rpx 14rpx;
+		border-radius: 999rpx;
+		font-size: 20rpx;
+		font-weight: 700;
+		background: var(--cxk-surface-sub, #f1f5f9);
+		color: var(--cxk-text-muted, #647d96);
+	}
+	.scene-toggle.active { background: rgba(14, 140, 158, 0.16); color: #0e8c9e; }
+	.scene-switch { font-size: 21rpx; font-weight: 700; color: var(--cxk-accent, #0e7490); }
+	.best-geo-tag {
+		font-size: 19rpx;
+		padding: 3rpx 12rpx;
+		border-radius: 999rpx;
+		font-weight: 700;
+		color: #059669;
+		background-color: rgba(16, 185, 129, 0.14);
+	}
+	.obs-card {
+		margin-top: 16rpx;
+		padding: 16rpx 18rpx;
+		border-radius: 14rpx;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.14));
+	}
+	.obs-head { display: flex; justify-content: space-between; align-items: center; gap: 10rpx; margin-bottom: 8rpx; }
+	.obs-title { font-size: 23rpx; font-weight: 800; color: var(--cxk-text-main, #0f2942); }
+	.obs-check {
+		font-size: 20rpx;
+		padding: 4rpx 14rpx;
+		border-radius: 999rpx;
+		background: rgba(100, 116, 139, 0.14);
+		color: var(--cxk-text-muted, #647d96);
+		font-weight: 700;
+	}
+	.obs-check.on { background: rgba(16, 185, 129, 0.16); color: #059669; }
+	.obs-line { display: block; font-size: 21rpx; line-height: 1.55; color: var(--cxk-text-sub, #3b5978); }
+	.obs-link { display: inline-block; margin-top: 8rpx; font-size: 21rpx; font-weight: 700; color: var(--cxk-accent, #0e7490); }
 </style>

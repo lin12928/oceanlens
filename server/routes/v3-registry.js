@@ -6,6 +6,7 @@ const promptBudget = require('../lib/prompt-budget')
 const chatLogsRepo = require('../repositories/chat-logs')
 const spotsRoutes = require('./spots')
 const checkinsRoutes = require('./checkins')
+const geoRoutes = require('./geo')
 const adminCmsRoutes = require('./admin-cms')
 const adminExportRoutes = require('./admin-export')
 
@@ -91,6 +92,12 @@ function register(router) {
 
 	router.add('POST', '/api/checkins', wrapHandler(checkinsRoutes.create))
 	router.add('GET', '/api/checkins/mine', wrapHandler(checkinsRoutes.mine))
+
+	// 1.5 WP19 地理海况、高德周边实景、地标搜索与路线估算
+	router.add('GET', '/api/geo/coastal-context', wrapHandler(geoRoutes.coastalContext))
+	router.add('GET', '/api/geo/nearby-spots', wrapHandler(geoRoutes.nearbySpots))
+	router.add('GET', '/api/geo/search', wrapHandler(geoRoutes.search))
+	router.add('GET', '/api/geo/route', wrapHandler(geoRoutes.routeEstimate))
 
 	// 2. 管理端：图片四道关上传与全套 CMS CRUD
 	router.add('POST', '/api/admin/upload', wrapHandler(adminCmsRoutes.upload))

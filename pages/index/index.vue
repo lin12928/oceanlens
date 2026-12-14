@@ -42,6 +42,21 @@
 
 		<!-- 首屏精选（仅综合推荐） -->
 		<block v-if="tab === 'all'">
+			<!-- WP19 顶部轻量海况、潮汐与场景定位胶囊 -->
+			<view class="geo-capsule" :class="'geo-level-' + geoSuitLevel" @click="goScene">
+				<view class="geo-cap-left">
+					<view class="geo-cap-top">
+						<text class="geo-cap-pin">📍</text>
+						<text class="geo-cap-loc">{{ geoLocationName }}</text>
+						<text class="geo-cap-badge" v-if="geoSuitBadge">{{ geoSuitBadge }}</text>
+					</view>
+					<text class="geo-cap-sub">{{ geoBriefLine }}</text>
+				</view>
+				<view class="geo-cap-right">
+					<text class="geo-cap-action">场景海况 ›</text>
+				</view>
+			</view>
+
 			<swiper v-if="bannerList.length" class="hero-banner" indicator-dots autoplay circular :interval="4600"
 				indicator-color="rgba(255,255,255,0.4)" indicator-active-color="#FFFFFF">
 				<swiper-item v-for="item in bannerList" :key="item.id" @click="onBannerClick(item)">
@@ -56,6 +71,26 @@
 					</view>
 				</swiper-item>
 			</swiper>
+
+			<!-- WP19 基于当前经纬度 + 观察点 + 实时海况的智能生物推荐 -->
+			<block v-if="geoRecommendedSpecies.length">
+				<view class="section-head">
+					<text class="section-title">📍 此刻附近推荐生物</text>
+					<text class="section-more" @click="goScene">切换定位 / 查潮汐 ›</text>
+				</view>
+				<scroll-view class="geo-rec-scroll" scroll-x enable-flex :show-scrollbar="false">
+					<view class="geo-rec-card" v-for="sp in geoRecommendedSpecies" :key="'gr-' + sp.id" @click="goDetail(sp)">
+						<image lazy-load class="geo-rec-img" :src="sp.thumb || sp.image" mode="aspectFill" @error="onGeoSpeciesErr(sp)"></image>
+						<view class="geo-rec-body">
+							<view class="geo-rec-head">
+								<text class="geo-rec-name">{{ sp.name }}</text>
+								<IucnBadge v-if="sp.iucn" :code="sp.iucn.code" :label="sp.iucn.label" size="sm"></IucnBadge>
+							</view>
+							<text class="geo-rec-reason">{{ sp.primaryReason }}</text>
+						</view>
+					</view>
+				</scroll-view>
+			</block>
 
 			<view class="section-head">
 				<text class="section-title">五大生物群系专题馆</text>
@@ -256,6 +291,7 @@
 	import { useSearchStore } from '@/stores/search.js'
 	import { fetchHomeData, fetchBiomes, fetchHomeFeed } from '@/api/species.js'
 	import { useSettingsStore, THEME_TEXTURES } from '@/stores/settings.js'
+	import { useLocationStore } from '@/stores/location.js'
 	import { stop } from '@/utils/tts.js'
 
 	/**
@@ -280,7 +316,11 @@
 
 	export default {
 		setup() {
-			return { searchStore: useSearchStore(), settingsStore: useSettingsStore() }
+			return {
+				searchStore: useSearchStore(),
+				settingsStore: useSettingsStore(),
+				locationStore: useLocationStore()
+			}
 		},
 		data() {
 			return {
@@ -317,6 +357,28 @@
 			/** 主题插画地址；WP13a 产出前 404 → onSkinImgError 关掉 <image>，只留渐变 */
 			skinBannerSrc() {
 				return '/static/theme/header-' + this.themeTexture + '.jpg'
+			},
+			geoLocationName() {
+				return this.locationStore.displayLocation || '泉州洛阳桥红树林'
+			},
+			geoSuitLevel() {
+				return (this.locationStore.suitability && this.locationStore.suitability.level) || 'unknown'
+			},
+			geoSuitBadge() {
+				return (this.locationStore.suitability && this.locationStore.suitability.badge) || ''
+			},
+			geoBriefLine() {
+				const parts = []
+				if (this.locationStore.shortWeatherText) parts.push(this.locationStore.shortWeatherText)
+				const low = this.locationStore.suitability && this.locationStore.suitability.nextLowTide
+				if (low && low.time) parts.push('干潮 ' + low.time)
+				if (!parts.length) {
+					return this.locationStore.loading ? '正在获取实时海况与周边潮汐…' : '点击进入场景定位页查看海况、潮汐与周边实景'
+				}
+				return parts.join(' · ')
+			},
+			geoRecommendedSpecies() {
+				return (this.locationStore.recommendedSpecies || []).slice(0, 8)
 			},
 			currentChannelName() {
 				const hit = CHANNELS.find((item) => item.key === this.tab)
@@ -356,6 +418,11 @@
 			this.statusBarHeight = (uni.getSystemInfoSync().statusBarHeight || 0)
 			this.loadStatic()
 			this.reloadFeed()
+			this.locationStore.ensureContext()
+		},
+		onShow() {
+			this.settingsStore.applyToDom()
+			this.locationStore.ensureContext()
 		},
 		onHide() {
 			stop()
@@ -499,12 +566,21 @@
 			async pullRefresh() {
 				this.seed = Date.now()
 				try {
-					await this.reloadFeed()
+					await Promise.all([this.reloadFeed(), this.locationStore.refreshContext()])
 					if (!this.errorMsg) {
-						uni.showToast({ title: '已为您刷新推荐内容', icon: 'none' })
+						uni.showToast({ title: '已为您刷新海况与推荐内容', icon: 'none' })
 					}
 				} finally {
 					uni.stopPullDownRefresh()
+				}
+			},
+			goScene() {
+				go(ROUTES.SCENE)
+			},
+			onGeoSpeciesErr(sp) {
+				if (sp) {
+					sp.thumb = '/static/species/placeholder-1.png'
+					sp.image = '/static/species/placeholder-1.png'
 				}
 			},
 			/** 顶栏右侧 📷 识物：直达拍照识别页 */
@@ -1728,6 +1804,91 @@
 		background-color: var(--cxk-accent-soft, rgba(14, 116, 144, 0.10));
 		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
 		font-size: 24rpx;
+		font-weight: 600;
+	}
+
+	/* ================= WP19 首页海况定位胶囊与附近推荐生物 ================= */
+	.geo-capsule {
+		margin: 18rpx 24rpx 4rpx;
+		padding: 16rpx 20rpx;
+		border-radius: 22rpx;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14rpx;
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.16));
+		box-shadow: var(--cxk-surface-shadow, 0 8rpx 22rpx rgba(13, 59, 102, 0.07));
+	}
+	.geo-capsule.geo-level-danger {
+		border-color: rgba(239, 68, 68, 0.45);
+	}
+	.geo-cap-left { flex: 1; min-width: 0; }
+	.geo-cap-top { display: flex; align-items: center; gap: 8rpx; flex-wrap: wrap; }
+	.geo-cap-pin { font-size: 24rpx; }
+	.geo-cap-loc { font-size: 26rpx; font-weight: 800; color: var(--cxk-text-main, #0f2942); }
+	.geo-cap-badge {
+		font-size: 19rpx;
+		padding: 2rpx 12rpx;
+		border-radius: 999rpx;
+		font-weight: 700;
+		background: var(--cxk-accent-soft, rgba(14, 140, 158, 0.14));
+		color: var(--cxk-accent, #0e7490);
+	}
+	.geo-level-danger .geo-cap-badge { background: rgba(239, 68, 68, 0.16); color: #dc2626; }
+	.geo-level-caution .geo-cap-badge { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+	.geo-level-optimal .geo-cap-badge { background: rgba(16, 185, 129, 0.16); color: #059669; }
+	.geo-cap-sub {
+		display: block;
+		margin-top: 6rpx;
+		font-size: 21rpx;
+		color: var(--cxk-text-muted, #647d96);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.geo-cap-right {
+		flex-shrink: 0;
+		padding: 8rpx 16rpx;
+		border-radius: 999rpx;
+		background: var(--cxk-accent-soft, rgba(14, 140, 158, 0.12));
+	}
+	.geo-cap-action { font-size: 21rpx; font-weight: 700; color: var(--cxk-accent, #0e7490); }
+
+	.geo-rec-scroll {
+		padding: 0 24rpx 10rpx;
+		box-sizing: border-box;
+		white-space: nowrap;
+	}
+	.geo-rec-card {
+		display: inline-flex;
+		flex-direction: column;
+		width: 264rpx;
+		margin-right: 16rpx;
+		border-radius: 20rpx;
+		overflow: hidden;
+		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+		box-shadow: var(--cxk-surface-shadow, 0 8rpx 20rpx rgba(13, 59, 102, 0.06));
+		vertical-align: top;
+	}
+	.geo-rec-img { width: 100%; height: 158rpx; background: #0c4a6e; }
+	.geo-rec-body { padding: 12rpx 14rpx 14rpx; white-space: normal; }
+	.geo-rec-head { display: flex; align-items: center; justify-content: space-between; gap: 6rpx; }
+	.geo-rec-name {
+		font-size: 25rpx;
+		font-weight: 800;
+		color: var(--cxk-text-main, #0f2942);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.geo-rec-reason {
+		display: block;
+		margin-top: 6rpx;
+		font-size: 19rpx;
+		line-height: 1.4;
+		color: var(--cxk-accent, #0e7490);
 		font-weight: 600;
 	}
 </style>

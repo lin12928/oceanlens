@@ -71,6 +71,12 @@ export const API_CONTRACTS = {
 	CHECKINS: {
 		CREATE: '/checkins',
 		MINE: '/checkins/mine'
+	},
+	GEO: {
+		COASTAL_CONTEXT: '/geo/coastal-context',
+		NEARBY_SPOTS: '/geo/nearby-spots',
+		SEARCH: '/geo/search',
+		ROUTE: '/geo/route'
 	}
 }
 

@@ -28,8 +28,10 @@ const IMAGE_CACHE_TTL = 10 * 60 * 1000
 const IMAGE_CACHE_LIMIT = 64
 const imageCache = new Map()
 
-function imageCacheKey(image) {
-	return crypto.createHash('sha1').update(String(image)).digest('hex')
+function imageCacheKey(image, cacheScope) {
+	const hash = crypto.createHash('sha1').update(String(image)).digest('hex')
+	const scope = String(cacheScope || '').trim()
+	return scope ? `${hash}:${scope}` : hash
 }
 
 function imageCacheGet(key) {
@@ -248,9 +250,13 @@ function parseVisionContent(content) {
  * 多模态视觉精认：百炼 VL / OpenAI Vision 兼容 /chat/completions。
  * 未配置、网络异常、上游非 2xx 或 JSON 解析失败时一律静默返回 []，不拖崩识图主流程。
  */
-async function visionIdentify(image) {
+async function visionIdentify(image, geoHint = '') {
 	if (!isVisionConfigured()) return []
 	const base = config.VISION_BASE_URL.replace(/\/+$/, '')
+	const cleanHint = String(geoHint || '').trim().slice(0, 260)
+	const promptText = cleanHint
+		? `${VISION_PROMPT}\n【拍摄地与海况参考】${cleanHint}。请以画面客观形态特征为第一依据；仅当存在近缘物种视觉歧义时，结合该海域常见分布做校准，严禁违背画面强行编造本地物种。`
+		: VISION_PROMPT
 	const payload = {
 		model: config.VISION_MODEL,
 		temperature: 0.1,
@@ -260,7 +266,7 @@ async function visionIdentify(image) {
 			role: 'user',
 			content: [
 				{ type: 'image_url', image_url: { url: imageDataUrl(image) } },
-				{ type: 'text', text: VISION_PROMPT }
+				{ type: 'text', text: promptText }
 			]
 		}]
 	}
@@ -303,13 +309,15 @@ function shouldUseVision(candidates) {
  * - 配置百度：先跑动物/植物/通用通道，低分、空结果或泛称时再调视觉模型融合；
  * - 合并去重（同名取高分），非泛称精确种优先，最终取前 5。
  */
-async function identifyWithMeta(image) {
+async function identifyWithMeta(image, options = {}) {
 	const startedAt = Date.now()
 	if (!isConfigured()) {
 		throw new HttpError(CODES.AI_NOT_CONFIGURED, 'AI 服务未配置：缺少百度识别密钥或视觉模型密钥', 503)
 	}
 
-	const cacheKey = imageCacheKey(image)
+	const geoHint = options && typeof options === 'object' ? String(options.geoHint || '').trim() : ''
+	const cacheScope = options && typeof options === 'object' ? String(options.cacheScope || '').trim() : ''
+	const cacheKey = imageCacheKey(image, cacheScope)
 	const cached = imageCacheGet(cacheKey)
 	if (cached) {
 		return {
@@ -340,7 +348,7 @@ async function identifyWithMeta(image) {
 	let visionCandidates = []
 	const visionUsed = isVisionConfigured() && shouldUseVision(candidates)
 	if (visionUsed) {
-		visionCandidates = await visionIdentify(image)
+		visionCandidates = await visionIdentify(image, geoHint)
 	}
 
 	if (!candidates.length && !visionCandidates.length) {

@@ -26,6 +26,8 @@ export const KEYS = {
 	FEEDBACKS_LOCAL: 'cxk_feedbacks',
 	/** 全局界面显示设置（字号缩放与纹理主题） */
 	UI_SETTINGS: 'ui_settings_v1',
+	/** 全局地理位置与海况场景持久化缓存 */
+	LOCATION_SCENE: 'ocean_location_scene_v1',
 	/** 识别历史按用户隔离：登录用户一条，游客一条 */
 	history: (uid) => 'recognize_history:' + (uid || GUEST_UID),
 	favorites: (uid) => 'favorites:' + uid,

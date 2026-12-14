@@ -187,6 +187,14 @@
 					}
 				},
 				{
+					"path": "scene/scene",
+					"style": {
+						"navigationStyle": "custom",
+						"navigationBarTitleText": "海况定位与生态场景",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
 					"path": "detail/detail",
 					"style": {
 						"navigationStyle": "custom",

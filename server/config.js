@@ -118,6 +118,18 @@ module.exports = {
 	UPLOAD_MAX_MB: Number(process.env.UPLOAD_MAX_MB) > 0
 		? Number(process.env.UPLOAD_MAX_MB)
 		: 5,
+	// WP19 地理定位、高德地图与和风天气/海洋潮汐配置（密钥只存 server/.env，绝不暴露给前端）
+	AMAP_API_KEY: String(process.env.AMAP_API_KEY || '').trim(),
+	AMAP_JS_KEY: String(process.env.AMAP_JS_KEY || '').trim(),
+	AMAP_JS_SECURITY_CODE: String(process.env.AMAP_JS_SECURITY_CODE || '').trim(),
+	QWEATHER_API_HOST: String(process.env.QWEATHER_API_HOST || '')
+		.trim()
+		.replace(/^https?:\/\//i, '')
+		.replace(/\/+$/, ''),
+	QWEATHER_API_KEY: String(process.env.QWEATHER_API_KEY || '').trim(),
+	GEO_TIMEOUT_MS: Number(process.env.GEO_TIMEOUT_MS) > 0
+		? Math.round(Number(process.env.GEO_TIMEOUT_MS))
+		: 8000,
 	APP_ENV: String(process.env.APP_ENV || process.env.NODE_ENV || 'development').trim() || 'development',
 	VERSION: '3.0.0'
 }
