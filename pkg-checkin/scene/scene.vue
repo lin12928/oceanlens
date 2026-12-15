@@ -191,7 +191,7 @@
 					<text class="link-emoji">🐬</text>
 					<view class="link-text-wrap">
 						<text class="link-title">结合海况问 AI</text>
-						<text class="link-sub">自动感知位置、风力与潮汐</text>
+						<text class="link-sub">自动感知位置与风力潮汐</text>
 					</view>
 				</view>
 			</view>
@@ -208,14 +208,16 @@
 			<scroll-view class="rec-scroll" scroll-x enable-flex :show-scrollbar="false">
 				<view class="rec-row">
 					<view class="rec-card" v-for="sp in recommendedSpecies" :key="sp.id" @click="goSpeciesDetail(sp.id)">
-						<image lazy-load class="rec-img" :src="sp.thumb || sp.image" mode="aspectFill" @error="onSpeciesImgErr(sp)"></image>
-						<view class="rec-body">
-							<view class="rec-name-row">
-								<text class="rec-name">{{ sp.name }}</text>
-								<IucnBadge v-if="sp.iucn" :code="sp.iucn.code" :label="sp.iucn.label" size="sm"></IucnBadge>
+						<view class="rec-cover">
+							<image lazy-load class="rec-img" :src="sp.thumb || sp.image" mode="aspectFill" @error="onSpeciesImgErr(sp)"></image>
+							<view class="rec-badge" v-if="sp.iucn">
+								<IucnBadge :code="sp.iucn.code" :label="sp.iucn.label" size="sm"></IucnBadge>
 							</view>
-							<text class="rec-reason">{{ sp.primaryReason }}</text>
-							<text class="rec-zone">{{ (sp.habitatZone && sp.habitatZone.name) || sp.groupName }}</text>
+						</view>
+						<view class="rec-body">
+							<view class="rec-name">{{ sp.name }}</view>
+							<view class="rec-reason">{{ sp.primaryReason }}</view>
+							<view class="rec-zone">{{ (sp.habitatZone && sp.habitatZone.name) || sp.groupName }}</view>
 						</view>
 					</view>
 				</view>
@@ -240,22 +242,7 @@
 					<view class="map-full-close" @click="toggleFullscreenMap">完成 ✕</view>
 				</view>
 
-				<!-- #ifdef APP-PLUS -->
-				<map
-					class="native-map"
-					:class="{ 'is-full': fullscreenMap }"
-					:latitude="mapCenter.lat"
-					:longitude="mapCenter.lng"
-					:scale="mapZoom"
-					:markers="nativeMapMarkers"
-					show-location
-					enable-zoom
-					enable-scroll
-					@markertap="onNativeMarkerTap"
-				></map>
-				<!-- #endif -->
-
-				<!-- #ifndef APP-PLUS -->
+				<!-- 双端统一零 SDK 交互式高德瓦片地图（免原生 Maps 模块与 Android AppKey，杜绝打包报错） -->
 				<view
 					class="tile-map"
 					:class="{ 'is-full': fullscreenMap }"
@@ -296,7 +283,6 @@
 						<view class="map-ctrl-btn" @click.stop="resetMapCenter">◎</view>
 					</view>
 				</view>
-				<!-- #endif -->
 
 				<!-- 选中标点浮卡：路线耗时 + 一键高德导航 -->
 				<view class="map-selected-card" v-if="selectedPoi">
@@ -913,20 +899,17 @@
 				const webUrl = (target.nav && target.nav.webUrl) ||
 					`https://uri.amap.com/marker?position=${lng},${lat}&name=${encodeURIComponent(name)}&coordinate=gaode&callnative=1`
 
+				const androidUri = (target.nav && target.nav.androidUri) ||
+					`androidamap://viewMap?sourceApplication=OceanLens&poiname=${encodeURIComponent(name)}&lat=${lat}&lon=${lng}&dev=0`
+
 				// #ifdef APP-PLUS
 				try {
-					uni.openLocation({
-						latitude: Number(lat),
-						longitude: Number(lng),
-						name,
-						address: target.meta || name,
-						fail: () => {
-							if (typeof plus !== 'undefined' && plus.runtime) {
-								plus.runtime.openURL(webUrl)
-							}
-						}
-					})
-					return
+					if (typeof plus !== 'undefined' && plus.runtime && typeof plus.runtime.openURL === 'function') {
+						plus.runtime.openURL(androidUri, () => {
+							plus.runtime.openURL(webUrl)
+						})
+						return
+					}
 				} catch (e) {}
 				// #endif
 
@@ -1100,8 +1083,10 @@
 	}
 	.loc-pin { font-size: 28rpx; }
 	.loc-name {
-		font-size: 30rpx;
-		font-weight: 800;
+		font-family: var(--cxk-font-display);
+		font-size: 32rpx;
+		font-weight: 700;
+		letter-spacing: 0.5rpx;
 		color: var(--cxk-text, #0F172A);
 	}
 	.loc-badge {
@@ -1244,10 +1229,10 @@
 	}
 	.sea-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14rpx; }
 	.sea-temp-block { display: flex; align-items: center; gap: 16rpx; flex: 1; }
-	.sea-temp { font-size: 72rpx; font-weight: 800; line-height: 1; }
+	.sea-temp { font-family: var(--cxk-font-num); font-variant-numeric: tabular-nums; font-size: 74rpx; font-weight: 700; line-height: 1; }
 	.sea-meta { display: flex; flex-direction: column; gap: 6rpx; }
 	.sea-cond { font-size: 26rpx; font-weight: 700; color: #F8FAFC; }
-	.sea-wind { font-size: 22rpx; color: #BAE6FD; }
+	.sea-wind { font-family: var(--cxk-font-num); font-size: 22rpx; line-height: 1.45; color: #BAE6FD; }
 	.suit-pill {
 		flex-shrink: 0;
 		padding: 8rpx 16rpx;
@@ -1267,10 +1252,10 @@
 		border-radius: 16rpx;
 		background: rgba(255, 255, 255, 0.11);
 	}
-	.suit-label { font-size: 27rpx; font-weight: 800; color: #FFFFFF; }
-	.suit-summary { display: block; margin-top: 6rpx; font-size: 23rpx; color: #E0F2FE; line-height: 1.5; }
-	.suit-tips { margin-top: 8rpx; display: flex; flex-direction: column; gap: 4rpx; }
-	.suit-tip { font-size: 21rpx; color: #BAE6FD; }
+	.suit-label { font-family: var(--cxk-font-display); font-size: 28rpx; font-weight: 700; letter-spacing: 0.5rpx; color: #FFFFFF; }
+	.suit-summary { display: block; margin-top: 8rpx; font-size: 23rpx; color: #E0F2FE; line-height: 1.62; }
+	.suit-tips { margin-top: 10rpx; display: flex; flex-direction: column; gap: 6rpx; }
+	.suit-tip { font-size: 21rpx; line-height: 1.5; color: #BAE6FD; }
 
 	.quick-grid {
 		margin-top: 16rpx;
@@ -1281,11 +1266,11 @@
 	.q-cell {
 		background: rgba(255, 255, 255, 0.1);
 		border-radius: 14rpx;
-		padding: 12rpx 10rpx;
+		padding: 14rpx 10rpx;
 		text-align: center;
 	}
 	.q-label { display: block; font-size: 19rpx; color: #BAE6FD; }
-	.q-val { display: block; margin-top: 6rpx; font-size: 23rpx; font-weight: 800; color: #FFFFFF; }
+	.q-val { display: block; margin-top: 6rpx; font-family: var(--cxk-font-num); font-variant-numeric: tabular-nums; font-size: 23rpx; font-weight: 700; color: #FFFFFF; }
 
 	.hourly-scroll { margin-top: 16rpx; width: 100%; }
 	.hourly-row { display: flex; gap: 10rpx; }
@@ -1300,9 +1285,9 @@
 		align-items: center;
 		gap: 4rpx;
 	}
-	.hour-time { font-size: 20rpx; color: #BAE6FD; }
+	.hour-time { font-family: var(--cxk-font-num); font-size: 20rpx; color: #BAE6FD; }
 	.hour-text { font-size: 20rpx; color: #FFFFFF; }
-	.hour-temp { font-size: 25rpx; font-weight: 800; }
+	.hour-temp { font-family: var(--cxk-font-num); font-size: 26rpx; font-weight: 700; }
 	.hour-wind { font-size: 19rpx; color: #CBD5E1; }
 
 	.tide-block {
@@ -1382,36 +1367,60 @@
 		align-items: flex-end;
 		margin-bottom: 14rpx;
 	}
-	.sec-title { display: block; font-size: 29rpx; font-weight: 800; color: var(--cxk-text, #0F172A); }
-	.sec-desc { display: block; margin-top: 4rpx; font-size: 21rpx; color: var(--cxk-muted, #64748B); }
+	.sec-title { display: block; font-family: var(--cxk-font-display); font-size: 30rpx; font-weight: 700; letter-spacing: 0.5rpx; color: var(--cxk-text, #0F172A); }
+	.sec-desc { display: block; margin-top: 6rpx; font-size: 21rpx; line-height: 1.45; color: var(--cxk-muted, #64748B); }
 
 	.rec-scroll { width: 100%; }
-	.rec-row { display: flex; gap: 14rpx; padding-bottom: 6rpx; }
+	.rec-row { display: flex; gap: 16rpx; padding-bottom: 8rpx; }
 	.rec-card {
 		flex-shrink: 0;
-		width: 280rpx;
+		width: 294rpx;
 		background: var(--cxk-card-bg, #FFFFFF);
 		border: 1rpx solid var(--cxk-border, rgba(15, 23, 42, 0.08));
-		border-radius: 20rpx;
+		border-radius: 22rpx;
 		overflow: hidden;
 		box-shadow: 0 6rpx 16rpx rgba(11, 41, 59, 0.06);
 	}
-	.rec-img { width: 100%; height: 172rpx; background: #0C4A6E; }
-	.rec-body { padding: 14rpx; }
-	.rec-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6rpx; }
-	.rec-name { font-size: 26rpx; font-weight: 800; color: var(--cxk-text, #0F172A); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.rec-cover { position: relative; width: 100%; height: 174rpx; background: #0C4A6E; }
+	.rec-img { width: 100%; height: 174rpx; display: block; }
+	.rec-badge { position: absolute; top: 10rpx; right: 10rpx; }
+	.rec-body { padding: 16rpx 18rpx 18rpx; }
+	.rec-name {
+		font-family: var(--cxk-font-display);
+		font-size: 28rpx;
+		font-weight: 700;
+		line-height: 1.35;
+		color: var(--cxk-text, #0F172A);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.rec-reason {
-		display: block;
 		margin-top: 8rpx;
-		font-size: 20rpx;
+		font-size: 21rpx;
+		color: var(--cxk-text-sub, #3b5978);
+		line-height: 1.5;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
+	}
+	.rec-zone {
+		margin-top: 8rpx;
+		font-size: 19rpx;
 		color: #0E8C9E;
 		font-weight: 600;
-		line-height: 1.4;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	.rec-zone { display: block; margin-top: 6rpx; font-size: 19rpx; color: var(--cxk-muted, #64748B); }
 
 	.map-expand-btn {
-		padding: 8rpx 18rpx;
+		flex-shrink: 0;
+		white-space: nowrap;
+		padding: 10rpx 20rpx;
 		border-radius: 999rpx;
 		font-size: 22rpx;
 		font-weight: 700;

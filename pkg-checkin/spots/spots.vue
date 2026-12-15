@@ -620,9 +620,14 @@
 	.spot-name {
 		flex: 1;
 		min-width: 0;
-		font-size: 31rpx;
+		font-family: var(--cxk-font-display);
+		font-size: 32rpx;
 		font-weight: 700;
+		letter-spacing: 0.5rpx;
 		color: var(--cxk-text-main, #0f2942);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.spot-district {
@@ -638,12 +643,14 @@
 	.spot-summary {
 		margin-top: 10rpx;
 		font-size: 24rpx;
-		line-height: 1.55;
+		line-height: 1.58;
 		color: var(--cxk-text-sub, #3b5978);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 
 	.spot-meta-row {

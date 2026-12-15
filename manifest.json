@@ -41,6 +41,7 @@
         /* 模块配置 */
         "modules" : {
             "Camera" : {},
+            "Geolocation" : {},
             "VideoPlayer" : {},
             "Share" : {}
         },
@@ -91,8 +92,14 @@
             "ios" : {
                 "dSYMs" : false
             },
-            /* SDK配置 */
-            "sdkConfigs" : {}
+            /* SDK配置：启用系统原生定位（无需第三方地图/定位 SDK Key，零 maps 模块报错） */
+            "sdkConfigs" : {
+                "geolocation" : {
+                    "system" : {
+                        "__platform__" : [ "android", "ios" ]
+                    }
+                }
+            }
         }
     },
     /* 快应用特有相关 */

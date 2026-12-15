@@ -42,21 +42,22 @@ function normalizeDbSpots(list) {
 
 /**
  * 跨端获取当前 GPS 坐标：
- * - APP-PLUS 使用 uni.getLocation({ type: 'gcj02' })，显式标记 datum = 'GCJ02'，防止二次纠偏；
- * - H5 优先标准浏览器 geolocation（WGS84），标记 datum = 'WGS84'，由后端精确转换一次；
+ * - APP-PLUS 使用系统原生定位 uni.getLocation({ type: 'wgs84' })，不依赖第三方 Maps/高德原生 SDK，
+ *   避免未配置高德 Android Key 时弹出「打包时未添加maps模块」，显式标记 datum = 'WGS84' 由后端精确纠偏一次；
+ * - H5 优先标准浏览器 geolocation（WGS84），标记 datum = 'WGS84'；
  * - 任何失败或拒绝授权均返回 { ok: false, reason }，交由调用方优雅降级。
  */
 function acquireDeviceCoords() {
 	return new Promise((resolve) => {
 		// #ifdef APP-PLUS
 		uni.getLocation({
-			type: 'gcj02',
+			type: 'wgs84',
 			isHighAccuracy: true,
 			success: (res) => {
 				const lat = Number(res && res.latitude)
 				const lng = Number(res && res.longitude)
 				if (Number.isFinite(lat) && Number.isFinite(lng) && (Math.abs(lat) > 1e-6 || Math.abs(lng) > 1e-6)) {
-					resolve({ ok: true, lat, lng, datum: 'GCJ02', source: 'gps' })
+					resolve({ ok: true, lat, lng, datum: 'WGS84', source: 'gps' })
 				} else {
 					resolve({ ok: false, reason: '未获取到有效 GPS 坐标' })
 				}

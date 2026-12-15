@@ -1,5 +1,5 @@
 <template>
-	<view class="cxk-nav" :class="['theme-' + theme, { transparent: transparent }]" :style="{ paddingTop: statusBarHeight + 'px' }">
+	<view class="cxk-nav" :class="['theme-' + theme, { transparent: transparent, 'is-sticky': !transparent }]" :style="{ paddingTop: safeTopStyle }">
 		<view class="nav-inner">
 			<view class="nav-side" @click="handleBack">
 				<text v-if="showBack" class="nav-back">‹</text>
@@ -14,6 +14,23 @@
 
 <script>
 	import { back } from '@/utils/router.js'
+
+	function detectStatusBarHeight() {
+		let h = 0
+		try {
+			const info = uni.getSystemInfoSync()
+			if (info && Number(info.statusBarHeight) > 0) h = Number(info.statusBarHeight)
+		} catch (e) {}
+		// #ifdef APP-PLUS
+		try {
+			if (typeof plus !== 'undefined' && plus.navigator && typeof plus.navigator.getStatusbarHeight === 'function') {
+				const ph = Number(plus.navigator.getStatusbarHeight())
+				if (ph > h) h = ph
+			}
+		} catch (e) {}
+		// #endif
+		return h
+	}
 
 	export default {
 		name: 'CxkNavbar',
@@ -37,7 +54,13 @@
 		},
 		data() {
 			return {
-				statusBarHeight: uni.getSystemInfoSync().statusBarHeight || 0
+				statusBarHeight: detectStatusBarHeight()
+			}
+		},
+		computed: {
+			safeTopStyle() {
+				if (this.statusBarHeight > 0) return this.statusBarHeight + 'px'
+				return 'var(--status-bar-height, 0px)'
 			}
 		},
 		methods: {
@@ -51,9 +74,15 @@
 <style scoped>
 	.cxk-nav {
 		position: relative;
-		z-index: 20;
+		z-index: 60;
 		background-color: var(--cxk-nav-bg, #f3f9fc);
 		border-bottom: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+	}
+
+	/* 非透明导航栏吸顶固定，确保 Android 下滑浏览时内容永不冲撞系统状态栏时间与电量图标 */
+	.cxk-nav.is-sticky {
+		position: sticky;
+		top: 0;
 	}
 
 	.cxk-nav.transparent {
@@ -95,8 +124,10 @@
 	.nav-title {
 		flex: 1;
 		text-align: center;
+		font-family: var(--cxk-font-display);
 		font-size: 34rpx;
 		font-weight: 600;
+		letter-spacing: 1rpx;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;

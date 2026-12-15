@@ -367,7 +367,8 @@
 			getCurrentPosition() {
 				return new Promise((resolve, reject) => {
 					uni.getLocation({
-						type: 'gcj02',
+						type: 'wgs84',
+						isHighAccuracy: true,
 						success: (res) => {
 							resolve({
 								lat: Number(res.latitude),

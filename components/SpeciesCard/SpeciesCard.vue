@@ -28,8 +28,10 @@
 				</text>
 			</view>
 
-			<rich-text v-if="descNodes" class="desc" :nodes="descNodes"></rich-text>
-			<text v-else-if="descText" class="desc">{{ descText }}</text>
+			<view v-if="descNodes" class="desc">
+				<rich-text :nodes="descNodes"></rich-text>
+			</view>
+			<view v-else-if="descText" class="desc">{{ descText }}</view>
 		</view>
 	</view>
 </template>
@@ -116,13 +118,13 @@
 		position: relative;
 		display: flex;
 		align-items: stretch;
-		padding: 22rpx;
-		border-radius: 22rpx;
+		padding: 24rpx;
+		border-radius: 24rpx;
 		overflow: hidden;
 		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
 		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		box-shadow: var(--cxk-surface-shadow, 0 10rpx 28rpx rgba(13, 59, 102, 0.06));
-		margin-bottom: 22rpx;
+		margin-bottom: 24rpx;
 	}
 
 	/* 顶部细微流光色带 */
@@ -197,29 +199,39 @@
 	}
 
 	.name {
+		font-family: var(--cxk-font-display);
 		font-size: 32rpx;
 		font-weight: 700;
+		letter-spacing: 0.5rpx;
 		color: var(--cxk-text-main, #0f2942);
-		line-height: 1.3;
+		line-height: 1.35;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.fav-mark {
 		margin-left: 10rpx;
 		font-size: 24rpx;
 		color: #F2695A;
+		flex-shrink: 0;
 	}
 
 	.latin {
 		margin-top: 6rpx;
-		font-size: 22rpx;
+		font-family: var(--cxk-font-latin);
+		font-size: 23rpx;
 		font-style: italic;
 		color: var(--cxk-text-muted, #647d96);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.tag-row {
 		display: flex;
 		align-items: center;
-		gap: 12rpx;
+		gap: 10rpx;
 		margin-top: 12rpx;
 		flex-wrap: wrap;
 	}
@@ -250,13 +262,15 @@
 
 	.desc {
 		margin-top: 12rpx;
-		font-size: 24rpx;
-		line-height: 1.5;
+		font-size: 23rpx;
+		line-height: 1.58;
 		color: var(--cxk-text-sub, #3b5978);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 
 	.grade-pill {

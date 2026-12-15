@@ -408,9 +408,11 @@
 
 	.hero-title {
 		margin-top: 14rpx;
+		font-family: var(--cxk-font-display);
 		font-size: 42rpx;
 		font-weight: 700;
-		line-height: 1.35;
+		line-height: 1.4;
+		letter-spacing: 1rpx;
 		color: #FFFFFF;
 		text-shadow: 0 4rpx 18rpx rgba(0, 0, 0, 0.3);
 	}

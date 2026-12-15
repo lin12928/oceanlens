@@ -1,14 +1,27 @@
 import { defineStore } from 'pinia'
 import { KEYS, readJSON, writeJSON } from '@/utils/storage.js'
+import { SERVER_ORIGIN } from '@/config/env.js'
 
 /**
- * 三档字号：系数刻意拉开差距（0.96 / 1.10 / 1.26），保证肉眼一眼能分辨。
+ * 三档字号：默认 1.00 留白舒展不拥挤，大字/关怀档平滑放大。
  * scale 会写进 CSS 变量 --cxk-font-scale，全站 font-size 都乘上它。
  */
 export const FONT_SIZES = [
-	{ id: 'md', label: '标准', hint: '紧凑清爽', scale: 0.96 },
-	{ id: 'lg', label: '舒适大字', hint: '默认 · 阅读舒适', scale: 1.1 },
+	{ id: 'md', label: '舒适标准', hint: '默认 · 清爽舒展', scale: 1.0 },
+	{ id: 'lg', label: '舒展大字', hint: '阅读轻松', scale: 1.12 },
 	{ id: 'xl', label: '关怀特大', hint: '长辈 / 投影清晰', scale: 1.26 }
+]
+
+/**
+ * 三套博物排印字体方案（雅而不乱）：
+ * - editorial：霞鹜文楷主标题与物种名 + 清晰无衬线正文 + Cormorant 拉丁斜体 + Outfit 几何数字
+ * - classic：思源宋体典籍阅读 + Cormorant 拉丁斜体 + Outfit 几何数字
+ * - modern：极简现代无衬线 + Outfit 几何数字
+ */
+export const FONT_STYLES = [
+	{ id: 'editorial', label: '🖋️ 博物雅韵', desc: '文楷标题 · 清透正文 · 博物学名' },
+	{ id: 'classic', label: '📜 典籍书卷', desc: '思源宋体 · 沉静耐读 · 纸质书感' },
+	{ id: 'modern', label: '✨ 现代清透', desc: '纯净无衬线 · 极速干练' }
 ]
 
 export const THEME_TEXTURES = [
@@ -18,12 +31,41 @@ export const THEME_TEXTURES = [
 ]
 
 const DEFAULT_SETTINGS = {
-	fontSize: 'lg', // 默认舒适大字 (110%)
+	fontSize: 'md', // 默认舒适标准 (100%)，留白充足不拥挤
+	fontStyle: 'editorial', // 默认博物雅韵多字体排印
 	themeTexture: 'caustics' // 默认深海流光
 }
 
 const FONT_IDS = FONT_SIZES.map((f) => f.id)
+const FONT_STYLE_IDS = FONT_STYLES.map((f) => f.id)
 const TEXTURE_IDS = THEME_TEXTURES.map((t) => t.id)
+
+/** 解析中文字体 WOFF2 基地址：生产同源走 /media/fonts，App-Plus 或本地开发端口自动指向后端 */
+function resolveWebFontBase() {
+	// #ifdef APP-PLUS
+	return String(SERVER_ORIGIN || '').replace(/\/+$/, '') + '/media/fonts'
+	// #endif
+	// #ifdef H5
+	try {
+		if (typeof location !== 'undefined' && location && location.port) {
+			const port = String(location.port)
+			if (port !== '3000' && port !== '3100' && SERVER_ORIGIN) {
+				return String(SERVER_ORIGIN).replace(/\/+$/, '') + '/media/fonts'
+			}
+		}
+	} catch (e) {}
+	return '/media/fonts'
+	// #endif
+	return '/media/fonts'
+}
+
+function buildWebFontCss() {
+	const base = resolveWebFontBase()
+	return [
+		`@font-face{font-family:'OceanWenKai';src:url('${base}/ocean-wenkai.woff2') format('woff2');font-weight:400 700;font-style:normal;font-display:swap;}`,
+		`@font-face{font-family:'OceanSerif';src:url('${base}/ocean-serif.woff2') format('woff2');font-weight:400 700;font-style:normal;font-display:swap;}`
+	].join('')
+}
 
 const TAB_BAR_ROUTES = [
 	'pages/index/index',
@@ -105,15 +147,16 @@ function syncSystemBars(texture) {
 	} catch (e) {}
 }
 
-/** 按 id 取字号系数，认不出来的回落到默认 1.10 */
+/** 按 id 取字号系数，认不出来的回落到默认 1.00 */
 export function resolveFontScale(id) {
 	const item = FONT_SIZES.find((f) => f.id === id)
-	return item ? item.scale : 1.1
+	return item ? item.scale : 1.0
 }
 
 export const useSettingsStore = defineStore('settings', {
 	state: () => ({
 		fontSize: DEFAULT_SETTINGS.fontSize,
+		fontStyle: DEFAULT_SETTINGS.fontStyle,
 		themeTexture: DEFAULT_SETTINGS.themeTexture,
 		loaded: false
 	}),
@@ -124,7 +167,11 @@ export const useSettingsStore = defineStore('settings', {
 		},
 		fontSizeLabel: (state) => {
 			const item = FONT_SIZES.find((f) => f.id === state.fontSize)
-			return item ? item.label : '舒适大字'
+			return item ? item.label : '舒适标准'
+		},
+		fontStyleLabel: (state) => {
+			const item = FONT_STYLES.find((f) => f.id === state.fontStyle)
+			return item ? item.label : '🖋️ 博物雅韵'
 		},
 		themeTextureLabel: (state) => {
 			const item = THEME_TEXTURES.find((t) => t.id === state.themeTexture)
@@ -142,6 +189,9 @@ export const useSettingsStore = defineStore('settings', {
 				if (saved.fontSize && FONT_IDS.includes(saved.fontSize)) {
 					this.fontSize = saved.fontSize
 				}
+				if (saved.fontStyle && FONT_STYLE_IDS.includes(saved.fontStyle)) {
+					this.fontStyle = saved.fontStyle
+				}
 				if (saved.themeTexture && TEXTURE_IDS.includes(saved.themeTexture)) {
 					this.themeTexture = saved.themeTexture
 				}
@@ -152,12 +202,19 @@ export const useSettingsStore = defineStore('settings', {
 		save() {
 			writeJSON(KEYS.UI_SETTINGS, {
 				fontSize: this.fontSize,
+				fontStyle: this.fontStyle,
 				themeTexture: this.themeTexture
 			})
 		},
 		setFontSize(level) {
 			if (!FONT_IDS.includes(level)) return
 			this.fontSize = level
+			this.save()
+			this.applyToDom()
+		},
+		setFontStyle(styleId) {
+			if (!FONT_STYLE_IDS.includes(styleId)) return
+			this.fontStyle = styleId
 			this.save()
 			this.applyToDom()
 		},
@@ -171,24 +228,30 @@ export const useSettingsStore = defineStore('settings', {
 			syncSystemBars(texture || this.themeTexture)
 		},
 		/**
-		 * 把当前字号系数与主题纹理写到 DOM，并按路由安全同步系统 TabBar / 原生顶栏。
-		 * H5：根元素与 body 都写，覆盖 uni-page-body 之外的节点；
-		 * APP-PLUS：每个页面都是独立 WebView，必须遍历 plus.webview.all() 逐个子页面注入，
-		 *           否则点进详情 / 群系等新开页面时拿不到当前字号与主题。
+		 * 把当前字号系数、字体风格、主题纹理与按需子集化开源字体注入 DOM，并按路由同步系统栏。
 		 */
 		applyToDom() {
 			const scaleStr = String(this.currentFontScale)
 			const fontSize = this.fontSize
+			const fontStyle = this.fontStyle || 'editorial'
 			const texture = this.themeTexture
+			const fontCss = buildWebFontCss()
 
 			// #ifdef H5
 			if (typeof document !== 'undefined' && document.documentElement) {
 				const root = document.documentElement
 				root.dataset.fontSize = fontSize
+				root.dataset.fontStyle = fontStyle
 				root.dataset.texture = texture
 				root.style.setProperty('--cxk-font-scale', scaleStr)
 				if (document.body) {
 					document.body.style.setProperty('--cxk-font-scale', scaleStr)
+				}
+				if (document.head && !document.getElementById('cxk-webfonts-css')) {
+					const styleEl = document.createElement('style')
+					styleEl.id = 'cxk-webfonts-css'
+					styleEl.textContent = fontCss
+					document.head.appendChild(styleEl)
 				}
 			}
 			// #endif
@@ -196,16 +259,24 @@ export const useSettingsStore = defineStore('settings', {
 			// #ifdef APP-PLUS
 			try {
 				const views = (typeof plus !== 'undefined' && plus.webview && plus.webview.all) ? plus.webview.all() : []
+				const safeCss = JSON.stringify(fontCss)
 				const script = `
 					try {
 						var root = document.documentElement;
 						if (root) {
 							root.dataset.fontSize = '${fontSize}';
+							root.dataset.fontStyle = '${fontStyle}';
 							root.dataset.texture = '${texture}';
 							root.style.setProperty('--cxk-font-scale', '${scaleStr}');
 						}
 						if (document.body) {
 							document.body.style.setProperty('--cxk-font-scale', '${scaleStr}');
+						}
+						if (document.head && !document.getElementById('cxk-webfonts-css')) {
+							var st = document.createElement('style');
+							st.id = 'cxk-webfonts-css';
+							st.textContent = ${safeCss};
+							document.head.appendChild(st);
 						}
 					} catch (err) {}
 				`

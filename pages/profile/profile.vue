@@ -116,6 +116,30 @@
 			<view class="display-settings-card">
 				<view class="setting-block">
 					<view class="setting-title-row">
+						<text class="setting-title-icon">🖋️</text>
+						<text class="setting-title">排印字体风格</text>
+						<text class="setting-active-val">{{ currentFontStyleLabel }}</text>
+					</view>
+					<view class="setting-pills">
+						<view class="setting-pill" v-for="fs in fontStyleOptions" :key="fs.id"
+							:class="{ 'is-active': activeFontStyle === fs.id }"
+							@click="changeFontStyle(fs.id)">
+							{{ fs.label }}
+						</view>
+					</view>
+					<view class="font-preview-box">
+						<view class="font-preview-display">观海识物 · 潮间带至深海博物志</view>
+						<view class="font-preview-meta">
+							<text class="font-preview-latin">Tursiops truncatus</text>
+							<text class="font-preview-num">24.9570°N · 15℃</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="setting-divider"></view>
+
+				<view class="setting-block">
+					<view class="setting-title-row">
 						<text class="setting-title-icon">🔤</text>
 						<text class="setting-title">全局字号调节</text>
 						<text class="setting-active-val">{{ currentFontLabel }}</text>
@@ -126,9 +150,6 @@
 							@click="changeFontSize(f.id)">
 							{{ f.label }}
 						</view>
-					</view>
-					<view class="font-preview-box">
-						<text class="font-preview-text">Aa 字号实时预览：探索 300 种潮间带至深海生灵（当前：{{ currentFontLabel }}）</text>
 					</view>
 				</view>
 
@@ -169,7 +190,7 @@
 	import { ROUTES } from '@/config/routes.js'
 	import { go } from '@/utils/router.js'
 	import { useUserStore } from '@/stores/user.js'
-	import { useSettingsStore, FONT_SIZES, THEME_TEXTURES } from '@/stores/settings.js'
+	import { useSettingsStore, FONT_SIZES, FONT_STYLES, THEME_TEXTURES } from '@/stores/settings.js'
 	import { KEYS, remove } from '@/utils/storage.js'
 	import { countFavorites } from '@/utils/favorites.js'
 	import { countLocalHistory } from '@/utils/recognitions.js'
@@ -192,6 +213,7 @@
 				version: APP_INFO.version,
 				authMode: AUTH_MODE,
 				fontOptions: FONT_SIZES,
+				fontStyleOptions: FONT_STYLES,
 				textureOptions: THEME_TEXTURES,
 				recognizeCount: 0,
 				favoriteCount: 0,
@@ -202,11 +224,17 @@
 			activeFontSize() {
 				return this.settingsStore.fontSize
 			},
+			activeFontStyle() {
+				return this.settingsStore.fontStyle
+			},
 			activeTexture() {
 				return this.settingsStore.themeTexture
 			},
 			currentFontLabel() {
 				return this.settingsStore.fontSizeLabel
+			},
+			currentFontStyleLabel() {
+				return this.settingsStore.fontStyleLabel
 			},
 			currentTextureLabel() {
 				return this.settingsStore.themeTextureLabel
@@ -248,6 +276,11 @@
 				this.settingsStore.setFontSize(level)
 				const item = FONT_SIZES.find(f => f.id === level)
 				toast('字号已切换为：' + (item ? item.label : level), 'none')
+			},
+			changeFontStyle(styleId) {
+				this.settingsStore.setFontStyle(styleId)
+				const item = FONT_STYLES.find(f => f.id === styleId)
+				toast('字体已切换为：' + (item ? item.label : styleId), 'none')
 			},
 			changeTexture(texture) {
 				this.settingsStore.setThemeTexture(texture)
@@ -767,10 +800,42 @@
 
 	.font-preview-box {
 		margin-top: 14rpx;
-		padding: 16rpx 20rpx;
+		padding: 18rpx 22rpx;
 		background-color: var(--cxk-surface-sub, #f0f8fb);
-		border-radius: 14rpx;
+		border-radius: 16rpx;
 		border: 1rpx dashed var(--cxk-chip-border, rgba(14, 116, 144, 0.16));
+	}
+
+	.font-preview-display {
+		font-family: var(--cxk-font-display);
+		font-size: 30rpx;
+		font-weight: 700;
+		line-height: 1.45;
+		letter-spacing: 1rpx;
+		color: var(--cxk-text-main, #0f2942);
+	}
+
+	.font-preview-meta {
+		margin-top: 8rpx;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12rpx;
+	}
+
+	.font-preview-latin {
+		font-family: var(--cxk-font-latin);
+		font-style: italic;
+		font-size: 24rpx;
+		color: var(--cxk-text-sub, #3b5978);
+	}
+
+	.font-preview-num {
+		font-family: var(--cxk-font-num);
+		font-variant-numeric: tabular-nums;
+		font-size: 22rpx;
+		font-weight: 600;
+		color: var(--cxk-accent, #0e7490);
 	}
 
 	.font-preview-text {

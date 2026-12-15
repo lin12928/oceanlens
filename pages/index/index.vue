@@ -8,9 +8,12 @@
 			<view class="sea-ripple"></view>
 		</view>
 
+		<!-- Android 自定义顶栏滚动防撞状态栏安全遮罩条 -->
+		<view class="status-bar-guard" v-if="statusBarHeight > 0" :style="{ height: statusBarHeight + 'px' }"></view>
+
 		<!-- B站式主题皮肤顶栏：从状态栏一直包到频道栏 -->
 		<view class="bili-skin-header" :class="'skin-' + themeTexture"
-			:style="{ paddingTop: statusBarHeight ? statusBarHeight + 'px' : '20rpx' }">
+			:style="{ paddingTop: headerPaddingTop }">
 			<image v-if="skinReady" class="skin-bg-img" :src="skinBannerSrc" mode="aspectFill" @error="onSkinImgError"></image>
 			<view class="skin-veil"></view>
 
@@ -80,13 +83,15 @@
 				</view>
 				<scroll-view class="geo-rec-scroll" scroll-x enable-flex :show-scrollbar="false">
 					<view class="geo-rec-card" v-for="sp in geoRecommendedSpecies" :key="'gr-' + sp.id" @click="goDetail(sp)">
-						<image lazy-load class="geo-rec-img" :src="sp.thumb || sp.image" mode="aspectFill" @error="onGeoSpeciesErr(sp)"></image>
-						<view class="geo-rec-body">
-							<view class="geo-rec-head">
-								<text class="geo-rec-name">{{ sp.name }}</text>
-								<IucnBadge v-if="sp.iucn" :code="sp.iucn.code" :label="sp.iucn.label" size="sm"></IucnBadge>
+						<view class="geo-rec-cover">
+							<image lazy-load class="geo-rec-img" :src="sp.thumb || sp.image" mode="aspectFill" @error="onGeoSpeciesErr(sp)"></image>
+							<view class="geo-rec-badge" v-if="sp.iucn">
+								<IucnBadge :code="sp.iucn.code" :label="sp.iucn.label" size="sm"></IucnBadge>
 							</view>
-							<text class="geo-rec-reason">{{ sp.primaryReason }}</text>
+						</view>
+						<view class="geo-rec-body">
+							<view class="geo-rec-name">{{ sp.name }}</view>
+							<view class="geo-rec-reason">{{ sp.primaryReason }}</view>
 						</view>
 					</view>
 				</scroll-view>
@@ -115,10 +120,10 @@
 					<IucnBadge :code="daily.iucn && daily.iucn.code" :label="daily.iucn && daily.iucn.label" size="sm"></IucnBadge>
 				</view>
 				<view class="daily-info">
-					<text class="daily-label">今日海洋生灵 · SPECIES OF THE DAY</text>
-					<text class="daily-name">{{ daily.name }}</text>
-					<text class="daily-latin">{{ daily.latinName }}</text>
-					<text class="daily-fact">{{ dailyFact }}</text>
+					<view class="daily-label">今日海洋生灵 · SPECIES OF THE DAY</view>
+					<view class="daily-name">{{ daily.name }}</view>
+					<view class="daily-latin">{{ daily.latinName }}</view>
+					<view class="daily-fact">{{ dailyFact }}</view>
 					<view class="daily-actions">
 						<TtsButton :tts-id="'daily-' + daily.id" :text="dailyTtsText" label="听今日物种" compact></TtsButton>
 						<view class="daily-play" v-if="daily.videoUrl" @click.stop="openSpeciesVideo(daily)">
@@ -170,8 +175,8 @@
 								<view class="tag-row" v-if="cardTags(item).length">
 									<text v-for="(tag, ti) in cardTags(item)" :key="'vt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
 								</view>
-								<text class="card-title">{{ item.title }}</text>
-								<text class="card-sub">{{ item.subtitle }}</text>
+								<view class="card-title">{{ item.title }}</view>
+								<view class="card-sub">{{ item.subtitle }}</view>
 							</view>
 						</block>
 
@@ -186,7 +191,7 @@
 								<view class="tag-row" v-if="cardTags(item).length">
 									<text v-for="(tag, ti) in cardTags(item)" :key="'bt' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
 								</view>
-								<text class="card-sub">{{ item.subtitle }}</text>
+								<view class="card-sub">{{ item.subtitle }}</view>
 								<view class="card-pills">
 									<text class="pill">{{ item.depthLabel }}</text>
 									<text class="pill">{{ item.speciesCount }} 种</text>
@@ -203,8 +208,8 @@
 								<view class="tag-row" v-if="cardTags(item).length">
 									<text v-for="(tag, ti) in cardTags(item)" :key="'at' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
 								</view>
-								<text class="card-title">{{ item.title }}</text>
-								<text class="card-sub">{{ item.subtitle }}</text>
+								<view class="card-title">{{ item.title }}</view>
+								<view class="card-sub">{{ item.subtitle }}</view>
 							</view>
 						</block>
 
@@ -219,9 +224,9 @@
 								<view class="tag-row" v-if="cardTags(item).length">
 									<text v-for="(tag, ti) in cardTags(item)" :key="'st' + ti" :class="'tag-' + tag.type">{{ tag.text }}</text>
 								</view>
-								<text class="card-title">{{ item.title }}</text>
-								<text class="card-latin">{{ item.latinName }}</text>
-								<text class="card-sub">💡 {{ item.subtitle }}</text>
+								<view class="card-title">{{ item.title }}</view>
+								<view class="card-latin">{{ item.latinName }}</view>
+								<view class="card-sub">💡 {{ item.subtitle }}</view>
 							</view>
 						</block>
 					</view>
@@ -314,6 +319,23 @@
 		return base + '?key=' + encodeURIComponent(key)
 	}
 
+	function detectStatusBarHeight() {
+		let h = 0
+		try {
+			const info = uni.getSystemInfoSync()
+			if (info && Number(info.statusBarHeight) > 0) h = Number(info.statusBarHeight)
+		} catch (e) {}
+		// #ifdef APP-PLUS
+		try {
+			if (typeof plus !== 'undefined' && plus.navigator && typeof plus.navigator.getStatusbarHeight === 'function') {
+				const ph = Number(plus.navigator.getStatusbarHeight())
+				if (ph > h) h = ph
+			}
+		} catch (e) {}
+		// #endif
+		return h
+	}
+
 	export default {
 		setup() {
 			return {
@@ -326,8 +348,8 @@
 			return {
 				channels: CHANNELS,
 				tab: 'all',
-				// 沉浸式顶栏的安全区高度；H5 为 0 时用 20rpx 兜底内边距
-				statusBarHeight: 0,
+				// 同步初始化状态栏安全区高度，防止 Android 冷启动首帧搜索栏上顶撞状态栏
+				statusBarHeight: detectStatusBarHeight(),
 				searchText: '',
 				// 主题插画可用性与开关共同决定是否渲染 <image>，失败时交给渐变兜底
 				skinReady: THEME_IMG_READY,
@@ -350,6 +372,11 @@
 			}
 		},
 		computed: {
+			/** 顶部沉浸式安全区留白：Android 至少让开状态栏 + 8px，H5 兜底 20rpx */
+			headerPaddingTop() {
+				if (this.statusBarHeight > 0) return (this.statusBarHeight + 8) + 'px'
+				return 'calc(var(--status-bar-height, 0px) + 20rpx)'
+			},
 			/** 当前主题皮肤 id（caustics / pearl / abyss） */
 			themeTexture() {
 				return this.settingsStore.themeTexture
@@ -415,7 +442,8 @@
 			this._reqSeq = 0
 		},
 		onLoad() {
-			this.statusBarHeight = (uni.getSystemInfoSync().statusBarHeight || 0)
+			const detected = detectStatusBarHeight()
+			if (detected > 0) this.statusBarHeight = detected
 			this.loadStatic()
 			this.reloadFeed()
 			this.locationStore.ensureContext()
@@ -845,6 +873,18 @@
 	}
 
 	/* ================= 顶部栏 ================= */
+	/* ================= Android 滚动时顶部状态栏防穿透安全条 ================= */
+	.status-bar-guard {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: 80;
+		background: linear-gradient(180deg, rgba(6, 32, 47, 0.72) 0%, rgba(6, 32, 47, 0.36) 100%);
+		backdrop-filter: blur(10px);
+		pointer-events: none;
+	}
+
 	/* ================= B站式主题皮肤顶栏 ================= */
 	.bili-skin-header {
 		position: relative;
@@ -1068,8 +1108,10 @@
 	}
 
 	.banner-title {
+		font-family: var(--cxk-font-display);
 		font-size: 38rpx;
 		font-weight: 700;
+		letter-spacing: 1.5rpx;
 		color: #FFFFFF;
 		text-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.4);
 	}
@@ -1077,26 +1119,29 @@
 	.banner-sub {
 		margin-top: 8rpx;
 		font-size: 23rpx;
-		color: rgba(255, 255, 255, 0.86);
+		line-height: 1.45;
+		color: rgba(255, 255, 255, 0.88);
 	}
 
 	.section-head {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
-		padding: 34rpx 28rpx 18rpx;
+		padding: 36rpx 28rpx 20rpx;
 	}
 
 	.section-title {
+		font-family: var(--cxk-font-display);
 		font-size: 34rpx;
 		font-weight: 700;
 		color: var(--cxk-text-main, #0f2942);
-		letter-spacing: 1rpx;
+		letter-spacing: 1.5rpx;
 	}
 
 	.section-more {
-		font-size: 21rpx;
+		font-size: 22rpx;
 		color: var(--cxk-accent, #0e7490);
+		flex-shrink: 0;
 	}
 
 	.biome-scroll {
@@ -1108,10 +1153,10 @@
 		display: inline-block;
 		vertical-align: top;
 		position: relative;
-		width: 300rpx;
-		height: 200rpx;
+		width: 332rpx;
+		height: 204rpx;
 		margin-right: 22rpx;
-		border-radius: 20rpx;
+		border-radius: 22rpx;
 		overflow: hidden;
 		flex-shrink: 0;
 		background-color: #0C4A60;
@@ -1119,8 +1164,8 @@
 	}
 
 	.biome-entry-img {
-		width: 300rpx;
-		height: 200rpx;
+		width: 332rpx;
+		height: 204rpx;
 	}
 
 	.biome-entry-shade {
@@ -1152,14 +1197,19 @@
 	}
 
 	.biome-entry-name {
+		font-family: var(--cxk-font-display);
 		font-size: 27rpx;
 		font-weight: 700;
 		color: #FFFFFF;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.biome-entry-count {
-		font-size: 18rpx;
-		color: rgba(255, 255, 255, 0.75);
+		font-family: var(--cxk-font-num);
+		font-size: 19rpx;
+		color: rgba(255, 255, 255, 0.8);
 	}
 
 	.daily-card {
@@ -1205,31 +1255,38 @@
 	}
 
 	.daily-label {
-		font-size: 18rpx;
+		font-family: var(--cxk-font-latin);
+		font-style: italic;
+		font-size: 20rpx;
 		letter-spacing: 2rpx;
-		color: rgba(255, 255, 255, 0.66);
+		color: rgba(255, 255, 255, 0.72);
 	}
 
 	.daily-name {
+		font-family: var(--cxk-font-display);
 		font-size: 46rpx;
 		font-weight: 700;
+		letter-spacing: 1.5rpx;
 		color: #FFFFFF;
 	}
 
 	.daily-latin {
-		font-size: 22rpx;
+		font-family: var(--cxk-font-latin);
+		font-size: 24rpx;
 		font-style: italic;
-		color: rgba(255, 255, 255, 0.78);
+		color: rgba(255, 255, 255, 0.84);
 	}
 
 	.daily-fact {
 		font-size: 23rpx;
-		line-height: 1.6;
-		color: rgba(255, 255, 255, 0.86);
+		line-height: 1.62;
+		color: rgba(255, 255, 255, 0.88);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 
 	.daily-actions {
@@ -1429,37 +1486,47 @@
 	}
 
 	.card-body {
-		padding: 14rpx 16rpx 18rpx;
+		padding: 18rpx 18rpx 20rpx;
 		display: flex;
 		flex-direction: column;
-		gap: 6rpx;
+		gap: 10rpx;
 	}
 
 	.card-title {
-		font-size: 26rpx;
+		font-family: var(--cxk-font-display);
+		font-size: 27rpx;
 		font-weight: 700;
-		line-height: 1.45;
+		line-height: 1.48;
+		letter-spacing: 0.5rpx;
 		color: var(--cxk-text-main, #0f2942);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 
 	.card-latin {
-		font-size: 19rpx;
+		font-family: var(--cxk-font-latin);
+		font-size: 21rpx;
 		font-style: italic;
 		color: var(--cxk-text-muted, #647d96);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.card-sub {
-		font-size: 21rpx;
-		line-height: 1.55;
+		font-size: 22rpx;
+		line-height: 1.58;
 		color: var(--cxk-text-sub, #3b5978);
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 
 	.card-pills {
@@ -1826,7 +1893,13 @@
 	.geo-cap-left { flex: 1; min-width: 0; }
 	.geo-cap-top { display: flex; align-items: center; gap: 8rpx; flex-wrap: wrap; }
 	.geo-cap-pin { font-size: 24rpx; }
-	.geo-cap-loc { font-size: 26rpx; font-weight: 800; color: var(--cxk-text-main, #0f2942); }
+	.geo-cap-loc {
+		font-family: var(--cxk-font-display);
+		font-size: 28rpx;
+		font-weight: 700;
+		letter-spacing: 0.5rpx;
+		color: var(--cxk-text-main, #0f2942);
+	}
 	.geo-cap-badge {
 		font-size: 19rpx;
 		padding: 2rpx 12rpx;
@@ -1840,8 +1913,9 @@
 	.geo-level-optimal .geo-cap-badge { background: rgba(16, 185, 129, 0.16); color: #059669; }
 	.geo-cap-sub {
 		display: block;
-		margin-top: 6rpx;
-		font-size: 21rpx;
+		margin-top: 8rpx;
+		font-family: var(--cxk-font-num);
+		font-size: 22rpx;
 		color: var(--cxk-text-muted, #647d96);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1856,39 +1930,55 @@
 	.geo-cap-action { font-size: 21rpx; font-weight: 700; color: var(--cxk-accent, #0e7490); }
 
 	.geo-rec-scroll {
-		padding: 0 24rpx 10rpx;
+		padding: 0 28rpx 14rpx;
 		box-sizing: border-box;
 		white-space: nowrap;
 	}
 	.geo-rec-card {
 		display: inline-flex;
 		flex-direction: column;
-		width: 264rpx;
-		margin-right: 16rpx;
-		border-radius: 20rpx;
+		width: 292rpx;
+		margin-right: 18rpx;
+		border-radius: 22rpx;
 		overflow: hidden;
 		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
 		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
 		box-shadow: var(--cxk-surface-shadow, 0 8rpx 20rpx rgba(13, 59, 102, 0.06));
 		vertical-align: top;
 	}
-	.geo-rec-img { width: 100%; height: 158rpx; background: #0c4a6e; }
-	.geo-rec-body { padding: 12rpx 14rpx 14rpx; white-space: normal; }
-	.geo-rec-head { display: flex; align-items: center; justify-content: space-between; gap: 6rpx; }
+	.geo-rec-cover {
+		position: relative;
+		width: 100%;
+		height: 168rpx;
+		background: #0c4a6e;
+	}
+	.geo-rec-img { width: 100%; height: 168rpx; display: block; }
+	.geo-rec-badge {
+		position: absolute;
+		top: 10rpx;
+		right: 10rpx;
+	}
+	.geo-rec-body { padding: 16rpx 18rpx 18rpx; white-space: normal; }
 	.geo-rec-name {
-		font-size: 25rpx;
-		font-weight: 800;
+		font-family: var(--cxk-font-display);
+		font-size: 28rpx;
+		font-weight: 700;
+		line-height: 1.35;
 		color: var(--cxk-text-main, #0f2942);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.geo-rec-reason {
-		display: block;
-		margin-top: 6rpx;
-		font-size: 19rpx;
-		line-height: 1.4;
-		color: var(--cxk-accent, #0e7490);
-		font-weight: 600;
+		margin-top: 8rpx;
+		font-size: 21rpx;
+		line-height: 1.52;
+		color: var(--cxk-text-sub, #3b5978);
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 </style>

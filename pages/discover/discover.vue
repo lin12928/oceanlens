@@ -1060,25 +1060,30 @@
 	}
 
 	.article-title {
-		font-size: 25rpx;
+		font-family: var(--cxk-font-display);
+		font-size: 26rpx;
 		font-weight: 700;
 		color: var(--cxk-text-main, #0f2942);
-		line-height: 1.35;
+		line-height: 1.38;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 1;
 		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 
 	.article-summary {
-		margin-top: 6rpx;
-		font-size: 20rpx;
+		margin-top: 8rpx;
+		font-size: 21rpx;
 		color: var(--cxk-text-sub, #3b5978);
-		line-height: 1.4;
+		line-height: 1.52;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		overflow: hidden;
+		text-overflow: ellipsis;
+		word-break: break-all;
 	}
 
 	.article-meta {

@@ -30,7 +30,24 @@
 </script>
 
 <style>
-	/* 全局设计令牌 + 三套海洋主题 CSS 变量契约（WP17b / WP17c 全站共享，双端通用） */
+	/* 开源博物多字体（SIL OFL 子集化，本地秒开拉丁学名与几何数字；中文文楷/思源宋体由 settings.js 托管加载） */
+	@font-face {
+		font-family: 'OceanLatin';
+		src: url('/static/fonts/ocean-latin.woff2') format('woff2');
+		font-weight: 400 700;
+		font-style: italic;
+		font-display: swap;
+	}
+
+	@font-face {
+		font-family: 'OceanNum';
+		src: url('/static/fonts/ocean-num.woff2') format('woff2');
+		font-weight: 400 800;
+		font-style: normal;
+		font-display: swap;
+	}
+
+	/* 全局设计令牌 + 四阶博物排印字体 + 三套海洋主题 CSS 变量契约（双端通用） */
 	page,
 	uni-page-body,
 	:root {
@@ -45,7 +62,13 @@
 		--c-sub: #5B7280;
 		--c-muted: #9AABB3;
 		--c-line: rgba(26, 75, 92, 0.10);
-		--cxk-font-scale: 1.10;
+		--cxk-font-scale: 1.00;
+
+		/* 四阶「雅而不乱」海洋博物排印字体令牌（默认 editorial：文楷标题 + 清透正文 + 博物拉丁 + 几何数字） */
+		--cxk-font-display: 'OceanWenKai', 'OceanSerif', 'STKaiti', 'Kaiti SC', 'Songti SC', 'PingFang SC', 'Microsoft YaHei', serif;
+		--cxk-font-body: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+		--cxk-font-latin: 'OceanLatin', Georgia, 'Times New Roman', serif;
+		--cxk-font-num: 'OceanNum', 'DIN Alternate', 'PingFang SC', ui-sans-serif, sans-serif;
 
 		/* 默认主题（caustics · 深海流光）全量 24 个契约变量 */
 		--cxk-page-bg: #eef7fa;
@@ -76,6 +99,10 @@
 
 	page,
 	uni-page-body {
+		font-family: var(--cxk-font-body);
+		-webkit-font-smoothing: antialiased;
+		text-rendering: optimizeLegibility;
+		letter-spacing: 0.015em;
 		color: var(--cxk-text-main, #0f2942);
 		background-color: var(--cxk-page-bg, #eef7fa);
 		background-image:
@@ -93,23 +120,41 @@
 		box-sizing: border-box;
 	}
 
-	/* 1. 全局字号三档无畸变缩放体系
-	   编译期已把全站 font-size 改成 calc(<原值> * var(--cxk-font-scale, 1))，
-	   同时匹配 :root 与 page/uni-page-body，避免 uni-page-body 默认声明遮蔽继承。 */
+	/* 1. 全局字号三档无畸变缩放体系 */
 	:root[data-font-size="md"],
 	[data-font-size="md"] page,
 	[data-font-size="md"] uni-page-body {
-		--cxk-font-scale: 0.96;
+		--cxk-font-scale: 1.00;
 	}
 	:root[data-font-size="lg"],
 	[data-font-size="lg"] page,
 	[data-font-size="lg"] uni-page-body {
-		--cxk-font-scale: 1.10;
+		--cxk-font-scale: 1.12;
 	}
 	:root[data-font-size="xl"],
 	[data-font-size="xl"] page,
 	[data-font-size="xl"] uni-page-body {
 		--cxk-font-scale: 1.26;
+	}
+
+	/* 1.5 三套博物排印字体风格切换 */
+	:root[data-font-style="editorial"],
+	[data-font-style="editorial"] page,
+	[data-font-style="editorial"] uni-page-body {
+		--cxk-font-display: 'OceanWenKai', 'OceanSerif', 'STKaiti', 'Kaiti SC', 'Songti SC', 'PingFang SC', 'Microsoft YaHei', serif;
+		--cxk-font-body: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Microsoft YaHei', -apple-system, sans-serif;
+	}
+	:root[data-font-style="classic"],
+	[data-font-style="classic"] page,
+	[data-font-style="classic"] uni-page-body {
+		--cxk-font-display: 'OceanSerif', 'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif;
+		--cxk-font-body: 'OceanSerif', 'Songti SC', 'STSong', 'PingFang SC', 'Microsoft YaHei', serif;
+	}
+	:root[data-font-style="modern"],
+	[data-font-style="modern"] page,
+	[data-font-style="modern"] uni-page-body {
+		--cxk-font-display: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+		--cxk-font-body: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
 	}
 
 	/* 2. 三大海洋纹理主题（变量 + 立体海水纹理双端通用） */

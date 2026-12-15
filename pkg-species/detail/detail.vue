@@ -1440,6 +1440,7 @@
 	}
 
 	.species-name {
+		font-family: var(--cxk-font-display);
 		font-size: 52rpx;
 		font-weight: 700;
 		letter-spacing: 2rpx;
@@ -1481,9 +1482,9 @@
 	}
 
 	.latin {
-		font-size: 28rpx;
+		font-size: 30rpx;
 		font-style: italic;
-		font-family: 'Times New Roman', 'Songti SC', serif;
+		font-family: var(--cxk-font-latin);
 		color: #CFF3F7;
 	}
 
