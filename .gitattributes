@@ -1,0 +1,25 @@
+# 统一跨平台行尾，避免 Windows / macOS 协作时整文件 CRLF/LF 误报改动
+* text=auto eol=lf
+
+# Windows 批处理与 PowerShell 脚本保留 CRLF（兼容 Windows 控制台与 PowerShell 5.1）
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制媒体与打包资产声明，禁止 Git 做文本行尾转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.mp4 binary
+*.mp3 binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary
+*.pptx binary
+*.docx binary
+*.db binary
