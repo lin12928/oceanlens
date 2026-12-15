@@ -8,6 +8,7 @@ const tts = require('../lib/tts')
 const telemetry = require('../lib/telemetry')
 const promptBudget = require('../lib/prompt-budget')
 const ecoScene = require('../lib/eco-scene')
+const agentRunner = require('../lib/agent/runner')
 const chatLogsRepo = require('../repositories/chat-logs')
 const { clientIp, readBody, sendOk, logInfo } = require('../lib/http')
 const { optionalUser, requireUser, getDeviceId } = require('../lib/auth')
@@ -189,6 +190,7 @@ async function chat(req, res) {
 	const options = readOptions(body.options)
 	const customProvider = readCustomProvider(body.customProvider)
 	const enableRag = body.enableRag !== false
+	const enableTools = body.enableTools === true
 
 	let model
 	if (customProvider) {
@@ -206,18 +208,21 @@ async function chat(req, res) {
 		}
 	}
 
-	// 知识库增强 + 可选实时地理海况场景上下文注入（均纳入 Prompt 预算裁剪，不挤占本轮提问）
+	// 停止生成：客户端断开时中断上游与工具请求，避免白烧 token。
+	const controller = new AbortController()
+	let clientClosed = false
+	res.on('close', () => {
+		if (res.writableEnded) return
+		clientClosed = true
+		controller.abort()
+		logInfo('[ai] chat aborted by client')
+	})
+
+	// 知识库增强 + 可选实时地理海况场景上下文 + v4.0 智能工具编排（均纳入 Prompt 预算裁剪，不挤占本轮提问）
 	const userTexts = messages
 		.filter((message) => message.role === 'user')
 		.slice(-2)
 		.map((message) => message.content)
-	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
-	const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
-	const spotGuideRag = enableRag ? ecoScene.buildSpotGuideRagPrompt(userTexts.join('\n'), 4) : ''
-	const sceneCtx = await ecoScene.buildAiSceneContext(body.geoContext || body.geo_context)
-	const knowledge = [sceneCtx.promptText, spotGuideRag, kbText].filter(Boolean).join('\n\n')
-
-	// v3.0 上下文预算裁剪：先成对丢最早历史 -> 再截知识库尾部 -> 绝不截本轮提问
 	let lastUserIdx = -1
 	for (let i = messages.length - 1; i >= 0; i -= 1) {
 		if (messages[i].role === 'user') {
@@ -227,6 +232,33 @@ async function chat(req, res) {
 	}
 	const userQuestion = lastUserIdx >= 0 ? messages[lastUserIdx].content : ''
 	const historyMessages = lastUserIdx >= 0 ? messages.slice(0, lastUserIdx) : messages.slice()
+
+	const rawGeoContext = body.geoContext || body.geo_context || null
+	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
+	const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+	const spotGuideRag = enableRag ? ecoScene.buildSpotGuideRagPrompt(userTexts.join('\n'), 4) : ''
+	const sceneCtx = await ecoScene.buildAiSceneContext(rawGeoContext)
+	const preflight = enableTools
+		? await agentRunner.runAgentPreflight({
+			userQuestion,
+			mentionedSpecies: mentioned,
+			hasSpotGuideRag: Boolean(spotGuideRag),
+			geoContext: rawGeoContext,
+			signal: controller.signal
+		})
+		: { toolTrace: [], extraKnowledge: '', extraRefs: [], sources: [], actions: [], usedWeb: false }
+	if (clientClosed) return
+
+	const knowledge = [sceneCtx.promptText, spotGuideRag, kbText, preflight.extraKnowledge].filter(Boolean).join('\n\n')
+	const seenRefId = new Set()
+	const refs = []
+	for (const item of mentioned.map(speciesKb.toMatched).concat(preflight.extraRefs || [])) {
+		if (!item || !item.id || seenRefId.has(item.id)) continue
+		seenRefId.add(item.id)
+		refs.push(item)
+	}
+
+	// v3.0/v4.0 上下文预算裁剪：先成对丢最早历史 -> 再截知识库尾部 -> 绝不截本轮提问
 	const basePrompt = promptBudget.composeSystemBase(options.systemPrompt || config.LLM_SYSTEM_PROMPT)
 	const trimmed = promptBudget.trimPromptContext({
 		systemBase: basePrompt,
@@ -248,16 +280,6 @@ async function chat(req, res) {
 		: (mentioned[0] ? Number(mentioned[0].id) || null : null)
 	const deviceId = getDeviceId(req) || String(actor.user.device_id || '')
 
-	// 停止生成：客户端断开时中断上游请求，避免白烧 token。
-	const controller = new AbortController()
-	let clientClosed = false
-	res.on('close', () => {
-		if (res.writableEnded) return
-		clientClosed = true
-		controller.abort()
-		logInfo('[ai] chat aborted by client')
-	})
-
 	const startedAt = Date.now()
 	const querySummary = telemetry.summarizeMessages(messages)
 	try {
@@ -277,7 +299,7 @@ async function chat(req, res) {
 			requestedModel: model,
 			customProvider,
 			result,
-			ragHits: mentioned.length,
+			ragHits: refs.length,
 			summary: querySummary,
 			startedAt
 		})
@@ -295,13 +317,19 @@ async function chat(req, res) {
 				errorMsg: ''
 			})
 		} catch (logErr) {}
-		sendOk(res, {
+		const payload = {
 			reply: result.reply,
 			model: result.model,
 			conversationId,
-			refs: mentioned.map(speciesKb.toMatched),
+			refs,
 			sceneContext: sceneCtx.summary || null
-		})
+		}
+		if (enableTools) {
+			payload.sources = preflight.sources || []
+			payload.actions = preflight.actions || []
+			payload.toolTrace = preflight.toolTrace || []
+		}
+		sendOk(res, payload)
 	} catch (error) {
 		const aborted = clientClosed || (error && error.code === 'CLIENT_ABORT')
 		telemetry.logLlmCall({

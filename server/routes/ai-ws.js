@@ -8,6 +8,7 @@ const db = require('../lib/db')
 const telemetry = require('../lib/telemetry')
 const promptBudget = require('../lib/prompt-budget')
 const ecoScene = require('../lib/eco-scene')
+const agentRunner = require('../lib/agent/runner')
 const chatLogsRepo = require('../repositories/chat-logs')
 const { logError } = require('../lib/http')
 const { CODES, HttpError } = require('../lib/errors')
@@ -156,30 +157,13 @@ async function handleChat(conn, state, msg) {
 	const customProvider = readCustomProvider(msg.customProvider)
 	const model = pickModel(msg, customProvider)
 	const enableRag = msg.enableRag !== false
+	const enableTools = msg.enableTools === true || (msg.enableTools !== false && enableRag)
 
 	const userTexts = messages
 		.filter((message) => message.role === 'user')
 		.slice(-2)
 		.map((message) => message.content)
 
-	const rawGeoContext = msg.geoContext || msg.geo_context || null
-	if (enableRag || rawGeoContext) {
-		conn.sendJson({
-			type: 'status',
-			reqId: reqId,
-			stage: 'rag',
-			message: rawGeoContext ? '正在结合当前位置海况与海洋知识库…' : '正在检索海洋图鉴知识库…'
-		})
-	}
-
-	const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
-	const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
-	const spotGuideRag = enableRag ? ecoScene.buildSpotGuideRagPrompt(userTexts.join('\n'), 4) : ''
-	const sceneCtx = await ecoScene.buildAiSceneContext(rawGeoContext)
-	const knowledge = [sceneCtx.promptText, spotGuideRag, kbText].filter(Boolean).join('\n\n')
-	const refs = mentioned.map(speciesKb.toMatched)
-
-	// v3.0 上下文预算裁剪：先成对裁旧历史 -> 再截知识库尾部 -> 绝不截本轮提问
 	let lastUserIdx = -1
 	for (let i = messages.length - 1; i >= 0; i -= 1) {
 		if (messages[i].role === 'user') {
@@ -189,42 +173,111 @@ async function handleChat(conn, state, msg) {
 	}
 	const userQuestion = lastUserIdx >= 0 ? messages[lastUserIdx].content : ''
 	const historyMessages = lastUserIdx >= 0 ? messages.slice(0, lastUserIdx) : messages.slice()
-	const basePrompt = promptBudget.composeSystemBase(options.systemPrompt || config.LLM_SYSTEM_PROMPT)
-	const trimmed = promptBudget.trimPromptContext({
-		systemBase: basePrompt,
-		knowledgeText: knowledge,
-		historyMessages,
-		userQuestion
-	})
-	const llmMessages = trimmed.historyMessages.concat(
-		userQuestion ? [{ role: 'user', content: userQuestion }] : []
-	)
-	const llmOptions = Object.assign({}, options, { systemPrompt: trimmed.systemContent })
-	const conversationId = asString(msg.conversationId || msg.conversation_id).trim().slice(0, 64) || crypto.randomUUID()
-	const rawSpotId = Number(msg.spotId !== undefined ? msg.spotId : msg.spot_id)
-	const spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : (sceneCtx.spotId || null)
-	const rawSpeciesId = Number(msg.speciesId !== undefined ? msg.speciesId : msg.species_id)
-	const speciesId = Number.isInteger(rawSpeciesId) && rawSpeciesId > 0
-		? rawSpeciesId
-		: (mentioned[0] ? Number(mentioned[0].id) || null : null)
 
-	// 契约要求先推 refs，再开始流式正文
-	conn.sendJson({ type: 'refs', reqId: reqId, refs: refs })
-	conn.sendJson({
-		type: 'status',
-		reqId: reqId,
-		stage: 'thinking',
-		message: 'DeepSeek 正在深度思考与组织回答…'
-	})
-
+	const rawGeoContext = msg.geoContext || msg.geo_context || null
 	const controller = new AbortController()
 	const record = { controller: controller, aborted: false }
 	state.inflight.set(reqId, record)
 	const startedAt = Date.now()
 	const querySummary = telemetry.summarizeMessages(messages)
 	let streamedReply = ''
+	const conversationId = asString(msg.conversationId || msg.conversation_id).trim().slice(0, 64) || crypto.randomUUID()
+	let spotId = null
+	let speciesId = null
+	let refs = []
 
 	try {
+		if (enableRag || rawGeoContext || enableTools) {
+			conn.sendJson({
+				type: 'status',
+				reqId: reqId,
+				stage: 'rag',
+				message: rawGeoContext ? '正在结合当前位置海况与海洋知识库…' : '正在检索海洋图鉴与准备工具…'
+			})
+		}
+
+		const mentioned = enableRag ? speciesKb.extractMentionedSpecies(userTexts.join('\n'), 3) : []
+		const kbText = enableRag ? speciesKb.buildKnowledgePrompt(mentioned) : ''
+		const spotGuideRag = enableRag ? ecoScene.buildSpotGuideRagPrompt(userTexts.join('\n'), 4) : ''
+		const sceneCtx = await ecoScene.buildAiSceneContext(rawGeoContext)
+
+		const preflight = enableTools
+			? await agentRunner.runAgentPreflight({
+				userQuestion,
+				mentionedSpecies: mentioned,
+				hasSpotGuideRag: Boolean(spotGuideRag),
+				geoContext: rawGeoContext,
+				signal: controller.signal,
+				onToolStart: (info) => {
+					if (record.aborted) return
+					conn.sendJson({
+						type: 'tool_start',
+						reqId: reqId,
+						callId: info.callId,
+						tool: info.tool,
+						label: info.label,
+						argsSummary: info.argsSummary || ''
+					})
+				},
+				onToolDone: (info) => {
+					if (record.aborted) return
+					conn.sendJson({
+						type: 'tool_done',
+						reqId: reqId,
+						callId: info.callId,
+						tool: info.tool,
+						label: info.label,
+						argsSummary: info.argsSummary || '',
+						ok: Boolean(info.ok),
+						cached: Boolean(info.cached),
+						durationMs: Number(info.durationMs) || 0,
+						summary: info.summary || ''
+					})
+				}
+			})
+			: { toolTrace: [], extraKnowledge: '', extraRefs: [], sources: [], actions: [], usedWeb: false }
+
+		if (record.aborted) return
+
+		const knowledge = [sceneCtx.promptText, spotGuideRag, kbText, preflight.extraKnowledge].filter(Boolean).join('\n\n')
+		const seenRefId = new Set()
+		refs = []
+		for (const item of mentioned.map(speciesKb.toMatched).concat(preflight.extraRefs || [])) {
+			if (!item || !item.id || seenRefId.has(item.id)) continue
+			seenRefId.add(item.id)
+			refs.push(item)
+		}
+
+		// v3.0/v4.0 上下文预算裁剪：先成对裁旧历史 -> 再截知识库尾部 -> 绝不截本轮提问
+		const basePrompt = promptBudget.composeSystemBase(options.systemPrompt || config.LLM_SYSTEM_PROMPT)
+		const trimmed = promptBudget.trimPromptContext({
+			systemBase: basePrompt,
+			knowledgeText: knowledge,
+			historyMessages,
+			userQuestion
+		})
+		const llmMessages = trimmed.historyMessages.concat(
+			userQuestion ? [{ role: 'user', content: userQuestion }] : []
+		)
+		const llmOptions = Object.assign({}, options, { systemPrompt: trimmed.systemContent })
+		const rawSpotId = Number(msg.spotId !== undefined ? msg.spotId : msg.spot_id)
+		spotId = Number.isInteger(rawSpotId) && rawSpotId > 0 ? rawSpotId : (sceneCtx.spotId || null)
+		const rawSpeciesId = Number(msg.speciesId !== undefined ? msg.speciesId : msg.species_id)
+		speciesId = Number.isInteger(rawSpeciesId) && rawSpeciesId > 0
+			? rawSpeciesId
+			: (mentioned[0] ? Number(mentioned[0].id) || null : null)
+
+		// 契约要求先推 refs，再开始流式正文
+		conn.sendJson({ type: 'refs', reqId: reqId, refs: refs })
+		conn.sendJson({
+			type: 'status',
+			reqId: reqId,
+			stage: 'thinking',
+			message: preflight.toolTrace.length
+				? '已汇总工具检索结果，正在组织回答…'
+				: 'DeepSeek 正在深度思考与组织回答…'
+		})
+
 		const result = await llm.streamChat({
 			sessionSeed: user.id,
 			messages: llmMessages,
@@ -303,7 +356,10 @@ async function handleChat(conn, state, msg) {
 			model: result.model,
 			conversationId,
 			refs: refs,
-			reasoning: result.reasoning || ''
+			reasoning: result.reasoning || '',
+			sources: preflight.sources || [],
+			actions: preflight.actions || [],
+			toolTrace: preflight.toolTrace || []
 		})
 	} catch (error) {
 		const aborted = record.aborted || (error && error.code === 'CLIENT_ABORT')
@@ -402,7 +458,11 @@ function onConnection(conn, req) {
 		type: 'welcome',
 		time: Date.now(),
 		defaultModel: config.LLM_MODEL,
-		models: config.LLM_MODELS.slice()
+		models: config.LLM_MODELS.slice(),
+		capabilities: {
+			tools: true,
+			webSearch: Boolean(config.AGENT_WEB_SEARCH_ENABLED)
+		}
 	})
 
 	conn.onMessage((raw) => {

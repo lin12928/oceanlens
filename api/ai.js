@@ -130,6 +130,7 @@ export async function chat(messages, options = {}) {
 	const data = { messages: messages }
 	if (options && options.model) data.model = options.model
 	if (options && typeof options.enableRag === 'boolean') data.enableRag = options.enableRag
+	if (options && typeof options.enableTools === 'boolean') data.enableTools = options.enableTools
 	if (options && options.options && typeof options.options === 'object') data.options = options.options
 	if (options && options.customProvider && typeof options.customProvider === 'object') {
 		data.customProvider = options.customProvider

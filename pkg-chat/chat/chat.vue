@@ -22,15 +22,18 @@
 				</view>
 			</view>
 
-			<!-- WP19 当前地理位置与海况感知联动条 -->
+			<!-- WP19/v4.0 当前地理位置、海况联动与 Agent 工具开关条 -->
 			<view class="chat-scene-bar">
 				<view class="chat-scene-left" @click="goScene">
 					<text class="chat-scene-pin">📍</text>
 					<text class="chat-scene-text">{{ chatSceneLabel }}</text>
 				</view>
 				<view class="chat-scene-right">
+					<text class="chat-scene-toggle" :class="{ active: config.enableTools }" @click="toggleTools">
+						{{ config.enableTools ? '🔧工具:开' : '🔧工具:关' }}
+					</text>
 					<text class="chat-scene-toggle" :class="{ active: locationStore.aiLinkEnabled }" @click="toggleGeoLink">
-						{{ locationStore.aiLinkEnabled ? '海况联动:开' : '海况联动:关' }}
+						{{ locationStore.aiLinkEnabled ? '海况:开' : '海况:关' }}
 					</text>
 					<text class="chat-scene-go" @click="goScene">切换 ›</text>
 				</view>
@@ -46,6 +49,34 @@
 						<view class="bubble-head" v-if="item.type === 'ai' && item.content && !item.error && !item.welcome">
 							<view class="bubble-tts">
 								<TtsButton compact :tts-id="'chat-' + item.id" :text="item.content" label="朗读" :title="'AI 回答'"></TtsButton>
+							</view>
+						</view>
+
+						<!-- v4.0 Agent 工具调用实时轨迹卡：调用中自动展开，开始流式正文后自动折叠 -->
+						<view class="tools-card" v-if="item.type === 'ai' && item.toolCalls && item.toolCalls.length && !item.error">
+							<view class="tools-head" @click="toggleToolsPanel(item)">
+								<view class="tools-title-wrap">
+									<text class="tools-title">🔧 工具调用</text>
+									<text class="tools-badge">{{ toolSummaryBadge(item) }}</text>
+								</view>
+								<text class="tools-toggle">{{ item.toolsOpen ? '收起 ▲' : '展开 ▼' }}</text>
+							</view>
+							<view class="tools-list" v-if="item.toolsOpen">
+								<view class="tool-row" v-for="tc in item.toolCalls" :key="tc.callId || tc.tool">
+									<text class="tool-state" :class="'is-' + (tc.status || 'done')">
+										{{ tc.status === 'running' ? '◌' : (tc.ok ? '✓' : '!') }}
+									</text>
+									<view class="tool-main">
+										<view class="tool-top">
+											<text class="tool-label">{{ tc.label || tc.tool }}</text>
+											<text v-if="tc.argsSummary" class="tool-args">{{ tc.argsSummary }}</text>
+											<text v-if="tc.status !== 'running'" class="tool-ms">
+												{{ tc.cached ? '缓存 · ' : '' }}{{ tc.durationMs || 0 }}ms
+											</text>
+										</view>
+										<view v-if="tc.summary" class="tool-summary">{{ tc.summary }}</view>
+									</view>
+								</view>
 							</view>
 						</view>
 
@@ -90,6 +121,37 @@
 										<view class="ref-name">{{ refItem.name }}</view>
 										<IucnBadge v-if="refItem.iucn" :code="refItem.iucn.code" :label="refItem.iucn.label" size="sm"></IucnBadge>
 									</view>
+								</view>
+							</view>
+						</view>
+
+						<!-- v4.0 联网权威参考来源：安全域名标注，点击直达外部网页 -->
+						<view v-if="item.sources && item.sources.length" class="sources-block">
+							<view class="sources-title">🌐 联网参考来源</view>
+							<view class="sources-list">
+								<view class="source-pill" v-for="src in item.sources" :key="src.url" @click="openExternalUrl(src.url, src.title)">
+									<text class="source-idx">{{ src.index || '•' }}</text>
+									<view class="source-info">
+										<view class="source-name">{{ src.title }}</view>
+										<view class="source-meta">{{ src.source || '外部百科' }} · {{ src.domain }}</view>
+									</view>
+									<text class="source-arrow">↗</text>
+								</view>
+							</view>
+						</view>
+
+						<!-- v4.0 客户端安全快捷动作卡片：App 内页面跳转 / 外部网页 / 高德导航 / 同步定位 -->
+						<view v-if="item.actions && item.actions.length" class="actions-block">
+							<view class="actions-title">🚀 快捷跳转与操作</view>
+							<view class="actions-grid">
+								<view class="action-chip-card" v-for="act in item.actions" :key="act.id || act.label"
+									:class="'is-' + act.type" @click="handleClientAction(act)">
+									<text class="action-chip-icon">{{ act.icon || '↗' }}</text>
+									<view class="action-chip-body">
+										<view class="action-chip-label">{{ act.label }}</view>
+										<view class="action-chip-desc">{{ actionSubLabel(act) }}</view>
+									</view>
+									<text class="action-chip-arrow">{{ act.type === 'open_url' || act.type === 'open_nav' ? '↗' : '›' }}</text>
 								</view>
 							</view>
 						</view>
@@ -298,10 +360,19 @@
 							<!-- 知识库增强开关 -->
 							<view class="field switch-field">
 								<view class="switch-left">
-									<view class="field-label no-margin">📚 150 种海洋生物知识库 RAG 增强</view>
-									<view class="field-tip">自动从本地物种百科检索形态要点并注入上下文</view>
+									<view class="field-label no-margin">📚 300 种海洋生物与海岸观察点知识库 RAG 增强</view>
+									<view class="field-tip">自动从本地物种百科与讲解词库检索要点并注入上下文</view>
 								</view>
 								<switch :checked="config.enableRag" color="#0E8C9E" @change="config.enableRag = $event.detail.value" />
+							</view>
+
+							<!-- v4.0 智能工具与受控联网开关 -->
+							<view class="field switch-field">
+								<view class="switch-left">
+									<view class="field-label no-margin">🔧 智能工具与联网检索（Agent Tool-Use）</view>
+									<view class="field-tip">按需调取海况潮汐、高德海岸地标、权威公开百科与安全网页跳转卡片</view>
+								</view>
+								<switch :checked="config.enableTools" color="#0E8C9E" @change="onToolsSwitchChange" />
 							</view>
 
 							<!-- 采样温度 (Temperature) -->
@@ -471,6 +542,19 @@
 	const HISTORY_LIMIT = 10
 	const HISTORY_CHARS = 6000
 
+	// 客户端安全跳转路由白名单（严格对齐 config/routes.js，禁止任何未登记路径）
+	const SAFE_ACTION_ROUTES = {
+		species_detail: { path: ROUTES.DETAIL, requireId: true },
+		article_detail: { path: ROUTES.ARTICLE, requireId: true },
+		spot_detail: { path: ROUTES.SPOT_DETAIL, requireId: true },
+		biome_detail: { path: ROUTES.BIOME, requireKey: true },
+		spots_list: { path: ROUTES.SPOTS },
+		scene: { path: ROUTES.SCENE },
+		identify: { path: ROUTES.IDENTIFY },
+		checkin_mine: { path: ROUTES.CHECKIN_MINE },
+		species_list: { path: ROUTES.LIST }
+	}
+
 	const DEFAULT_CONFIG = {
 		engine: 'llm', // 'llm' | 'echo'
 		providerMode: 'hosted', // 'hosted' | 'custom'
@@ -483,6 +567,7 @@
 		customModel: 'deepseek-chat',
 		customModelInput: '',
 		enableRag: true,
+		enableTools: true,
 		temperature: 0.7,
 		maxTokens: 800,
 		systemPrompt: DEFAULT_SYSTEM_PROMPT,
@@ -520,6 +605,7 @@
 
 		if (saved.customModelInput !== undefined) base.customModelInput = String(saved.customModelInput)
 		if (typeof saved.enableRag === 'boolean') base.enableRag = saved.enableRag
+		if (typeof saved.enableTools === 'boolean') base.enableTools = saved.enableTools
 		if (typeof saved.temperature === 'number') base.temperature = Math.max(0, Math.min(1.5, saved.temperature))
 		if (typeof saved.maxTokens === 'number') base.maxTokens = saved.maxTokens
 		if (saved.systemPrompt !== undefined) base.systemPrompt = String(saved.systemPrompt)
@@ -572,8 +658,10 @@
 				wsStatus: 'closed',
 				wasLoggedIn: false,
 				pendingAsk: '',
-				// 16 条高频科普问题，每次只展示 4 条，点「换一批」轮换
+				// 高频科普与 Agent 工具示例问题，每次展示 4 条，点「换一批」轮换
 				quickPool: [
+					'查一下平潭坛南湾现在天气和退潮时间，顺便给我打卡点入口',
+					'联网查一下蓝眼泪（夜光藻）的权威资料，并给我外部百科链接',
 					'藤壶为什么粘在礁石上不会掉？',
 					'寄居蟹为什么要一直换壳？',
 					'珊瑚到底是动物还是植物？',
@@ -1032,7 +1120,7 @@
 				this.requesting = false
 				this.currentTask = null
 				const engine = this.engineLabel
-				this.pushMessage('ai', '你好！我是观海识物 AI 生态助手 🐬 从潮间带的藤壶寄居蟹到深海鲸类都能聊，当前是「' + engine + '」，想了解什么？', { welcome: true })
+				this.pushMessage('ai', '你好！我是观海识物 AI 生态智能体 🐬 既能查 300 种海洋图鉴，也能实时调取天气潮汐、联网查权威资料，并为你生成一键跳转与高德导航卡片（当前：「' + engine + '」）。想问点什么？', { welcome: true })
 			},
 			pushMessage(type, content, extra = {}) {
 				const id = this.nextId++
@@ -1122,26 +1210,155 @@
 				})
 				return blocks
 			},
-			/** 行内加粗：`**xxx**` → 片段数组，其余原样 */
+			/** 行内加粗与斜体清洗：支持 `**粗体 *拉丁学名***` 嵌套，杜绝残留星号 */
 			parseInline(line) {
 				const text = String(line || '')
 				const segments = []
-				const regex = /\*\*([^*]+)\*\*/g
+				const cleanItalic = (s) => String(s || '').replace(/\*([^*\n]+)\*/g, '$1')
+				const regex = /\*\*((?:[^*]|\*(?!\*))+)\*\*/g
 				let last = 0
 				let match = regex.exec(text)
 				while (match) {
-					if (match.index > last) segments.push({ text: text.slice(last, match.index), bold: false })
-					segments.push({ text: match[1], bold: true })
+					if (match.index > last) segments.push({ text: cleanItalic(text.slice(last, match.index)), bold: false })
+					segments.push({ text: cleanItalic(match[1]), bold: true })
 					last = match.index + match[0].length
 					match = regex.exec(text)
 				}
-				if (last < text.length) segments.push({ text: text.slice(last), bold: false })
-				return segments.length ? segments : [{ text: text, bold: false }]
+				if (last < text.length) segments.push({ text: cleanItalic(text.slice(last)), bold: false })
+				return segments.length ? segments : [{ text: cleanItalic(text), bold: false }]
 			},
 			/** 思考卡片展开/收起 */
 			toggleThinking(item) {
 				if (!item) return
 				item.thinkingOpen = !item.thinkingOpen
+			},
+			/** 工具调用轨迹卡展开/收起 */
+			toggleToolsPanel(item) {
+				if (!item) return
+				item.toolsOpen = !item.toolsOpen
+			},
+			toolSummaryBadge(item) {
+				const list = (item && item.toolCalls) || []
+				if (!list.length) return ''
+				const running = list.filter((t) => t.status === 'running').length
+				if (running > 0) return `正在执行 ${running}/${list.length}`
+				const totalMs = list.reduce((acc, t) => acc + (Number(t.durationMs) || 0), 0)
+				return `${list.length} 项已完成 · ${totalMs}ms`
+			},
+			actionSubLabel(act) {
+				if (!act) return ''
+				if (act.type === 'open_url') return act.desc || act.domain || '外部网页'
+				if (act.type === 'open_nav') return act.desc || '唤起高德地图导航'
+				if (act.type === 'sync_scene_location') return act.desc || '同步场景页海况与潮汐'
+				return act.desc || 'App 内直达'
+			},
+			toggleTools() {
+				this.config.enableTools = !this.config.enableTools
+				this.saveConfig()
+				uni.showToast({
+					title: this.config.enableTools ? '已开启智能工具与联网检索' : '已关闭智能工具（仅本地问答）',
+					icon: 'none'
+				})
+			},
+			onToolsSwitchChange(e) {
+				this.config.enableTools = !!(e && e.detail && e.detail.value)
+				this.saveConfig()
+			},
+			/** 安全打开外部 https:// 网页（H5 新标签页 / App 系统浏览器） */
+			openExternalUrl(rawUrl, title = '') {
+				const url = String(rawUrl || '').trim()
+				if (!/^https:\/\//i.test(url)) {
+					uni.showToast({ title: '仅允许打开安全 HTTPS 链接', icon: 'none' })
+					return
+				}
+				// #ifdef H5
+				try {
+					window.open(url, '_blank', 'noopener,noreferrer')
+					return
+				} catch (e) {}
+				// #endif
+				// #ifdef APP-PLUS
+				try {
+					plus.runtime.openURL(url, () => {
+						uni.setClipboardData({
+							data: url,
+							success: () => uni.showToast({ title: '已复制网页链接', icon: 'none' })
+						})
+					})
+					return
+				} catch (e) {}
+				// #endif
+				uni.setClipboardData({
+					data: url,
+					success: () => uni.showToast({ title: title ? `已复制「${title}」链接` : '已复制链接', icon: 'none' })
+				})
+			},
+			/** 统一安全执行后端下发的客户端动作卡片指令 */
+			async handleClientAction(action) {
+				if (!action || typeof action !== 'object') return
+				if (action.type === 'app_navigate') {
+					const spec = SAFE_ACTION_ROUTES[action.routeKey]
+					if (!spec) {
+						uni.showToast({ title: '不支持的站内跳转', icon: 'none' })
+						return
+					}
+					let targetUrl = spec.path
+					if (spec.requireId) {
+						const idMatch = String(action.url || '').match(/[?&]id=(\d+)/)
+						const safeId = idMatch ? idMatch[1] : ''
+						if (!safeId) return
+						targetUrl += '?id=' + encodeURIComponent(safeId)
+					} else if (spec.requireKey) {
+						const keyMatch = String(action.url || '').match(/[?&]key=([a-z0-9_-]+)/i)
+						const safeKey = keyMatch ? keyMatch[1] : ''
+						if (!safeKey) return
+						targetUrl += '?key=' + encodeURIComponent(safeKey)
+					}
+					go(targetUrl)
+					return
+				}
+				if (action.type === 'open_url') {
+					this.openExternalUrl(action.url, action.label)
+					return
+				}
+				if (action.type === 'open_nav') {
+					const webUrl = String(action.webUrl || '').trim()
+					const androidUri = String(action.androidUri || '').trim()
+					// #ifdef APP-PLUS
+					if (androidUri && /^androidamap:\/\//i.test(androidUri)) {
+						try {
+							plus.runtime.openURL(androidUri, () => {
+								if (/^https:\/\//i.test(webUrl)) plus.runtime.openURL(webUrl)
+							})
+							return
+						} catch (e) {}
+					}
+					// #endif
+					if (/^https:\/\//i.test(webUrl)) {
+						this.openExternalUrl(webUrl, action.name || '高德导航')
+					}
+					return
+				}
+				if (action.type === 'sync_scene_location') {
+					const lat = Number(action.lat)
+					const lng = Number(action.lng)
+					if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
+					uni.showLoading({ title: '正在同步海况…', mask: false })
+					try {
+						await this.locationStore.selectLocation({
+							lat,
+							lng,
+							datum: action.datum || 'WGS84',
+							label: action.name || '海岸观测点',
+							source: 'manual'
+						})
+						uni.hideLoading()
+						uni.showToast({ title: '已切换到「' + (action.name || '该观测点') + '」', icon: 'none' })
+					} catch (e) {
+						uni.hideLoading()
+						uni.showToast({ title: '海况同步失败，请稍后再试', icon: 'none' })
+					}
+				}
 			},
 			useSuggestion(question) {
 				this.inputText = question
@@ -1300,6 +1517,57 @@
 					this._wsFallbackTimer = null
 				}
 
+				if (type === 'tool_start') {
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						if (!Array.isArray(item.toolCalls)) item.toolCalls = []
+						const exists = item.toolCalls.find((t) => t.callId && t.callId === frame.callId)
+						if (!exists) {
+							item.toolCalls.push({
+								callId: frame.callId || ('tc_' + item.toolCalls.length),
+								tool: frame.tool || '',
+								label: frame.label || frame.tool || '调用工具',
+								argsSummary: frame.argsSummary || '',
+								status: 'running',
+								ok: true,
+								cached: false,
+								durationMs: 0,
+								summary: '正在请求数据…'
+							})
+						}
+						item.toolsOpen = true
+						item.statusText = '正在调用：' + (frame.label || frame.tool) + (frame.argsSummary ? '（' + frame.argsSummary + '）' : '')
+						this.scrollToBottom('msg-' + item.id)
+					}
+					return
+				}
+
+				if (type === 'tool_done') {
+					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
+					if (item) {
+						if (!Array.isArray(item.toolCalls)) item.toolCalls = []
+						const found = item.toolCalls.find((t) => t.callId && t.callId === frame.callId)
+						const nextState = {
+							callId: frame.callId || ('tc_' + item.toolCalls.length),
+							tool: frame.tool || '',
+							label: frame.label || frame.tool || '工具',
+							argsSummary: frame.argsSummary || '',
+							status: frame.ok ? 'done' : 'warn',
+							ok: Boolean(frame.ok),
+							cached: Boolean(frame.cached),
+							durationMs: Number(frame.durationMs) || 0,
+							summary: frame.summary || (frame.ok ? '调用完成' : '已安全降级')
+						}
+						if (found) {
+							Object.assign(found, nextState)
+						} else {
+							item.toolCalls.push(nextState)
+						}
+						this.scrollToBottom('msg-' + item.id)
+					}
+					return
+				}
+
 				if (type === 'status') {
 					// 后端阶段提示：正在检索知识库 / 正在思考
 					const item = this.messageList.find((m) => m.id === this._currentWsTargetMsgId)
@@ -1360,6 +1628,15 @@
 						item.statusText = ''
 						if (frame.refs && (!item.refs || !item.refs.length)) {
 							item.refs = this.normalizeRefs(frame.refs)
+						}
+						if (Array.isArray(frame.sources) && frame.sources.length) {
+							item.sources = frame.sources
+						}
+						if (Array.isArray(frame.actions) && frame.actions.length) {
+							item.actions = frame.actions
+						}
+						if (Array.isArray(frame.toolTrace) && frame.toolTrace.length && (!item.toolCalls || !item.toolCalls.length)) {
+							item.toolCalls = frame.toolTrace.map((t) => Object.assign({ status: t.ok ? 'done' : 'warn' }, t))
 						}
 						item.typing = false
 						this.scrollToBottom('msg-' + item.id)
@@ -1434,8 +1711,9 @@
 				if (item) {
 					item.content = (item.content || '') + chunk
 					item.typing = true
-					// 正文一开始输出，思考卡片自动折叠，正文优先
+					// 正文一开始输出，思考卡与工具轨迹自动折叠，正文优先
 					item.thinkingOpen = false
+					item.toolsOpen = false
 					item.mdBlocks = this.parseMarkdown(item.content)
 					this.scrollToBottom('msg-' + item.id)
 				}
@@ -1453,7 +1731,11 @@
 					const targetId = this.pushMessage('ai', '', {
 						typing: true,
 						refs: [],
-						statusText: '正在检索海洋图鉴知识库…',
+						toolCalls: [],
+						toolsOpen: true,
+						sources: [],
+						actions: [],
+						statusText: this.config.enableTools ? '正在规划工具与检索知识库…' : '正在检索海洋图鉴知识库…',
 						thinkingOpen: true
 					})
 					this._currentWsTargetMsgId = targetId
@@ -1466,6 +1748,7 @@
 						token: (this.userStore && this.userStore.token) || '',
 						model: this.currentModel,
 						enableRag: !!this.config.enableRag,
+						enableTools: !!this.config.enableTools,
 						geoContext: this.locationStore.aiGeoPayload,
 						messages: this.buildHistory(),
 						options: {
@@ -1485,7 +1768,7 @@
 						return false
 					}
 
-					// 4.5s 假死保护：若连服务端首帧 refs 确认都未收到，主动 abort 并无缝回退 HTTP
+					// 6.5s 假死保护：若连服务端首帧 status/tool_start/refs 都未收到，主动 abort 并无缝回退 HTTP
 					if (this._wsFallbackTimer) clearTimeout(this._wsFallbackTimer)
 					this._wsFallbackTimer = setTimeout(() => {
 						this._wsFallbackTimer = null
@@ -1500,7 +1783,7 @@
 							this.requesting = false
 							this.replyOnlineHttp(text)
 						}
-					}, 4500)
+					}, 6500)
 
 					return true
 				} catch (e) {
@@ -1563,6 +1846,7 @@
 					const data = await requestChat(this.buildHistory(), {
 						model: this.currentModel,
 						enableRag: this.config.enableRag,
+						enableTools: !!this.config.enableTools,
 						geoContext: this.locationStore.aiGeoPayload,
 						options: {
 							temperature: this.config.temperature,
@@ -1577,7 +1861,11 @@
 					this.requesting = false
 					this.typing = false
 					this.currentTask = null
-					this.typeReply(String((data && data.reply) || ''), this.normalizeRefs(data && data.refs))
+					this.typeReply(String((data && data.reply) || ''), this.normalizeRefs(data && data.refs), {
+						sources: (data && Array.isArray(data.sources)) ? data.sources : [],
+						actions: (data && Array.isArray(data.actions)) ? data.actions : [],
+						toolTrace: (data && Array.isArray(data.toolTrace)) ? data.toolTrace : []
+					})
 				} catch (error) {
 					this.requesting = false
 					this.typing = false
@@ -1617,9 +1905,19 @@
 					}))
 					.slice(0, 4)
 			},
-			typeReply(fullText, refs) {
+			typeReply(fullText, refs, meta = {}) {
 				const text = String(fullText || '')
-				const id = this.pushMessage('ai', '', { typing: true, refs: Array.isArray(refs) ? refs : [] })
+				const trace = Array.isArray(meta.toolTrace)
+					? meta.toolTrace.map((t) => Object.assign({ status: t.ok ? 'done' : 'warn' }, t))
+					: []
+				const id = this.pushMessage('ai', '', {
+					typing: true,
+					refs: Array.isArray(refs) ? refs : [],
+					toolCalls: trace,
+					toolsOpen: false,
+					sources: Array.isArray(meta.sources) ? meta.sources : [],
+					actions: Array.isArray(meta.actions) ? meta.actions : []
+				})
 				this.typingId = id
 				this.scrollToBottom('msg-' + id)
 				if (!text) {
@@ -1635,6 +1933,7 @@
 					}
 					shown = Math.min(text.length, shown + TYPE_CHUNK)
 					item.content = text.slice(0, shown)
+					item.mdBlocks = this.parseMarkdown(item.content)
 					item.typing = shown < text.length
 					this.scrollToBottom('msg-' + id)
 					if (shown >= text.length) this.finishTyping()
@@ -2913,5 +3212,294 @@
 		font-size: 20rpx;
 		font-weight: 700;
 		color: var(--cxk-accent, #0e7490);
+	}
+
+	/* ================= v4.0 Agent 工具轨迹、联网引用与安全动作卡片 ================= */
+	.tools-card {
+		margin: 4rpx 0 10rpx;
+		padding: 14rpx 16rpx;
+		border-radius: 14rpx;
+		background-color: var(--cxk-accent-soft, rgba(14, 140, 158, 0.08));
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.22));
+	}
+
+	.tools-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10rpx;
+	}
+
+	.tools-title-wrap {
+		display: flex;
+		align-items: center;
+		gap: 10rpx;
+		min-width: 0;
+	}
+
+	.tools-title {
+		font-size: 21rpx;
+		font-weight: 700;
+		color: var(--cxk-accent, #0e7490);
+	}
+
+	.tools-badge {
+		font-size: 18rpx;
+		padding: 2rpx 10rpx;
+		border-radius: 999rpx;
+		background: var(--cxk-surface-elevated, rgba(255, 255, 255, 0.85));
+		color: var(--cxk-text-sub, #3b5978);
+		font-family: var(--cxk-font-num, inherit);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.tools-toggle {
+		font-size: 19rpx;
+		color: var(--cxk-text-muted, #647d96);
+		flex-shrink: 0;
+	}
+
+	.tools-list {
+		margin-top: 10rpx;
+		display: flex;
+		flex-direction: column;
+		gap: 8rpx;
+	}
+
+	.tool-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 10rpx;
+		padding: 8rpx 10rpx;
+		border-radius: 10rpx;
+		background: var(--cxk-surface-elevated, rgba(255, 255, 255, 0.84));
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
+	}
+
+	.tool-state {
+		width: 28rpx;
+		height: 28rpx;
+		border-radius: 50%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 18rpx;
+		font-weight: 700;
+		flex-shrink: 0;
+		margin-top: 2rpx;
+	}
+
+	.tool-state.is-running {
+		background: rgba(14, 140, 158, 0.16);
+		color: #0e8c9e;
+		animation: dot-pulse 1.2s infinite ease-in-out;
+	}
+
+	.tool-state.is-done {
+		background: rgba(16, 185, 129, 0.16);
+		color: #059669;
+	}
+
+	.tool-state.is-warn {
+		background: rgba(245, 158, 11, 0.18);
+		color: #b45309;
+	}
+
+	.tool-main {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.tool-top {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6rpx;
+	}
+
+	.tool-label {
+		font-size: 20rpx;
+		font-weight: 700;
+		color: var(--cxk-text-main, #0f2942);
+	}
+
+	.tool-args {
+		font-size: 18rpx;
+		color: var(--cxk-accent, #0e7490);
+		background: var(--cxk-accent-soft, rgba(14, 140, 158, 0.10));
+		padding: 1rpx 8rpx;
+		border-radius: 6rpx;
+		max-width: 260rpx;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.tool-ms {
+		margin-left: auto;
+		font-size: 18rpx;
+		color: var(--cxk-text-muted, #647d96);
+		font-family: var(--cxk-font-num, inherit);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.tool-summary {
+		margin-top: 4rpx;
+		font-size: 19rpx;
+		line-height: 1.45;
+		color: var(--cxk-text-sub, #3b5978);
+		word-break: break-all;
+	}
+
+	.sources-block {
+		margin-top: 14rpx;
+		padding: 14rpx 16rpx;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.14));
+		border-radius: 14rpx;
+	}
+
+	.sources-title,
+	.actions-title {
+		font-size: 21rpx;
+		font-weight: 700;
+		color: var(--cxk-text-sub, #3b5978);
+		margin-bottom: 10rpx;
+	}
+
+	.sources-list {
+		display: flex;
+		flex-direction: column;
+		gap: 8rpx;
+	}
+
+	.source-pill {
+		display: flex;
+		align-items: center;
+		gap: 10rpx;
+		padding: 10rpx 12rpx;
+		border-radius: 12rpx;
+		background: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.14));
+	}
+
+	.source-pill:active {
+		background: var(--cxk-accent-soft, rgba(14, 140, 158, 0.10));
+	}
+
+	.source-idx {
+		width: 30rpx;
+		height: 30rpx;
+		border-radius: 8rpx;
+		background: var(--cxk-accent-soft, rgba(14, 140, 158, 0.14));
+		color: var(--cxk-accent, #0e7490);
+		font-size: 18rpx;
+		font-weight: 700;
+		font-family: var(--cxk-font-num, inherit);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.source-info {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.source-name {
+		font-size: 22rpx;
+		font-weight: 600;
+		color: var(--cxk-text-main, #0f2942);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.source-meta {
+		margin-top: 2rpx;
+		font-size: 18rpx;
+		color: var(--cxk-text-muted, #647d96);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.source-arrow {
+		font-size: 22rpx;
+		font-weight: 700;
+		color: var(--cxk-accent, #0e7490);
+		flex-shrink: 0;
+	}
+
+	.actions-block {
+		margin-top: 14rpx;
+		padding: 14rpx 16rpx;
+		background-color: var(--cxk-surface-sub, #f0f8fb);
+		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.14));
+		border-radius: 14rpx;
+	}
+
+	.actions-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 8rpx;
+	}
+
+	.action-chip-card {
+		display: flex;
+		align-items: center;
+		gap: 10rpx;
+		padding: 11rpx 14rpx;
+		border-radius: 12rpx;
+		background: var(--cxk-surface-elevated, #ffffff);
+		border: 1rpx solid var(--cxk-chip-border, rgba(14, 116, 144, 0.22));
+	}
+
+	.action-chip-card.is-open_nav {
+		border-color: rgba(16, 185, 129, 0.34);
+	}
+
+	.action-chip-card.is-open_url {
+		border-color: rgba(2, 132, 199, 0.30);
+	}
+
+	.action-chip-card:active {
+		background: var(--cxk-accent-soft, rgba(14, 140, 158, 0.12));
+	}
+
+	.action-chip-icon {
+		font-size: 26rpx;
+		flex-shrink: 0;
+	}
+
+	.action-chip-body {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.action-chip-label {
+		font-size: 22rpx;
+		font-weight: 700;
+		color: var(--cxk-text-main, #0f2942);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.action-chip-desc {
+		margin-top: 2rpx;
+		font-size: 18rpx;
+		color: var(--cxk-text-muted, #647d96);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.action-chip-arrow {
+		font-size: 24rpx;
+		font-weight: 700;
+		color: var(--cxk-accent, #0e7490);
+		flex-shrink: 0;
 	}
 </style>

@@ -130,6 +130,13 @@ module.exports = {
 	GEO_TIMEOUT_MS: Number(process.env.GEO_TIMEOUT_MS) > 0
 		? Math.round(Number(process.env.GEO_TIMEOUT_MS))
 		: 8000,
+	// WP20/21 AI Agent 联网搜索与工具调用配置（免 Key 公开百科默认可用，填商业 Key 自动升级）
+	AGENT_WEB_SEARCH_ENABLED: String(process.env.AGENT_WEB_SEARCH_ENABLED || 'true').trim().toLowerCase() !== 'false',
+	TAVILY_API_KEY: String(process.env.TAVILY_API_KEY || '').trim(),
+	BOCHA_API_KEY: String(process.env.BOCHA_API_KEY || '').trim(),
+	AGENT_TOOL_TIMEOUT_MS: Number(process.env.AGENT_TOOL_TIMEOUT_MS) > 0
+		? Math.round(Number(process.env.AGENT_TOOL_TIMEOUT_MS))
+		: 8000,
 	APP_ENV: String(process.env.APP_ENV || process.env.NODE_ENV || 'development').trim() || 'development',
 	VERSION: '3.0.0'
 }
