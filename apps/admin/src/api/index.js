@@ -53,16 +53,20 @@ export async function fetchRecentAiLogs({ pageSize = 100, maxPages = 10, stopBef
   const pages = Math.min(50, Math.max(1, Number(maxPages) || 10))
   const list = []
   let total = 0
+  let stoppedByTime = false
   for (let page = 1; page <= pages; page += 1) {
     const res = await fetchAiLogs({ page, pageSize: size })
     total = Number(res?.total) || 0
     const rows = Array.isArray(res?.list) ? res.list : []
     list.push(...rows)
     if (rows.length < size) break
-    if (linesStopped(rows, stopBeforeMs)) break
+    if (linesStopped(rows, stopBeforeMs)) {
+      stoppedByTime = true
+      break
+    }
     if (list.length >= total) break
   }
-  return { list, total, truncated: total > 0 && list.length < total }
+  return { list, total, truncated: !stoppedByTime && total > 0 && list.length < total }
 }
 
 function linesStopped(rows, stopBeforeMs) {
@@ -228,16 +232,20 @@ export async function fetchRecentChatLogs(baseParams = {}, { pageSize = 100, max
   const pages = Math.min(20, Math.max(1, Number(maxPages) || 5))
   const list = []
   let total = 0
+  let stoppedByTime = false
   for (let page = 1; page <= pages; page += 1) {
     const res = await fetchChatLogs({ ...baseParams, page, pageSize: size })
     total = Number(res?.total) || 0
     const rows = Array.isArray(res?.list) ? res.list : []
     list.push(...rows)
     if (rows.length < size) break
-    if (linesStopped(rows, stopBeforeMs)) break
+    if (linesStopped(rows, stopBeforeMs)) {
+      stoppedByTime = true
+      break
+    }
     if (list.length >= total) break
   }
-  return { list, total, truncated: total > 0 && list.length < total }
+  return { list, total, truncated: !stoppedByTime && total > 0 && list.length < total }
 }
 
 export function fetchChatLogDetail(id) {

@@ -16,8 +16,9 @@ export async function copyText(text) {
     // 降级到 execCommand
   }
 
+  let textarea = null
   try {
-    const textarea = document.createElement('textarea')
+    textarea = document.createElement('textarea')
     textarea.value = value
     textarea.setAttribute('readonly', '')
     textarea.style.position = 'fixed'
@@ -26,10 +27,12 @@ export async function copyText(text) {
     document.body.appendChild(textarea)
     textarea.select()
     textarea.setSelectionRange(0, value.length)
-    const ok = document.execCommand('copy')
-    document.body.removeChild(textarea)
-    return ok
+    return document.execCommand('copy')
   } catch {
     return false
+  } finally {
+    if (textarea && textarea.parentNode) {
+      textarea.parentNode.removeChild(textarea)
+    }
   }
 }
