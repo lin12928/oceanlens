@@ -401,23 +401,14 @@ node "$env:UNI_HBUILDERX_PLUGINS\uniapp-cli-vite\node_modules\vite\bin\vite.js" 
 
 ---
 
-## 十五、原理微实验 `labs-v3/`
+## 十五、自动化测试与安全攻防验证
 
-不想只看结论、想亲眼看见"参数传反会怎样"的，跑这 5 个零依赖实验：
+所有算法边界（Haversine 坐标顺序、魔数上传四道关、CSV BOM 与公式注入、Prompt 预算裁剪）与安全 8 项、防 SSRF 攻防均已统一收口在 `apps/server/tests/` 下，使用 Node 原生 `node:test` 运行：
 
 ```powershell
-node labs-v3/run.mjs --all
+# 仓库根目录运行全部 39 条单测
+npm test
 ```
-
-| 编号 | 演示 | 对应本服务源码 |
-| :---: | --- | --- |
-| 01 | 经纬度传反，54 米变 7000 公里 | `lib/geo.js` |
-| 02 | 文本改后缀 `.jpg`，被魔数 415 拦下 | `lib/upload.js` |
-| 03 | 无 BOM 中文乱码 / `=1+1` 公式注入 | `lib/csv.js` |
-| 04 | 慢的旧请求覆盖快的新结果 → `reqSeq` 锁 | 前端 `utils/request.js` |
-| 05 | 上下文超预算，先裁历史不裁提问 | `lib/prompt-budget.js` |
-
-不连库、不联网、不写磁盘，删掉整个目录也不影响服务运行。详见 `labs-v3/README.md`。
 
 ---
 

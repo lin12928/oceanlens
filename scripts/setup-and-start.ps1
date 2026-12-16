@@ -282,14 +282,16 @@ function Start-InteractiveMenu {
                     & node --test $testFiles
                     $testExit = $LASTEXITCODE
                     Write-Host ''
-                    Write-Host '=== (B) 运行 5 个零依赖原理微实验（labs）===' -ForegroundColor Cyan
-                    & node (Join-Path $RootDir 'labs\run.mjs') --all
-                    $labExit = $LASTEXITCODE
+                    Write-Host '=== (B) 运行 CSV 验真与 16 表数据库体检 ===' -ForegroundColor Cyan
+                    & node (Join-Path $ServerDir 'scripts\import-csv.js') --validate-only
+                    $csvExit = $LASTEXITCODE
+                    & node (Join-Path $ServerDir 'scripts\verify-db.js')
+                    $verifyExit = $LASTEXITCODE
                     Write-Host ''
-                    if ($testExit -eq 0 -and $labExit -eq 0) {
-                        Write-Ok '全部 39 条自动化单测 + 5 个原理微实验 100% 通过！'
+                    if ($testExit -eq 0 -and $csvExit -eq 0 -and $verifyExit -eq 0) {
+                        Write-Ok '全部 39 条自动化单测 + CSV 验真 + 16 表库体检 100% 通过！'
                     } else {
-                        Write-Fail ("自检存在失败项（单测 EXIT={0}，微实验 EXIT={1}），请查看上方日志。" -f $testExit, $labExit)
+                        Write-Fail ("自检存在失败项（单测 EXIT={0}，CSV EXIT={1}，验库 EXIT={2}），请查看上方日志。" -f $testExit, $csvExit, $verifyExit)
                     }
                 } finally {
                     Pop-Location

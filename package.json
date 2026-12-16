@@ -20,8 +20,7 @@
     "db:validate-csv": "node apps/server/scripts/import-csv.js --validate-only",
     "db:verify": "node apps/server/scripts/verify-db.js",
     "test": "node --test apps/server/tests/*.test.js",
-    "lint": "node scripts/lint-check.mjs",
-    "labs": "node labs/run.mjs --all"
+    "lint": "node scripts/lint-check.mjs"
   },
   "dependencies": {
     "pinia": "2.1.7"

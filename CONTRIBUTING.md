@@ -86,7 +86,7 @@ git push -u origin feat/mobile-ui
 | **陈宏毅** | 组长 · 全栈架构 / 后端与安全 / 发布 | `master` / `beta`（已建并保护） | `apps/server/`、`db/`、云部署、审核与合流 | `beta → master` |
 | **杨万权** | 手机端用户端 + 视觉与真机打包 | `feat/mobile-ui`（自建） | `apps/client/` | `feat/mobile-ui → beta` |
 | **林圳荣** | PC 电脑端独立管理后台 | `feat/admin-web`（自建） | `apps/admin/` | `feat/admin-web → beta` |
-| **赖星州** | 生态工具扩展 + 自动化测试与手册 | `feat/agent-qa-docs`（自建） | `apps/server/services/agent/`、`apps/server/tests/`、`labs/`、`docs/` | `feat/agent-qa-docs → beta` |
+| **赖星州** | 生态工具扩展 + 自动化测试与手册 | `feat/agent-qa-docs`（自建） | `apps/server/services/agent/`、`apps/server/tests/`、`data/`、`docs/` | `feat/agent-qa-docs → beta` |
 
 ---
 

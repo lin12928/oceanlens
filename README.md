@@ -21,9 +21,9 @@ npm run dev:server
 # 4. 另开终端启动独立 PC 管理后台开发服务（端口 5173）或生产构建
 npm run dev:admin        # 或 npm run build:admin
 
-# 5. 全量自动化测试（39 项）与 5 个零依赖原理微实验
+# 5. 全量自动化测试（39 项）与静态规范门禁
 npm test
-npm run labs
+npm run lint
 ```
 
 > 手机端（`apps/client/`）：用 **HBuilderX** 直接打开 `apps/client` 目录即可运行到浏览器 / Android 真机 / 云打包，或在根目录运行 `npm run build:h5` / `npm run build:app`；Windows 一键向导见 `scripts/start.bat`。
@@ -38,10 +38,9 @@ oceanlens/
 │  └─ contracts/      # 客户端与管理端单源共享 API 路径契约（src/index.js）
 ├─ db/                # SHA-256 防篡改迁移（migrations/）与 16 表校验脚本（verify.sql）
 ├─ data/              # 统一数据种子（coastal_spots.csv、spot_guides.csv、species.json、articles.js、media/）
-├─ labs/              # 5 个零依赖原理微实验（Haversine / 魔数上传 / CSV BOM / reqSeq / Prompt 预算）
 ├─ docs/              # 编号规范文档（01–07 + 附件/）
 ├─ scripts/           # 统一运维、启服、静态门禁与知识库管线脚本
-└─ package.json       # npm workspaces 统一编排入口
+└─ package.json       # npm workspaces 统一编排入口（前后端全栈 Node.js 同构）
 ```
 
 ---
@@ -83,7 +82,7 @@ oceanlens/
 2. **高德地图 + 和风实况海洋潮汐场景定位联动**：零第三方依赖服务端代理与 Single-Flight 分层缓存，实现 `WGS84 ↔ GCJ02` 单次纠偏、实时天气风力与 24 小时海洋潮汐柱图、赶海安全适宜度评估、双端统一零 SDK 互动高德瓦片地图，并联动首页推荐生物、拍照识图与 AI 问答；
 3. **16 张真实 SQLite 运行表与 Web 安全 8 项红线**：后端拆分为 `migrations/`（SHA-256 防篡改版本化迁移）、`repositories/`（100% 参数化 `?` SQL）、`lib/`、`routes/`；全量落地四道关魔数上传、物理外键分层（`CASCADE` vs `RESTRICT`）、GPS Haversine 零信任打卡围栏、停用用户 HTTP/WS 统一「写 403 读 200」，经 `node --test` 32/32 自动化单测与 10/10 AI 评测（第 9、10 组零幻觉满分拒答）双重验证；
 4. **「雅而不乱」四阶开源多字体排印 + 三套海洋主题**：集成 4 款 SIL OFL 开源子集化字体（霞鹜文楷标题 / 思源宋体书卷 / Cormorant 拉丁斜体学名 / Outfit 几何数字），支持「博物雅韵 / 典籍书卷 / 现代清透」与「深海流光 / 珍珠浅海 / 静谧深渊暗夜」双维度即时切换；
-5. **一键环境脚本与完整交付闭环**：提供根目录 `一键安装与启动.bat`、12 观察点 + 28 讲解词事务幂等 CSV 导入、5 个 `labs-v3/` 零依赖原理微实验以及高清 16 表 ER 图（`docs/附件/er.jpg`）。
+5. **全栈 Node.js 同构 + 一键环境脚本与交付闭环**：前后端统一基于 Node.js 生态与 `npm workspaces` 编排，移动端与管理端通过 `packages/contracts/` 实现代码级单源接口契约共享；提供 `scripts/start.bat` 一键向导、12 观察点 + 28 讲解词事务幂等 CSV 导入、39 条 Node 原生 `node --test` 全量安全与业务单测以及高清 16 表 ER 图（`docs/附件/er.jpg`）。
 
 ---
 
@@ -181,7 +180,6 @@ oceanlens/
 │   ├── migrations/                     # SHA-256 防篡改 SQL 迁移（0001_v3_baseline.sql、0002_v3_training_features.sql）
 │   └── verify.sql                      # 16 张核心表核对 SQL
 ├── data/                               # 统一数据种子与媒体库（coastal_spots.csv / spot_guides.csv / species.json / articles.js / media/）
-├── labs/                               # 5 个零依赖原理微实验 + run.mjs 统一运行器
 ├── docs/                               # 编号规范文档（01–07 + 附件/）
 ├── scripts/                            # 一键启动（start.bat / setup-and-start.ps1）、静态门禁（lint-check.mjs）与采集管线（kb-pipeline/）
 ├── CONTRIBUTING.md                     # 三层分支协作规范（feat/* -> beta -> master）与手把手建分支教程
@@ -206,7 +204,7 @@ oceanlens/
 | `npm run dev:admin` / `npm run build:admin` | 启动 PC 管理后台热更新（`5173`）或生产构建至 `apps/admin/dist/` |
 | `npm run build:h5` / `npm run build:app` | 构建手机端 H5 / App-Plus 生产资源至 `apps/client/unpackage/dist/build/` |
 | `npm test` | 运行全量 39 项 Node 原生自动化单测与安全攻防验证 |
-| `npm run labs` | 运行 5 个零依赖原理微实验（不连库、不联网，1 秒验完） |
+| `npm run lint` | 运行静态安全与工程规范红线巡检 |
 | `scripts/start.bat` | Windows 双击一键环境检测、建库与菜单启动助手 |
 
 ### 5.3 默认演示账号
@@ -253,7 +251,7 @@ oceanlens/
 | **陈宏毅**<br>*(组长)* | `2502580009` | **主策划 · 主程序架构 · 后端与安全/AI 网关 · 运维合流** | 1. **总体架构与零依赖后端分层重构**：设计三端解耦方案与接口契约，主导 `server/` 拆分为 `migrations/`（SHA-256 防篡改迁移）、`repositories/`、`lib/`、`routes/`，搭建 16 张真实 SQLite 数据表与高清 ER 图；<br>2. **Web 安全 8 项防线与 AI/地图潮汐网关**：落地 `scrypt` 密码加盐、四道关魔数上传、GPS Haversine 零信任围栏、停用用户 HTTP/WS 统一「写 403 读 200」、Prompt 预算裁剪与讲解词/物种双路 RAG、高德地图 + 和风实况海洋潮汐代理缓存；<br>3. **代码红队审计、一键脚本与云端部署**：组织多分支合流与 OWASP 红队缺陷清零、编写 `一键安装与启动.bat` 及云服务器生产部署验收。 | 优秀<br>*(全栈总控)* |
 | **杨万权** | `2502580119` | **手机端用户端负责人 · 视觉排印与答辩 PPT** | 1. **移动端核心工程与分包优化**：负责 uni-app 主包与 5 大分包（含 `pkg-checkin` 福建海岸观察点、海况定位与 GPS 打卡）、跨端 UUID 设备身份、全列表 `reqSeq` 防竞态与三态兜底；<br>2. **全站视觉主题、四阶多字体排印与交互打磨**：落地三套海洋主题（深海流光 / 珍珠浅海 / 静谧深渊暗夜）、四阶开源多字体排印体系（博物雅韵 / 典籍书卷 / 现代清透）、视频剧场零遮挡重构与群系/富图文专栏阅读体验；<br>3. **答辩汇报 PPT 与演示设计**：负责 v3.0 实训 8 分钟宽屏汇报 PPT 视觉呈现与手机端真机演示链路。 | 优秀<br>*(移动端主力)* |
 | **林圳荣** | 班级统一登记 | **PC 电脑端管理后台负责人（`admin-web/`）** | 1. **独立 Vue 3 + Element Plus 企业级管理台**：基于 Vue 3 `<script setup>` + Element Plus + Pinia + Vue Router 构建独立 `admin-web/` 工程并托管至 `/admin/`；<br>2. **权限守卫与全业务 CMS 闭环**：落地路由守卫活性验活、401 统一清态回跳、海岸观察点/讲解词/300 物种/12 篇专栏全量 CRUD 与上下架排序、删除触发 `409` 四类子表关联计数保护弹窗、封面上传与乐观锁回滚；<br>3. **监控大盘、报表导出与 AI 质检台**：开发运营与 AI 模型遥测大盘（调用量/成功率/TTFT/熔断状态）、GPS 打卡报表与 Blob 报错解包防注入 CSV 下载、AI 问答质检差评标定工作台。 | 优秀<br>*(管理端主力)* |
-| **赖星州** | `2502580216` | **数据工程 · 自动化测试验收 · 实训交付手册** | 1. **生态与海岸数据工程**：主导 300 种海洋生物（1,832 张合规实拍图 + 78 部专种视频 + 5 部群系纪录长片）与福建 12 处真实海岸观察点 / 28 篇生态讲解词 CSV 采集校订，配合事务幂等导入脚本与 `verify-db.js` 库体检；<br>2. **自动化单测、原理微实验与安全攻防验证**：推动 32 条 Node 原生 `node --test` 全量自动化测试、安全 8 项核验、5 场景 GPS 围栏实测、10 组 AI 防幻觉边界实测（10/10 达标）与 5 个 `labs-v3/` 原理微实验验证；<br>3. **实训交付文档与 Bug 证据闭环**：维护《实训交付手册》《AI 十组评测题库》、三处真实 Bug 证据复盘及双端验收归档。 | 优秀<br>*(数据与测试主力)* |
+| **赖星州** | `2502580216` | **数据工程 · 自动化测试验收 · 实训交付手册** | 1. **生态与海岸数据工程**：主导 300 种海洋生物（1,832 张合规实拍图 + 78 部专种视频 + 5 部群系纪录长片）与福建 12 处真实海岸观察点 / 28 篇生态讲解词 CSV 采集校订，配合事务幂等导入脚本与 `verify-db.js` 库体检；<br>2. **自动化单测、生态工具与安全攻防验证**：推动 39 条 Node 原生 `node --test` 全量自动化测试（覆盖算法边界、安全 8 项与防 SSRF 攻防）、5 场景 GPS 围栏实测与 10 组 AI 防幻觉边界实测（10/10 达标）；<br>3. **实训交付文档与 Bug 证据闭环**：维护《实训交付手册》《后端接口文档》、三处真实 Bug 证据复盘及双端验收归档。 | 优秀<br>*(数据与测试主力)* |
 | **合计** | — | — | **全组 4 人职责清晰、目录隔离，高标准达成 v3.0.0 全栈实训全部交付与安全指标** | **全员合格** |
 
 ---

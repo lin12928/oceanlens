@@ -4,7 +4,7 @@ import { basename, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const staticLimit = 2_000_000
+const staticLimit = 2 * 1024 * 1024 // 2.0 MiB uni-app main package budget
 const codeTypes = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.jsx', '.tsx'])
 const markupTypes = new Set(['.vue', '.html', '.htm', '.wxml', '.svg'])
 const configTypes = new Set(['.json', '.jsonc', '.yaml', '.yml', '.ini', '.toml'])
@@ -16,7 +16,7 @@ const rules = {
 	CREDENTIAL: '疑似硬编码凭据，诊断已隐藏值',
 	PAGE_PATH: '页面路径应由 config/routes.js 定义',
 	DYNAMIC_SQL: 'SQL 首参为动态表达式，请核对标识符和参数绑定',
-	STATIC_SIZE: 'static/ 文件总字节数须小于 2,000,000',
+	STATIC_SIZE: 'apps/client/static/ 文件总字节数须小于 2 MiB (2,097,152 bytes)',
 	READ_ERROR: '无法读取仓库文件',
 }
 const findings = new Map()
@@ -107,7 +107,7 @@ function inspectJavaScript(source, file, report) {
 		if (token.kind === 'word' && token.value === 'debugger' && !['.', '?.'].includes(previous) && ![':', '('].includes(next)) {
 			report('DEBUGGER', token.index)
 		}
-		if (file !== 'config/routes.js' && ['string', 'template'].includes(token.kind) && routePath.test(token.value)) {
+		if (file !== 'apps/client/config/routes.js' && ['string', 'template'].includes(token.kind) && routePath.test(token.value)) {
 			report('PAGE_PATH', token.index)
 		}
 		if (credentialName.test(token.value) && ['word', 'string'].includes(token.kind) && [':', '='].includes(next)) {
