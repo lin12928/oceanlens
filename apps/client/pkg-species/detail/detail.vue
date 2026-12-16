@@ -1477,19 +1477,22 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 16rpx;
-		margin-top: 12rpx;
+		gap: 12rpx 18rpx;
+		margin-top: 14rpx;
 	}
 
 	.latin {
 		font-size: 30rpx;
 		font-style: italic;
+		line-height: 1.5;
+		letter-spacing: 0.4rpx;
 		font-family: var(--cxk-font-latin);
 		color: #CFF3F7;
 	}
 
 	.en-name {
 		font-size: 21rpx;
+		line-height: 1.5;
 		color: rgba(255, 255, 255, 0.66);
 	}
 
@@ -1631,8 +1634,8 @@
 
 	/* 通用区块 */
 	.section {
-		margin: 28rpx 22rpx 0;
-		padding: 26rpx;
+		margin: 30rpx 22rpx 0;
+		padding: 28rpx;
 		border-radius: 22rpx;
 		background: var(--cxk-surface, rgba(255, 255, 255, 0.94));
 		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
@@ -1645,8 +1648,9 @@
 		gap: 12rpx;
 		font-size: 30rpx;
 		font-weight: 700;
+		line-height: 1.4;
 		color: var(--cxk-text-main, #0f2942);
-		margin-bottom: 18rpx;
+		margin-bottom: 20rpx;
 	}
 
 	.section-bar {
@@ -1738,11 +1742,11 @@
 	.stats-grid {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
-		gap: 14rpx;
+		gap: 16rpx;
 	}
 
 	.stat-cell {
-		padding: 18rpx 10rpx;
+		padding: 20rpx 12rpx;
 		background-color: var(--cxk-surface-sub, #f0f8fb);
 		border-radius: 16rpx;
 		text-align: center;
@@ -1752,12 +1756,13 @@
 		font-size: 24rpx;
 		font-weight: 600;
 		color: var(--cxk-text-main, #0f2942);
-		line-height: 1.35;
+		line-height: 1.45;
 	}
 
 	.stat-label {
-		margin-top: 8rpx;
+		margin-top: 10rpx;
 		font-size: 20rpx;
+		line-height: 1.4;
 		color: var(--cxk-text-muted, #647d96);
 	}
 
@@ -1913,9 +1918,9 @@
 	/* 正文段落：智能分段后一段一个 view，段间距保证手机上不糊成一片 */
 	.paragraph {
 		font-size: 26rpx;
-		line-height: 1.8;
+		line-height: 1.9;
 		color: var(--cxk-text-sub, #3b5978);
-		margin-bottom: 16rpx;
+		margin-bottom: 18rpx;
 	}
 
 	.paragraph:last-child {
@@ -2110,8 +2115,8 @@
 	.kpi-cell {
 		display: flex;
 		flex-direction: column;
-		gap: 4rpx;
-		padding: 18rpx 16rpx;
+		gap: 6rpx;
+		padding: 20rpx 16rpx;
 		border-radius: 16rpx;
 		background-color: var(--cxk-surface-sub, #f0f8fb);
 		border: 1rpx solid var(--cxk-surface-border, rgba(14, 116, 144, 0.12));
@@ -2124,13 +2129,14 @@
 	.kpi-value {
 		font-size: 34rpx;
 		font-weight: 700;
-		line-height: 1.3;
+		line-height: 1.4;
 		color: var(--cxk-accent, #0e7490);
 		word-break: break-all;
 	}
 
 	.kpi-label {
 		font-size: 20rpx;
+		line-height: 1.45;
 		color: var(--cxk-text-muted, #647d96);
 	}
 
@@ -2146,7 +2152,7 @@
 	.quick-item {
 		display: flex;
 		align-items: baseline;
-		gap: 6rpx;
+		gap: 8rpx;
 		min-width: 0;
 	}
 
@@ -2156,6 +2162,7 @@
 
 	.quick-label {
 		font-size: 20rpx;
+		line-height: 1.45;
 		color: var(--cxk-text-muted, #647d96);
 		flex-shrink: 0;
 	}
@@ -2163,6 +2170,7 @@
 	.quick-value {
 		font-size: 22rpx;
 		font-weight: 600;
+		line-height: 1.45;
 		color: var(--cxk-text-sub, #3b5978);
 	}
 
