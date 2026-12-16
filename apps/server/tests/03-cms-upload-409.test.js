@@ -119,3 +119,17 @@ test('S5 识图入口先拒绝非图片的 base64 内容', async (t) => {
 	}), 415)
 	assert.equal(vision.mock.callCount(), 0)
 })
+
+test('观察点详情返回关联物种摘要，不因 speciesKb 未导入抛 500', async (t) => {
+	const { request, adminLogin } = await startServer(t)
+	const { token } = await adminLogin()
+	const created = await expectJson(await request('POST', '/api/admin/spots', {
+		token,
+		json: { ...spotFixture, name: '关联物种回归样点', relatedSpeciesIds: [1, 2] }
+	}), 200)
+	const detail = await expectJson(await request('GET', '/api/spots/' + created.id), 200)
+	assert.equal(detail.id, created.id)
+	assert.ok(Array.isArray(detail.relatedSpecies), '应返回 relatedSpecies 数组')
+	assert.ok(detail.relatedSpecies.length >= 1, '应解析出至少 1 条上架关联物种摘要')
+	assert.ok(detail.relatedSpecies[0].name, '关联物种摘要应包含物种名称')
+})

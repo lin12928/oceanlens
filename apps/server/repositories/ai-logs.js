@@ -27,19 +27,44 @@ function nonNegInt(value) {
 	return Number.isFinite(num) && num > 0 ? Math.round(num) : 0
 }
 
+function sanitizeToolTrace(rawTrace) {
+	if (!Array.isArray(rawTrace) || rawTrace.length === 0) return []
+	return rawTrace.slice(0, 12).map((item) => ({
+		tool: String((item && item.tool) || '').trim().slice(0, 48),
+		label: String((item && item.label) || '').trim().slice(0, 64),
+		ok: Boolean(item && item.ok !== false),
+		cached: Boolean(item && item.cached),
+		durationMs: nonNegInt(item && (item.durationMs !== undefined ? item.durationMs : item.ms)),
+		summary: redactSecretText((item && item.summary) || '', 120)
+	}))
+}
+
+function parseToolTraceJson(raw) {
+	if (!raw) return []
+	try {
+		const parsed = JSON.parse(String(raw))
+		return Array.isArray(parsed) ? parsed : []
+	} catch {
+		return []
+	}
+}
+
 function insertAiCallLog(entry = {}) {
 	const db = getDb()
 	const kind = String(entry.kind || 'chat_http').trim().slice(0, 24) || 'chat_http'
 	const status = AI_LOG_STATUSES.includes(entry.status) ? entry.status : 'ok'
 	const createdAt = nonNegInt(entry.createdAt) || Date.now()
+	const traceList = sanitizeToolTrace(entry.toolTrace)
+	const toolCallCount = entry.toolCallCount !== undefined ? nonNegInt(entry.toolCallCount) : traceList.length
 
 	const info = db.prepare(`
 		INSERT INTO ai_call_logs (
 			kind, user_id, provider, requested_model, model, status,
 			latency_ms, first_token_ms, prompt_tokens, completion_tokens, total_tokens,
 			reasoning_chars, reply_chars, rag_hits, fallback_used, cache_hit,
+			tool_call_count, tool_trace_json,
 			summary, error_message, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`).run(
 		kind,
 		String(entry.userId || '').slice(0, 64),
@@ -57,6 +82,8 @@ function insertAiCallLog(entry = {}) {
 		nonNegInt(entry.ragHits),
 		entry.fallbackUsed ? 1 : 0,
 		entry.cacheHit ? 1 : 0,
+		toolCallCount,
+		JSON.stringify(traceList),
 		redactSecretText(entry.summary || '', 120),
 		redactSecretText(entry.errorMessage || '', 240),
 		createdAt
@@ -259,6 +286,8 @@ function listAiCallLogsAdmin(options = {}) {
 			ragHits: Number(row.rag_hits) || 0,
 			fallbackUsed: Boolean(row.fallback_used),
 			cacheHit: Boolean(row.cache_hit),
+			toolCallCount: Number(row.tool_call_count) || 0,
+			toolTrace: parseToolTraceJson(row.tool_trace_json),
 			summary: row.summary || '',
 			errorMessage: row.error_message || '',
 			createdAt: Number(row.created_at) || 0

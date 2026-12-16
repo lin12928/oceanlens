@@ -15,6 +15,7 @@ function mapChatLogRow(row, withFullBody = false) {
 	if (!row) return null
 	const base = {
 		id: Number(row.id),
+		reqId: String(row.req_id || ''),
 		conversationId: String(row.conversation_id || ''),
 		userId: String(row.user_id || ''),
 		username: String(row.username || (row.user_id ? row.user_id : '游客')),
@@ -47,11 +48,12 @@ function insertChatLog(entry = {}) {
 	const info = database
 		.prepare(
 			`INSERT INTO ai_chat_logs (
-				conversation_id, user_id, device_id, spot_id, species_id,
+				req_id, conversation_id, user_id, device_id, spot_id, species_id,
 				question, answer, provider, model, is_bad, bad_reason, error_msg, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		)
 		.run(
+			String(entry.reqId || '').trim().slice(0, 64),
 			String(entry.conversationId || '').slice(0, 64),
 			String(entry.userId || '').slice(0, 64),
 			String(entry.deviceId || '').slice(0, 64),
@@ -90,8 +92,8 @@ function listChatLogs({ keyword = '', isBad = null, spotId = null, speciesId = n
 	const kw = String(keyword || '').trim()
 	if (kw) {
 		const like = `%${kw}%`
-		clauses.push('(l.question LIKE ? OR l.answer LIKE ? OR l.bad_reason LIKE ? OR l.model LIKE ? OR u.username LIKE ?)')
-		params.push(like, like, like, like, like)
+		clauses.push('(l.question LIKE ? OR l.answer LIKE ? OR l.bad_reason LIKE ? OR l.model LIKE ? OR u.username LIKE ? OR l.req_id LIKE ? OR l.conversation_id LIKE ?)')
+		params.push(like, like, like, like, like, like, like)
 	}
 
 	const whereSql = clauses.length > 0 ? ' WHERE ' + clauses.join(' AND ') : ''

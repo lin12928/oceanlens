@@ -300,11 +300,13 @@ async function chat(req, res) {
 			customProvider,
 			result,
 			ragHits: refs.length,
+			toolTrace: preflight && preflight.toolTrace,
 			summary: querySummary,
 			startedAt
 		})
 		try {
 			chatLogsRepo.insertChatLog({
+				reqId: req.requestId || '',
 				conversationId,
 				userId: actor.user.id,
 				deviceId,
@@ -340,11 +342,13 @@ async function chat(req, res) {
 			error: aborted ? null : error,
 			aborted,
 			ragHits: mentioned.length,
+			toolTrace: preflight && preflight.toolTrace,
 			summary: querySummary,
 			startedAt
 		})
 		try {
 			chatLogsRepo.insertChatLog({
+				reqId: req.requestId || '',
 				conversationId,
 				userId: actor.user.id,
 				deviceId,

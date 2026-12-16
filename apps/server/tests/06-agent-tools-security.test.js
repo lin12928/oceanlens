@@ -172,3 +172,64 @@ test('HTTP /api/ai/chat 开启 enableTools 后返回安全动作卡片且兼容�
 	assert.ok(Array.isArray(data.sources))
 	assert.ok(Array.isArray(data.toolTrace))
 })
+
+test('管理端 /api/admin/chat-logs 与 /api/admin/ai-logs 透出 reqId 和 toolCallCount / toolTrace', async (t) => {
+	const { request, userLogin, adminLogin } = await startServer(t)
+	const userSession = await userLogin()
+	const adminSession = await adminLogin()
+	const llm = require('../clients/llm')
+	const agentRunner = require('../services/agent/runner')
+	const model = require('../config').LLM_MODEL
+	t.mock.method(agentRunner, 'runAgentPreflight', async () => ({
+		toolTrace: [
+			{
+				callId: 'tc_test_1',
+				tool: 'search_species_kb',
+				label: '检索海洋物种知识库',
+				ok: true,
+				cached: false,
+				durationMs: 4,
+				summary: '命中 1 个本地物种'
+			}
+		],
+		extraKnowledge: '',
+		extraRefs: [],
+		sources: [],
+		actions: [],
+		usedWeb: false
+	}))
+	t.mock.method(llm, 'chat', async () => ({
+		reply: '中国鲎属于节肢动物门肢口纲，可前往图鉴查看详情。',
+		model,
+		provider: 'qa-agent-mock',
+		latencyMs: 5,
+		firstTokenMs: 2,
+		usage: { promptTokens: 40, completionTokens: 20, totalTokens: 60 }
+	}))
+
+	const chatRes = await request('POST', '/api/ai/chat', {
+		token: userSession.token,
+		json: {
+			messages: [{ role: 'user', content: '介绍一下中国鲎，并帮我打开拍照识图' }],
+			model,
+			enableRag: true,
+			enableTools: true
+		}
+	})
+	const expectedReqId = chatRes.headers.get('x-request-id')
+	assert.ok(expectedReqId, '响应头应带 X-Request-Id')
+	await expectJson(chatRes, 200)
+
+	const chatLogs = await expectJson(await request('GET', '/api/admin/chat-logs?page=1&pageSize=10', {
+		token: adminSession.token
+	}), 200)
+	assert.ok(chatLogs.list.length >= 1)
+	assert.equal(chatLogs.list[0].reqId, expectedReqId, 'ai_chat_logs 应持久化并透出 reqId')
+
+	const aiLogs = await expectJson(await request('GET', '/api/admin/ai-logs?page=1&pageSize=10', {
+		token: adminSession.token
+	}), 200)
+	assert.ok(aiLogs.list.length >= 1)
+	assert.ok(Number.isInteger(aiLogs.list[0].toolCallCount) && aiLogs.list[0].toolCallCount >= 1, 'ai_call_logs 应统计真实 toolCallCount')
+	assert.ok(Array.isArray(aiLogs.list[0].toolTrace) && aiLogs.list[0].toolTrace.length >= 1, 'ai_call_logs 应返回 toolTrace 数组')
+})

@@ -185,6 +185,7 @@ async function handleChat(conn, state, msg) {
 	let spotId = null
 	let speciesId = null
 	let refs = []
+	let preflight = { toolTrace: [], extraKnowledge: '', extraRefs: [], sources: [], actions: [], usedWeb: false }
 
 	try {
 		if (enableRag || rawGeoContext || enableTools) {
@@ -201,7 +202,7 @@ async function handleChat(conn, state, msg) {
 		const spotGuideRag = enableRag ? ecoScene.buildSpotGuideRagPrompt(userTexts.join('\n'), 4) : ''
 		const sceneCtx = await ecoScene.buildAiSceneContext(rawGeoContext)
 
-		const preflight = enableTools
+		preflight = enableTools
 			? await agentRunner.runAgentPreflight({
 				userQuestion,
 				mentionedSpecies: mentioned,
@@ -306,11 +307,13 @@ async function handleChat(conn, state, msg) {
 				result,
 				aborted: true,
 				ragHits: refs.length,
+				toolTrace: preflight && preflight.toolTrace,
 				summary: querySummary,
 				startedAt
 			})
 			try {
 				chatLogsRepo.insertChatLog({
+					reqId,
 					conversationId,
 					userId: user.id,
 					deviceId: String(user.device_id || ''),
@@ -332,11 +335,13 @@ async function handleChat(conn, state, msg) {
 			customProvider,
 			result,
 			ragHits: refs.length,
+			toolTrace: preflight && preflight.toolTrace,
 			summary: querySummary,
 			startedAt
 		})
 		try {
 			chatLogsRepo.insertChatLog({
+				reqId,
 				conversationId,
 				userId: user.id,
 				deviceId: String(user.device_id || ''),
@@ -371,11 +376,13 @@ async function handleChat(conn, state, msg) {
 			error: aborted ? null : error,
 			aborted,
 			ragHits: refs.length,
+			toolTrace: preflight && preflight.toolTrace,
 			summary: querySummary,
 			startedAt
 		})
 		try {
 			chatLogsRepo.insertChatLog({
+				reqId,
 				conversationId,
 				userId: user.id,
 				deviceId: String(user.device_id || ''),
