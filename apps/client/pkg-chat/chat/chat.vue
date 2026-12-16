@@ -464,6 +464,7 @@
 		STYLES,
 		PRESET_PROVIDERS,
 		DEFAULT_SYSTEM_PROMPT,
+		HOSTED_WHITELIST,
 		QUICK_POOL,
 		normalizeConfig,
 		parseMarkdown,
