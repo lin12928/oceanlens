@@ -1,8 +1,8 @@
 # 观海识物（OceanLens）· 潮间带至深海 AI 生态图鉴
 
-> **跨端移动应用开发课程综合设计与企业级实训项目 · 交付文档（v3.0.0）**  
+> **跨端移动应用开发课程综合设计与企业级实训项目 · 交付文档（v4.0.0）**  
 > 运行环境：📱 手机端（Android 原生 App / 移动 H5 网页端） / 💻 电脑端（独立 Vue 3 + Element Plus 管理后台 `/admin/`） / ⚙ 零依赖 Node.js 24 + 原生 SQLite 16 表后端  
-> 团队协作与 AI 规范：[CONTRIBUTING.md](CONTRIBUTING.md) ｜ [docs/AI助手协作与开发规范.md](docs/AI助手协作与开发规范.md) ｜ [实训交付手册](docs/实训交付手册-05组-观海识物.md)
+> 团队协作与任务入口：[CONTRIBUTING.md](CONTRIBUTING.md) ｜ [📌 下一阶段需求与组员任务看板](docs/下一阶段需求与组员任务看板.md) ｜ [docs/AI助手协作与开发规范.md](docs/AI助手协作与开发规范.md) ｜ [实训交付手册](docs/实训交付手册-05组-观海识物.md)
 
 ---
 
