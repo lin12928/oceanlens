@@ -1042,7 +1042,7 @@ async function fetchArticleDetailRaw(id) {
 			cover: rawCover ? resolveMediaUrl(rawCover) : '/static/species/placeholder-1.png',
 			imageCount: Number(remote.imageCount) || countArticleImages(rawCover, sections),
 			author: remote.author || '观海识物编辑部',
-			lead: remote.lead || remote.subtitle || remote.summary || '',
+			lead: remote.lead || remote.summary || remote.subtitle || '',
 			ttsText: remote.ttsText || '',
 			sections: sections,
 			related: related
