@@ -9,8 +9,8 @@ $ErrorActionPreference = 'Stop'
 $OutputEncoding = [Text.Encoding]::UTF8
 
 $RootDir = Split-Path -Parent $PSScriptRoot
-$ServerDir = Join-Path $RootDir 'server'
-$AdminDir = Join-Path $RootDir 'admin-web'
+$ServerDir = Join-Path $RootDir 'apps\server'
+$AdminDir = Join-Path $RootDir 'apps\admin'
 $EnvFile = Join-Path $ServerDir '.env'
 $EnvExample = Join-Path $ServerDir '.env.example'
 
@@ -139,7 +139,7 @@ function Initialize-Database {
         }
 
         Write-Host '  -> 同步默认管理员、演示用户、300 物种与 12 篇科普专栏...' -ForegroundColor Gray
-        & node -e "const db = require('./server/lib/db'); db.init(); db.close();"
+        & node -e "const db = require('./apps/server/core/db'); db.init(); db.close();"
         if ($LASTEXITCODE -ne 0) {
             Write-Fail '数据库种子初始化失败！'
             exit 1
@@ -232,7 +232,7 @@ function Start-InteractiveMenu {
     while ($true) {
         Write-Host '  [1] 一键启动后端 + 新版管理台（端口 3000，推荐日常演示与联调）' -ForegroundColor White
         Write-Host '  [2] 双开开发模式：后端（3000）+ admin-web 热更新（5173，推荐林圳荣开发用）' -ForegroundColor White
-        Write-Host '  [3] 一键自检：运行 32 条自动化单测 + 5 个原理微实验（推荐赖星州验收用）' -ForegroundColor White
+        Write-Host '  [3] 一键自检：运行 39 条自动化单测 + 5 个原理微实验（推荐赖星州验收用）' -ForegroundColor White
         Write-Host '  [4] 重新构建 admin-web 静态产物（改完管理端代码后刷新 3000/admin/）' -ForegroundColor White
         Write-Host '  [0] 退出助手' -ForegroundColor Gray
         Write-Host ''
@@ -277,17 +277,17 @@ function Start-InteractiveMenu {
                 Write-Host ''
                 Push-Location -LiteralPath $RootDir
                 try {
-                    Write-Host '=== (A) 运行 Node 原生自动化单测套件（32 条用例）===' -ForegroundColor Cyan
+                    Write-Host '=== (A) 运行 Node 原生自动化单测套件（39 条用例）===' -ForegroundColor Cyan
                     $testFiles = Get-ChildItem -LiteralPath (Join-Path $ServerDir 'tests') -Filter '*.test.js' | Sort-Object Name | ForEach-Object { $_.FullName }
                     & node --test $testFiles
                     $testExit = $LASTEXITCODE
                     Write-Host ''
-                    Write-Host '=== (B) 运行 5 个零依赖原理微实验（labs-v3）===' -ForegroundColor Cyan
-                    & node (Join-Path $RootDir 'labs-v3\run.mjs') --all
+                    Write-Host '=== (B) 运行 5 个零依赖原理微实验（labs）===' -ForegroundColor Cyan
+                    & node (Join-Path $RootDir 'labs\run.mjs') --all
                     $labExit = $LASTEXITCODE
                     Write-Host ''
                     if ($testExit -eq 0 -and $labExit -eq 0) {
-                        Write-Ok '全部 32 条自动化单测 + 5 个原理微实验 100% 通过！'
+                        Write-Ok '全部 39 条自动化单测 + 5 个原理微实验 100% 通过！'
                     } else {
                         Write-Fail ("自检存在失败项（单测 EXIT={0}，微实验 EXIT={1}），请查看上方日志。" -f $testExit, $labExit)
                     }

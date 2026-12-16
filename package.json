@@ -1,8 +1,28 @@
 {
-  "name": "cxk-ocean",
-  "version": "1.0.0",
+  "name": "oceanlens-monorepo",
+  "version": "4.0.0",
   "private": true,
-  "description": "海洋生物识别 uni-app 期末项目",
+  "description": "观海识物 OceanLens —— 海洋生态图鉴与 AI 智能体全栈 Monorepo 工程",
+  "workspaces": [
+    "apps/admin",
+    "apps/client",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "dev:server": "node apps/server/index.js",
+    "dev:admin": "npm run dev --workspace=@oceanlens/admin",
+    "build:admin": "npm run build --workspace=@oceanlens/admin",
+    "build:h5": "pwsh -NoProfile -File .plan/ops/build.ps1 -Platform h5",
+    "build:app": "pwsh -NoProfile -File .plan/ops/build.ps1 -Platform app",
+    "db:migrate": "node apps/server/scripts/migrate.js up",
+    "db:status": "node apps/server/scripts/migrate.js status",
+    "db:import": "node apps/server/scripts/import-csv.js",
+    "db:validate-csv": "node apps/server/scripts/import-csv.js --validate-only",
+    "db:verify": "node apps/server/scripts/verify-db.js",
+    "test": "node --test apps/server/tests/*.test.js",
+    "lint": "node scripts/lint-check.mjs",
+    "labs": "node labs/run.mjs --all"
+  },
   "dependencies": {
     "pinia": "2.1.7"
   }

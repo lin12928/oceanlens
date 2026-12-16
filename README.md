@@ -1,8 +1,48 @@
 # 观海识物（OceanLens）· 潮间带至深海 AI 生态图鉴
 
-> **跨端移动应用开发课程综合设计与企业级实训项目 · 交付文档（v4.0.0）**  
-> 运行环境：📱 手机端（Android 原生 App / 移动 H5 网页端） / 💻 电脑端（独立 Vue 3 + Element Plus 管理后台 `/admin/`） / ⚙ 零依赖 Node.js 24 + 原生 SQLite 16 表后端  
-> 团队协作与任务入口：[CONTRIBUTING.md](CONTRIBUTING.md) ｜ [📌 下一阶段需求与组员任务看板](docs/下一阶段需求与组员任务看板.md) ｜ [docs/AI助手协作与开发规范.md](docs/AI助手协作与开发规范.md) ｜ [实训交付手册](docs/实训交付手册-05组-观海识物.md)
+> **跨端移动应用开发与综合实训 · 企业级 Monorepo 全栈工程（v4.0.0）**  
+> 三端架构：📱 手机端 `apps/client`（uni-app H5 + Android） ｜ 💻 电脑管理端 `apps/admin`（Vue 3 + Element Plus） ｜ ⚙ 零依赖后端 `apps/server`（Node 24 + 原生 SQLite 16 表）  
+> 核心导航：[CONTRIBUTING.md](CONTRIBUTING.md) ｜ [01 任务看板与分支分工](docs/01-任务看板与分支分工.md) ｜ [02 环境搭建手册](docs/02-环境搭建与三端启动手册.md) ｜ [03 AI 协作规范](docs/03-AI助手协作与开发规范.md) ｜ [04 实训交付手册](docs/04-实训交付手册-05组-观海识物.md)
+
+## 零、3 分钟跑通三端 & Monorepo 目录速览
+
+```powershell
+# 1. 复制后端环境配置（密钥只放本地，绝不入库）
+Copy-Item apps/server/.env.example apps/server/.env
+
+# 2. 数据库迁移 + CSV 幂等导入 + 16 表验库
+npm run db:migrate
+npm run db:import
+npm run db:verify
+
+# 3. 启动后端（端口 3000，含 HTTP + WebSocket + 托管 /admin/）
+npm run dev:server
+
+# 4. 另开终端启动独立 PC 管理后台开发服务（端口 5173）或生产构建
+npm run dev:admin        # 或 npm run build:admin
+
+# 5. 全量自动化测试（39 项）与 5 个零依赖原理微实验
+npm test
+npm run labs
+```
+
+> 手机端（`apps/client/`）：用 **HBuilderX** 直接打开 `apps/client` 目录即可运行到浏览器 / Android 真机 / 云打包，或在根目录运行 `npm run build:h5` / `npm run build:app`；Windows 一键向导见 `scripts/start.bat`。
+
+```text
+oceanlens/
+├─ apps/
+│  ├─ client/         # 手机端 uni-app（pages / pkg-* / api / components / mock / static / stores / utils）
+│  ├─ admin/          # 独立 Vue 3 + Element Plus PC 管理后台（托管至 /admin/）
+│  └─ server/         # 零第三方依赖 Node 24 后端（core / clients / services / repositories / routes / scripts / tests）
+├─ packages/
+│  └─ contracts/      # 客户端与管理端单源共享 API 路径契约（src/index.js）
+├─ db/                # SHA-256 防篡改迁移（migrations/）与 16 表校验脚本（verify.sql）
+├─ data/              # 统一数据种子（coastal_spots.csv、spot_guides.csv、species.json、articles.js、media/）
+├─ labs/              # 5 个零依赖原理微实验（Haversine / 魔数上传 / CSV BOM / reqSeq / Prompt 预算）
+├─ docs/              # 编号规范文档（01–07 + 附件/）
+├─ scripts/           # 统一运维、启服、静态门禁与知识库管线脚本
+└─ package.json       # npm workspaces 统一编排入口
+```
 
 ---
 
@@ -104,157 +144,74 @@
 
 ---
 
-## 四、工程最新目录结构树
+## 四、Monorepo 工程分层目录说明
 
 ```text
-CXK+/
-├── api/                          # 前端 API 契约与服务调用层
-│   ├── ai.js                     # AI 识别与大模型问答接口
-│   ├── auth.js                   # 登录、邀请码注册、注销、密码修改接口契约
-│   ├── local-auth.js             # 本地离线 Mock 鉴权与用户数据模拟实现
-│   ├── species.js                # 物种百科列表、详情、群系、12 篇富图文专栏、首页信息流与离线兜底接口
-│   └── user.js                   # 用户资料、收藏夹、识别历史、意见反馈接口
-├── components/                   # 全局公共复用组件库
-│   ├── AuthField/                # 统一表单输入组件（支持密码显隐、图标与实时校验）
-│   ├── CxkNavbar/                # 沉浸式自定义双端导航栏组件
-│   ├── EmptyState/               # 统一缺省与空状态引导组件
-│   ├── IucnBadge/                # IUCN 红色名录保护等级标准色标胶囊
-│   ├── PrivacyPopup/             # 首次启动个人信息保护与隐私协议授权弹窗
-│   ├── SkeletonList/             # 列表首屏骨架屏加载占位组件
-│   ├── SpeciesCard/              # 物种百科瀑布流与列表卡片组件
-│   ├── TtsButton/                # 跨端自然语音播报与声波动画按钮组件
-│   └── TtsFloatBar/              # 全局悬浮朗读控制条（重听上一段 / 暂停继续 / 一键停止）
-├── config/                       # 应用级配置文件
-│   ├── app.js                    # 全局常量配置（v2.6.0、AUTH_MODE 切换、演示凭据）
-│   ├── env.js                    # 多端环境配置（自动识别 H5 代理、WebSocket 地址与局域网 IP）
-│   └── routes.js                 # 全局路由路径常量字典（禁止页面硬编码跳转字符串）
-├── mock/                         # 离线演示数据兜底（断网单机完整可用）
-│   └── data.js                   # 25 种核心物种基准资料与预置数据
-├── pages/                        # 主包页面（5-Tab 核心导航页，主包静态资源 1.89MB < 2MB）
-│   ├── index/                    # 首页：三套海洋主题换肤、五频道双列流、视频速览剧场、科普专栏入口
-│   ├── list/                     # 物种百科页：复合筛选、300ms 防抖语义检索、安全高亮、分页加载
-│   ├── biome/                    # 群系全景馆：五大群系导览、45–70s 纪录长片入口、环境指标概览
-│   ├── discover/                 # 识物探索中枢：AI 拍照/问答舱、五大群系实拍纪录长片展映厅、6/12篇专栏切换、避坑与有声电台
-│   └── profile/                  # 个人中心页：登录态呈现、字号缩放/主题切换、统计卡片与入口矩阵
-├── pkg-chat/                     # 业务分包一：智能问答
-│   └── chat/chat.vue             # AI 对话页：持久 TCP WebSocket 流式交互、心跳指示灯、随时中断、气泡朗读
-├── pkg-identify/                 # 业务分包二：拍照识别
-│   └── identify/identify.vue     # 图像识别页：相机/相册选图压缩、百度+百炼双引擎识别、关联词条与鉴权守卫
-├── pkg-species/                  # 业务分包三：物种百科详情与群系专栏
-│   ├── article/article.vue       # 科普专栏页：12 篇深度海洋科普专栏、全文语音朗读、关联物种跳转
-│   ├── biome/biome.vue           # 群系专题页：45–70s 纪录片剧场(含原声开关与开源署名)、4 阶食物链、代表物种联动
-│   └── detail/detail.vue         # 详情页：78 部实拍短视频/1,832张高清图集双模剧场、重点着色、安全警示、分享直达
-├── pkg-user/                     # 业务分包四：用户体系与合规
-│   ├── about/about.vue           # 关于我们页：版本信息、技术愿景、原创声明
-│   ├── edit/edit.vue             # 资料编辑页：昵称、个性签名、预设头像修改
-│   ├── feedback/feedback.vue     # 意见反馈页：问题类别、字符限制、提交至数据库
-│   ├── history/history.vue       # 识别历史与我的收藏双 Tab 聚合页（单删与清空二次确认）
-│   ├── legal/                    # 合规法务专页（privacy.vue / terms.vue）
-│   ├── login/login.vue           # 登录页：表单校验、安全密码混淆记忆、?redirect= 自动回跳
-│   ├── register/register.vue     # 注册页：GHSW-XXXX-XXXX 内测邀请码核验、唯一性校验、服务协议勾选
-│   └── security/security.vue     # 安全中心：密码修改与 Old Token 吊销、验密物理注销账号
-├── server/                       # 零外部依赖原生 Node.js 后端服务
-│   ├── admin/                    # 独立 Web 管理员控制台（运营看板、反馈工作台与 AI 模型调用/熔断监控）
-│   ├── config.js                 # 服务端环境、端口、默认 deepseek-v4.1-flash 与管理员配置
-│   ├── gen-invites.js            # 20 份内测邀请码批量生成与管理工具脚本
-│   ├── index.js                  # 服务端主入口（HTTP 服务器创建、WebSocket 升级与路由调度）
-│   ├── router.js                 # 正则轻量级 HTTP 请求路由器
-│   ├── lib/                      # 后端核心工具库
-│   │   ├── articles-data.js      # 12 篇原创海洋科普深度专栏结构化数据
-│   │   ├── auth.js               # Bearer 令牌鉴权
-│   │   ├── baidu.js              # 百度 AI 图像识别调用
-│   │   ├── bailian.js            # 阿里百炼多模态视觉大模型 (Qwen-VL) 识别调用
-│   │   ├── db.js                 # node:sqlite 原生数据库操作与迁移
-│   │   ├── errors.js             # 统一 JSON 错误格式封装
-│   │   ├── http.js               # 请求体解析与响应封装（支持 Gzip 传输压缩与 ETag 304）
-│   │   ├── invites.js            # SQLite 事务级邀请码生成与防并发原子核销引擎
-│   │   ├── llm.js                # 大模型接口代理与 RAG 上下文装配（60s 双网关熔断）
-│   │   ├── password.js           # scrypt 加盐口令散列与强度验证
-│   │   ├── rate-limit.js         # 内存滑动窗口防刷限流
-│   │   ├── species-kb.js         # 300 种物种索引、门类语义+金字塔评分检索引擎与长纪录片元数据探测
-│   │   ├── static.js             # /media/* HTTP 206 流式托管、/admin 协商缓存与 History SPA 智能回退
-│   │   ├── telemetry.js          # AI 模型调用统计（TTFT/Tokens/思考字数）与运行态熔断健康快照
-│   │   ├── token.js              # HMAC-SHA256 Token 签名与 token_version 核验
-│   │   ├── tts.js                # 双通道中文 TTS 语音合成与缓存
-│   │   ├── validate.js           # 服务端输入参数净化与校验
-│   │   └── ws.js                 # 原生 RFC 6455 WebSocket 协议栈实现
-│   ├── routes/                   # 业务路由处理器（admin / ai / auth / favorites / feedback / recognitions / species / user）
-│   └── seed/                     # 知识库种子产物目录（自动装载入库）
-│       ├── biome-videos.json     # 五大群系 45–70s 自然纪录长片实测时长与开源署名元数据
-│       ├── groups.json           # 12 大生态类群定义与展示配额
-│       ├── species.json          # 300 种高精度结构化物种数据库（100% 有图，含 78 部实拍视频时长与署名）
-│       └── media/                # 916 对（1,832 张）双尺寸无重复实拍图与 5 部群系长片 + 78 部专种实拍视频（videos/）
-├── static/                       # 前端静态资源（总计 1.89MB，严守 2MB 红线）
-│   ├── app-icon.png              # 现代无边框海洋生态高清应用图标
-│   ├── splash.png                # App 启动屏 Splash 视觉背景图
-│   ├── banners/                  # 首页宽幅高品质轮播大图
-│   ├── theme/                    # B站式三大海洋主题插画顶栏皮肤（深海流光 / 珍珠浅海 / 静谧深渊）
-│   ├── zones/                    # 群系卡片实景高清图
-│   ├── tabbar/                   # 底部 5-Tab 高保真双态图标（首页/群系/识物/百科/我的）
-│   └── species/                  # 本地保底物种图库
-├── stores/                       # Pinia 状态层（user.js / search.js / settings.js）
-├── tools/kb/                     # 300 种知识库与实拍视频自动化清洗与校验流水线（validate.mjs / report.md）
-├── utils/                        # 客户端工具库（request / router / secure-store / highlight / tts / debounce 等）
-├── vite.config.js                # Vite 编译配置（内置 cxk-font-scale 编译期 font-size 缩放插件）
-├── App.vue                       # 应用入口：生命周期监听、401 失效清理、23 个 --cxk-* 海洋主题变量与纹理层同步
-├── main.js                       # Vue 3 应用初始化、Pinia 挂载与 App 多 WebView 全局外观 Mixin
-├── manifest.json                 # 应用多端配置（v2.6.0 / code 260、History 路由、subPackages 分包、权限与反代）
-├── pages.json                    # 路由导航与页面样式表（含 4 大分包与全 Tab preloadRule 预加载）
-├── uni.scss                      # uni-app 全局样式变量库
-└── README.md                     # 项目主运行与答辩成果说明文档
+oceanlens/
+├── apps/
+│   ├── client/                         # 手机端 uni-app（主包 static < 2MB + 5 大业务分包）
+│   │   ├── api/                        # 纯接口调用封装（ai / auth / checkins / geo / species / spots / user）
+│   │   ├── components/                 # 全局公共组件（Navbar / SpeciesCard / IucnBadge / TtsFloatBar 等）
+│   │   ├── config/                     # 应用配置、路由常量（routes.js）与契约再导出（api-contracts.js）
+│   │   ├── mock/                       # 离线兜底数据包（data / species-fallback / articles-fallback / biomes-fallback）
+│   │   ├── pages/                      # 5-Tab 主包页面（index / list / biome / discover / profile）
+│   │   ├── pkg-chat/                   # AI Agent 流式问答分包（chat.vue + chat-helpers.js）
+│   │   ├── pkg-checkin/                # 福建海岸观察点、高德/和风海况场景定位与 GPS 打卡分包
+│   │   ├── pkg-identify/               # 百度 + 阿里百炼双引擎 AI 拍照识图分包
+│   │   ├── pkg-species/                # 物种详情（视频剧场/图文混排）、群系专题馆与科普专栏分包
+│   │   ├── pkg-user/                   # 登录、邀请码注册、收藏历史、安全中心与合规法务分包
+│   │   ├── static/                     # 主包静态资源（1.958 MB < 2.0 MB 红线）
+│   │   ├── stores/                     # Pinia 状态管理（user / location / search / settings）
+│   │   ├── utils/                      # 统一请求（request.js）、路由、安全存储、防抖高亮与语音播报
+│   │   └── package.json / vite.config.js / manifest.json / pages.json / App.vue / main.js
+│   ├── admin/                          # 独立 Vue 3 + Element Plus PC 管理后台（托管至 /admin/）
+│   │   └── src/                        # api / components / composables / contracts / layouts / router / stores / views
+│   └── server/                         # 零外部 npm 依赖 Node 24 后端服务
+│       ├── core/                       # 基础设施层（db-core / db / http / errors / auth / token / password / ws / static / ttl-cache / csv）
+│       ├── clients/                    # 外部网关代理层（llm / baidu / amap / qweather / tts）
+│       ├── services/                   # 领域服务层（species-kb / eco-scene / geo / upload / invites / prompt-budget / telemetry / agent/）
+│       ├── repositories/               # 单表 SQL 仓储层（_shared / spots / guides / species-admin / articles-admin / users / admins / checkins / chat-logs / ai-logs / feedbacks / species / articles）
+│       ├── routes/                     # HTTP 与 WebSocket 路由控制器（admin / admin-cms / admin-export / ai / ai-ws / auth / checkins / favorites / feedback / geo / recognitions / species / spots / user / cms-registry）
+│       ├── scripts/                    # 工程 CLI（migrate.js / import-csv.js / verify-db.js / gen-invites.js）
+│       ├── tests/                      # Node 原生自动化单测与安全攻防套件（01–06，共 39 项全绿）
+│       └── index.js / router.js / config.js / .env.example
+├── packages/
+│   └── contracts/                      # 用户端与管理端单源共享接口契约包（src/index.js）
+├── db/
+│   ├── migrations/                     # SHA-256 防篡改 SQL 迁移（0001_v3_baseline.sql、0002_v3_training_features.sql）
+│   └── verify.sql                      # 16 张核心表核对 SQL
+├── data/                               # 统一数据种子与媒体库（coastal_spots.csv / spot_guides.csv / species.json / articles.js / media/）
+├── labs/                               # 5 个零依赖原理微实验 + run.mjs 统一运行器
+├── docs/                               # 编号规范文档（01–07 + 附件/）
+├── scripts/                            # 一键启动（start.bat / setup-and-start.ps1）、静态门禁（lint-check.mjs）与采集管线（kb-pipeline/）
+├── CONTRIBUTING.md                     # 三层分支协作规范（feat/* -> beta -> master）与手把手建分支教程
+└── package.json                        # npm workspaces 与全仓统一 scripts 入口
 ```
 
 ---
 
-## 五、两端运行与构建部署指南
+## 五、全端运行、测试与生产构建指南
 
 ### 5.1 环境要求
-- **操作系统**：Windows 10/11、macOS 或 Linux；
-- **Node.js**：版本要求 **≥ 22.5**（服务端依赖原生内置 `node:sqlite` 模块，开发运行于 Node.js v24）；
-- **开发工具**：HBuilderX 4.x / 5.x（内置 uni-app 编译器与 Vite 5 工具链）；
-- **包管理器**：前端与后端运行均实现**零外部第三方 npm 运行依赖**，拉取代码后**无需执行 `npm install`**。
+- **Node.js ≥ 22.12**（推荐 **Node 24 LTS**，服务端依赖内置 `node:sqlite`，后端**零第三方 npm 依赖**）；
+- **HBuilderX 4.x / 5.x**（打开 `apps/client` 目录即可进行 Android 真机调试与云打包）。
 
-### 5.2 后端服务启动
+### 5.2 常用全仓命令（均在项目根目录执行）
 
-#### 步骤 1：准备环境配置文件
-进入 `server/` 目录，复制配置模板生成 `server/.env`（已配置在 `.gitignore` 中，密钥绝不入库）：
-```powershell
-Copy-Item server/.env.example server/.env
-```
-按需在 `server/.env` 中配置第三方 API 密钥（`BAIDU_API_KEY` / `BAIDU_SECRET_KEY`、`DASHSCOPE_API_KEY`、`LLM_API_KEY`；若不配置，AI 识别与问答在合法登录态下自动启用科学 Mock 兜底，不影响完整链路运行）。
+| 命令 | 说明 |
+| :--- | :--- |
+| `Copy-Item apps/server/.env.example apps/server/.env` | 初始化本地服务端配置（密钥绝不入库） |
+| `npm run db:migrate && npm run db:import && npm run db:verify` | 执行 SHA-256 迁移、CSV 事务幂等导入与 16 表验库 |
+| `npm run dev:server` | 启动零依赖后端（`http://127.0.0.1:3000`，同时托管 `/admin/` 与 `/api/ai/ws`） |
+| `npm run dev:admin` / `npm run build:admin` | 启动 PC 管理后台热更新（`5173`）或生产构建至 `apps/admin/dist/` |
+| `npm run build:h5` / `npm run build:app` | 构建手机端 H5 / App-Plus 生产资源至 `apps/client/unpackage/dist/build/` |
+| `npm test` | 运行全量 39 项 Node 原生自动化单测与安全攻防验证 |
+| `npm run labs` | 运行 5 个零依赖原理微实验（不连库、不联网，1 秒验完） |
+| `scripts/start.bat` | Windows 双击一键环境检测、建库与菜单启动助手 |
 
-#### 步骤 2：启动服务端
-```powershell
-# 在项目根目录下执行
-node server/index.js
-```
-首次启动时，服务端将自动初始化 `server/data/app.db` SQLite 数据库、自动载入 300 种物种百科及内测邀请码体系，并同时拉起 HTTP 服务与原生 RFC 6455 WebSocket 长连接服务。
-
-#### 步骤 3：预设演示账号与内测邀请码管理
-| 账号 / 工具 | 凭据 / 命令 | 说明 |
-| :--- | :--- | :--- |
-| **演示账号** | `demo` / `cxk123456` | 预设演示账号（登录页需输入 `10086` 身份验证码一键填入） |
-| **内测邀请码注册** | `GHSW-XXXX-XXXX` | 通过 `node server/gen-invites.js` 查看或增发 20 份事务级内测邀请码 |
-| **独立管理后台** | `http://<host>:3000/admin` | 独立 Web 管理员控制台（默认 `admin` / `OceanAdmin@2026`，支持环境变量覆盖） |
-
-### 5.3 模式切换（在线模式 / 离线模式）
-在 `config/app.js` 中通过 `AUTH_MODE` 常量实现单机离线与在线后端的自由切换：
-```javascript
-// config/app.js（当前版本 v2.6.0）
-export const AUTH_MODE = 'http' // 'http' 在线后端与长连接模式 | 'local' 纯单机离线兜底
-```
-
-### 5.4 双端运行与生产打包（EXIT=0）
-- **方式 A（HBuilderX）**：使用 HBuilderX 打开项目根目录，选择「运行 ➔ 运行到浏览器」或「运行到 Android App 基座」，也可点击「发行 ➔ 原生 App-云打包」输出签名的 Android 安装包（`v2.6.0` / `versionCode: 260` 支持覆盖升级旧版）。
-- **方式 B（项目标准构建脚本）**：
-```powershell
-# 构建 H5 生产环境产物（HTML5 History 模式输出至 unpackage/dist/build/h5/）
-pwsh -NoProfile -File ".plan/ops/build.ps1" -Platform h5
-
-# 构建 App 生产环境资源（输出至 unpackage/dist/build/app/）
-pwsh -NoProfile -File ".plan/ops/build.ps1" -Platform app
-```
-注意：由于 H5 端采用无 `#` 号 HTML5 History 路由，生产环境部署时若直接通过服务端静态托管，需确保将静态目录交由 `node server/index.js` 或支持 SPA 回退的网关提供服务，保证任意子路由刷新直达。
+### 5.3 默认演示账号
+- **移动端演示账号**：`demo` / `cxk123456`（登录页「填入演示账号」需输入验证码 `10086`）；
+- **管理后台账号**：`admin` / 密码见 `apps/server/.env` 中 `ADMIN_PASS`（生产云端已强密码轮换）。
 
 ---
 

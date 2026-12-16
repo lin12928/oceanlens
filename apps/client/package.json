@@ -1,0 +1,9 @@
+{
+  "name": "@oceanlens/client",
+  "version": "4.0.0",
+  "private": true,
+  "description": "观海识物 OceanLens 移动端 uni-app（H5 + Android App）",
+  "dependencies": {
+    "pinia": "2.1.7"
+  }
+}
