@@ -38,6 +38,43 @@ export function fetchAiLogs(params) {
   return request.get(API.adminAiLogs, { params: stripEmptyParams(params) })
 }
 
+function normalizeTimestamp(value) {
+  const num = Number(value) || 0
+  if (num <= 0) return 0
+  return num < 1e12 ? num * 1000 : num
+}
+
+/**
+ * 顺序拉取最近的 AI 调用日志（服务端单页上限 100 条），用于管理端本地聚合 7 日指标。
+ * @param {{ pageSize?: number, maxPages?: number, stopBeforeMs?: number }} [options]
+ */
+export async function fetchRecentAiLogs({ pageSize = 100, maxPages = 10, stopBeforeMs = 0 } = {}) {
+  const size = Math.min(100, Math.max(1, Number(pageSize) || 100))
+  const pages = Math.min(50, Math.max(1, Number(maxPages) || 10))
+  const list = []
+  let total = 0
+  let stoppedByTime = false
+  for (let page = 1; page <= pages; page += 1) {
+    const res = await fetchAiLogs({ page, pageSize: size })
+    total = Number(res?.total) || 0
+    const rows = Array.isArray(res?.list) ? res.list : []
+    list.push(...rows)
+    if (rows.length < size) break
+    if (linesStopped(rows, stopBeforeMs)) {
+      stoppedByTime = true
+      break
+    }
+    if (list.length >= total) break
+  }
+  return { list, total, truncated: !stoppedByTime && total > 0 && list.length < total }
+}
+
+function linesStopped(rows, stopBeforeMs) {
+  if (!stopBeforeMs || !rows.length) return false
+  const ts = normalizeTimestamp(rows[rows.length - 1]?.createdAt)
+  return ts > 0 && ts < stopBeforeMs
+}
+
 export function exportAiLogs(params) {
   return request.get(API.adminAiLogsExport, {
     params: stripEmptyParams(params),
@@ -182,6 +219,33 @@ export function exportCheckins(params) {
 
 export function fetchChatLogs(params) {
   return request.get(API.adminChatLogs, { params: stripEmptyParams(params) })
+}
+
+/**
+ * 拉取最近的问答质检记录窗口（服务端仅支持 keyword/isBad/spotId/speciesId 过滤），
+ * 供管理端对「有报错 / 时间段」做本地过滤。
+ * @param {object} baseParams 服务端已支持的查询参数
+ * @param {{ pageSize?: number, maxPages?: number, stopBeforeMs?: number }} [options]
+ */
+export async function fetchRecentChatLogs(baseParams = {}, { pageSize = 100, maxPages = 5, stopBeforeMs = 0 } = {}) {
+  const size = Math.min(100, Math.max(1, Number(pageSize) || 100))
+  const pages = Math.min(20, Math.max(1, Number(maxPages) || 5))
+  const list = []
+  let total = 0
+  let stoppedByTime = false
+  for (let page = 1; page <= pages; page += 1) {
+    const res = await fetchChatLogs({ ...baseParams, page, pageSize: size })
+    total = Number(res?.total) || 0
+    const rows = Array.isArray(res?.list) ? res.list : []
+    list.push(...rows)
+    if (rows.length < size) break
+    if (linesStopped(rows, stopBeforeMs)) {
+      stoppedByTime = true
+      break
+    }
+    if (list.length >= total) break
+  }
+  return { list, total, truncated: !stoppedByTime && total > 0 && list.length < total }
 }
 
 export function fetchChatLogDetail(id) {

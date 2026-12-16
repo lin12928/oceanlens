@@ -1,30 +1,124 @@
 <script setup>
 import { onMounted, reactive, shallowRef, useTemplateRef } from 'vue'
 import { ElMessage } from '@/utils/element-plus'
-import { Download, Refresh, Search, View, WarningFilled } from '@element-plus/icons-vue'
+import { CopyDocument, Download, Refresh, Search, View, WarningFilled } from '@element-plus/icons-vue'
 import {
   exportAiLogs,
   fetchAiLogs,
   fetchChatLogDetail,
   fetchChatLogs,
+  fetchRecentChatLogs,
   fetchSpots,
   markChatLogBad
 } from '../../api'
 import { usePagedList } from '../../composables/usePagedList'
+import { copyText } from '../../utils/clipboard'
 import { formatMs, formatTime } from '../../utils/format'
 import { downloadResponse } from '../../utils/request'
+import AgentMonitorPanel from './AgentMonitorPanel.vue'
 
 const activeTab = shallowRef('chat-logs')
 const spotOptions = shallowRef([])
 
 /* ==================== Tab 1: AI 完整问答质检 ==================== */
+const CHAT_WINDOW_PAGE_SIZE = 100
+const CHAT_WINDOW_MAX_PAGES = 5
+const CHAT_WINDOW_SIZE = CHAT_WINDOW_PAGE_SIZE * CHAT_WINDOW_MAX_PAGES
+
 const chatQuery = reactive({
   keyword: '',
   isBad: '',
   spotId: '',
+  hasError: false,
+  startDate: '',
+  endDate: '',
   page: 1,
   pageSize: 20
 })
+const chatDateRange = shallowRef([])
+const chatWindow = shallowRef({ active: false, sampled: 0, truncated: false, windowSize: CHAT_WINDOW_SIZE })
+let chatFilterSeq = 0
+
+function parseLocalDayMs(text, endOfDay = false) {
+  const value = String(text || '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 0
+  const [y, m, d] = value.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  if (Number.isNaN(date.getTime())) return 0
+  if (endOfDay) {
+    date.setHours(23, 59, 59, 999)
+  } else {
+    date.setHours(0, 0, 0, 0)
+  }
+  return date.getTime()
+}
+
+function toTimestamp(value) {
+  const num = Number(value) || 0
+  if (num <= 0) return 0
+  return num < 1e12 ? num * 1000 : num
+}
+
+/**
+ * 后端 /api/admin/chat-logs 当前仅支持 keyword / isBad / spotId 过滤；
+ * 「有报错」「时间段」在管理端基于最近窗口记录做本地过滤，不改动后端接口。
+ */
+async function fetchChatLogsFiltered(params) {
+  const filterSeq = ++chatFilterSeq
+  const { hasError, startDate, endDate, ...rest } = params
+  const page = Math.max(1, Number(rest.page) || 1)
+  const pageSize = Math.max(1, Number(rest.pageSize) || 20)
+  const serverParams = {
+    keyword: rest.keyword || '',
+    isBad: rest.isBad,
+    spotId: rest.spotId
+  }
+  const useLocalFilter = Boolean(hasError) || Boolean(startDate || endDate)
+
+  if (!useLocalFilter) {
+    const res = await fetchChatLogs({ ...serverParams, page, pageSize })
+    if (filterSeq === chatFilterSeq) {
+      chatWindow.value = { active: false, sampled: 0, truncated: false, windowSize: CHAT_WINDOW_SIZE }
+    }
+    return res
+  }
+
+  const startMs = startDate ? parseLocalDayMs(startDate, false) : 0
+  const endMs = endDate ? parseLocalDayMs(endDate, true) : 0
+  const batch = await fetchRecentChatLogs(serverParams, {
+    pageSize: CHAT_WINDOW_PAGE_SIZE,
+    maxPages: CHAT_WINDOW_MAX_PAGES,
+    stopBeforeMs: startMs
+  })
+
+  let rows = batch.list
+  if (hasError) {
+    rows = rows.filter((row) => String(row.errorMsg || '').trim() !== '')
+  }
+  if (startMs > 0 || endMs > 0) {
+    rows = rows.filter((row) => {
+      const ts = toTimestamp(row.createdAt)
+      if (startMs > 0 && ts < startMs) return false
+      if (endMs > 0 && ts > endMs) return false
+      return true
+    })
+  }
+
+  if (filterSeq === chatFilterSeq) {
+    chatWindow.value = {
+      active: true,
+      sampled: batch.list.length,
+      truncated: batch.truncated,
+      windowSize: CHAT_WINDOW_SIZE
+    }
+  }
+
+  const offset = (page - 1) * pageSize
+  return {
+    list: rows.slice(offset, offset + pageSize),
+    total: rows.length
+  }
+}
 
 const {
   list: chatList,
@@ -36,8 +130,53 @@ const {
   handleSizeChange: sizeChangeChatLogs
 } = usePagedList({
   query: chatQuery,
-  fetcher: fetchChatLogs
+  fetcher: fetchChatLogsFiltered
 })
+
+function todayText(offsetDays = 0) {
+  const date = new Date()
+  date.setDate(date.getDate() + offsetDays)
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function handleChatDateChange(value) {
+  const range = Array.isArray(value) ? value : []
+  chatDateRange.value = range
+  chatQuery.startDate = range[0] || ''
+  chatQuery.endDate = range[1] || ''
+  searchChatLogs()
+}
+
+function applyRecentDays(days) {
+  const span = Math.max(1, Number(days) || 1)
+  chatDateRange.value = [todayText(-(span - 1)), todayText(0)]
+  handleChatDateChange(chatDateRange.value)
+}
+
+function clearChatDate() {
+  chatDateRange.value = []
+  chatQuery.startDate = ''
+  chatQuery.endDate = ''
+  searchChatLogs()
+}
+
+function toggleBadQuick() {
+  chatQuery.isBad = Number(chatQuery.isBad) === 1 ? '' : 1
+  searchChatLogs()
+}
+
+function toggleErrorQuick() {
+  chatQuery.hasError = !chatQuery.hasError
+  searchChatLogs()
+}
+
+function isRecentDays(days) {
+  if (!chatQuery.startDate || !chatQuery.endDate) return false
+  return chatQuery.startDate === todayText(-(days - 1)) && chatQuery.endDate === todayText(0)
+}
 
 /* 详情抽屉 */
 const detailVisible = shallowRef(false)
@@ -122,7 +261,43 @@ function resetChatFilters() {
   chatQuery.keyword = ''
   chatQuery.isBad = ''
   chatQuery.spotId = ''
+  chatQuery.hasError = false
+  chatQuery.startDate = ''
+  chatQuery.endDate = ''
+  chatDateRange.value = []
   searchChatLogs()
+}
+
+/* 排障标识复制 */
+function resolveReqId(row) {
+  return String(row?.reqId || row?.req_id || '').trim()
+}
+
+function shortId(value) {
+  const text = String(value || '')
+  if (!text) return '—'
+  return text.length > 14 ? `${text.slice(0, 8)}…${text.slice(-4)}` : text
+}
+
+async function copyField(value, label) {
+  const ok = await copyText(value)
+  if (ok) {
+    ElMessage.success(`${label} 已复制`)
+  } else {
+    ElMessage.warning(`复制失败，请手动选择 ${label} 复制`)
+  }
+}
+
+async function copyTroubleshootIds(row) {
+  const parts = []
+  const reqId = resolveReqId(row)
+  if (reqId) parts.push(`reqId=${reqId}`)
+  if (row?.conversationId) parts.push(`conversationId=${row.conversationId}`)
+  if (!parts.length) {
+    ElMessage.warning('该记录暂无可复制的排障标识')
+    return
+  }
+  await copyField(parts.join('\n'), '排障标识')
 }
 
 /* ==================== Tab 2: AI 遥测明细流 & CSV 导出 ==================== */
@@ -197,10 +372,25 @@ async function handleExportAiLogs() {
   }
 }
 
+/* ==================== Tab 3: AI 智能体监控（子组件） ==================== */
+const monitorPanelRef = useTemplateRef('monitorPanelRef')
+const monitorLoading = shallowRef(false)
+
+function handleMonitorLoadingChange(loading) {
+  monitorLoading.value = Boolean(loading)
+}
+
+function refreshMonitor() {
+  monitorPanelRef.value?.refresh()
+}
+
 function handleTabChange(tabName) {
   if (tabName === 'ai-logs' && !aiLogsLoaded.value) {
     aiLogsLoaded.value = true
     loadAiLogs()
+  }
+  if (tabName === 'agent-monitor') {
+    monitorPanelRef.value?.ensureLoaded()
   }
 }
 
@@ -223,8 +413,8 @@ onMounted(() => {
   <div class="ai-quality-page">
     <div class="page-header">
       <div class="page-header__text">
-        <h2>AI 问答质检与遥测明细</h2>
-        <p>审查大模型完整问答记录并标定差评样本，支持遥测调用流筛选与防公式注入 CSV 导出</p>
+        <h2>AI 问答质检与智能体监控</h2>
+        <p>近 7 日智能体调用量 / TTFT / Token / 异常降级监控，升级差评、报错、关键字与时间段快捷筛选及一键复制排障标识</p>
       </div>
       <div class="page-header__actions">
         <el-button
@@ -252,6 +442,15 @@ onMounted(() => {
         >
           导出遥测 CSV
         </el-button>
+        <el-button
+          v-if="activeTab === 'agent-monitor'"
+          type="primary"
+          :icon="Refresh"
+          :loading="monitorLoading"
+          @click="refreshMonitor"
+        >
+          刷新监控
+        </el-button>
       </div>
     </div>
 
@@ -259,8 +458,52 @@ onMounted(() => {
       <!-- Tab 1: AI 完整问答质检 -->
       <el-tab-pane label="AI 问答质检（ai_chat_logs）" name="chat-logs">
         <div class="filter-card">
+          <div class="quick-filter-bar">
+            <span class="quick-filter-label">快捷筛选</span>
+            <el-button
+              size="small"
+              :type="Number(chatQuery.isBad) === 1 ? 'danger' : 'default'"
+              :plain="Number(chatQuery.isBad) !== 1"
+              @click="toggleBadQuick"
+            >
+              有差评
+            </el-button>
+            <el-button
+              size="small"
+              :type="chatQuery.hasError ? 'warning' : 'default'"
+              :plain="!chatQuery.hasError"
+              @click="toggleErrorQuick"
+            >
+              有报错
+            </el-button>
+            <el-button
+              size="small"
+              :type="isRecentDays(7) ? 'primary' : 'default'"
+              :plain="!isRecentDays(7)"
+              @click="applyRecentDays(7)"
+            >
+              近 7 天
+            </el-button>
+            <el-button
+              size="small"
+              :type="isRecentDays(1) ? 'primary' : 'default'"
+              :plain="!isRecentDays(1)"
+              @click="applyRecentDays(1)"
+            >
+              今日
+            </el-button>
+            <el-button
+              v-if="chatQuery.startDate || chatQuery.endDate"
+              size="small"
+              @click="clearChatDate"
+            >
+              清空时间
+            </el-button>
+            <span class="quick-filter-hint">关键字可在下方输入框组合筛选</span>
+          </div>
+
           <el-form :inline="true" @submit.prevent="searchChatLogs">
-            <el-form-item label="关键词">
+            <el-form-item label="关键字">
               <el-input
                 v-model.trim="chatQuery.keyword"
                 placeholder="提问 / 回答 / 差评原因 / 模型"
@@ -270,11 +513,23 @@ onMounted(() => {
                 @keyup.enter="searchChatLogs"
               />
             </el-form-item>
-            <el-form-item label="质检状态">
+            <el-form-item label="差评状态">
               <el-select v-model="chatQuery.isBad" placeholder="全部" clearable style="width: 120px" @change="searchChatLogs">
                 <el-option label="正常样本" :value="0" />
                 <el-option label="已标差评" :value="1" />
               </el-select>
+            </el-form-item>
+            <el-form-item label="时间段">
+              <el-date-picker
+                v-model="chatDateRange"
+                type="daterange"
+                range-separator="至"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                value-format="YYYY-MM-DD"
+                style="width: 240px"
+                @change="handleChatDateChange"
+              />
             </el-form-item>
             <el-form-item label="关联观察点">
               <el-select v-model="chatQuery.spotId" placeholder="全部观察点" clearable filterable style="width: 190px" @change="searchChatLogs">
@@ -286,12 +541,20 @@ onMounted(() => {
               <el-button @click="resetChatFilters">重置</el-button>
             </el-form-item>
           </el-form>
+          <el-alert
+            v-if="chatWindow.active"
+            class="quick-tip"
+            :title="`「有报错 / 时间段」由管理端本地筛选：基于最近 ${chatWindow.windowSize} 条匹配记录采样（本次采样 ${chatWindow.sampled} 条${chatWindow.truncated ? '，可能未覆盖更早数据' : ''}）`"
+            type="info"
+            :closable="false"
+            show-icon
+          />
         </div>
 
         <div class="table-card">
           <el-table :data="chatList" v-loading="chatLoading" stripe empty-text="暂无 AI 完整问答记录">
-            <el-table-column prop="id" label="ID" width="64" align="center" />
-            <el-table-column label="提问人 / 场景" min-width="150">
+            <el-table-column prop="id" label="ID" width="50" align="center" />
+            <el-table-column label="提问人 / 场景" min-width="110">
               <template #default="{ row }">
                 <div>{{ row.nickname || row.username || '游客' }}</div>
                 <div class="sub-line">
@@ -299,24 +562,61 @@ onMounted(() => {
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="question" label="用户提问" min-width="210" show-overflow-tooltip />
-            <el-table-column label="模型回答摘要" min-width="240" show-overflow-tooltip>
+            <el-table-column prop="question" label="用户提问" min-width="140" show-overflow-tooltip />
+            <el-table-column label="模型回答摘要" min-width="150" show-overflow-tooltip>
               <template #default="{ row }">
                 <span>{{ row.answer || row.errorMsg || '--' }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="model" label="模型" width="140" show-overflow-tooltip />
-            <el-table-column label="质检状态" width="130" align="center">
+            <el-table-column label="模型 / 状态" width="124">
+              <template #default="{ row }">
+                <div>{{ row.model || '--' }}</div>
+                <div v-if="row.errorMsg" class="err-line">有报错：{{ row.errorMsg }}</div>
+                <div v-else class="sub-line">无异常标记</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="质检状态" width="86" align="center">
               <template #default="{ row }">
                 <el-tag :type="row.isBad ? 'danger' : 'success'" size="small">
                   {{ row.isBad ? '差评样本' : '正常' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="时间" width="142">
+            <el-table-column label="排障标识" width="140">
+              <template #default="{ row }">
+                <div class="trouble-line">
+                  <span class="mono-text trouble-id" :title="row.conversationId || '无 conversationId'">
+                    {{ shortId(row.conversationId) }}
+                  </span>
+                  <el-button
+                    v-if="row.conversationId"
+                    link
+                    type="primary"
+                    size="small"
+                    :icon="CopyDocument"
+                    aria-label="复制 conversationId"
+                    @click="copyField(row.conversationId, 'conversationId')"
+                  />
+                </div>
+                <div v-if="resolveReqId(row)" class="trouble-line">
+                  <span class="mono-text trouble-id" :title="resolveReqId(row)">
+                    {{ shortId(resolveReqId(row)) }}
+                  </span>
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    :icon="CopyDocument"
+                    aria-label="复制 reqId"
+                    @click="copyField(resolveReqId(row), 'reqId')"
+                  />
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="时间" width="130">
               <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="180" fixed="right">
+            <el-table-column label="操作" width="136" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" :icon="View" @click="openChatDetail(row)">详情</el-button>
                 <el-button
@@ -332,7 +632,9 @@ onMounted(() => {
           </el-table>
 
           <div class="table-footer">
-            <span class="table-total">共 {{ chatTotal }} 条问答明细</span>
+            <span class="table-total">
+              共 {{ chatTotal }} 条问答明细{{ chatWindow.active ? '（窗口内筛选结果）' : '' }}
+            </span>
             <el-pagination
               v-model:current-page="chatQuery.page"
               v-model:page-size="chatQuery.pageSize"
@@ -449,11 +751,31 @@ onMounted(() => {
           </div>
         </div>
       </el-tab-pane>
+
+      <!-- Tab 3: AI 智能体监控 -->
+      <el-tab-pane label="AI 智能体监控" name="agent-monitor">
+        <AgentMonitorPanel
+          ref="monitorPanelRef"
+          @loading-change="handleMonitorLoadingChange"
+        />
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 问答详情抽屉 -->
     <el-drawer v-model="detailVisible" title="AI 问答详情与质检信息" size="640px">
       <div v-loading="detailLoading" class="detail-box" v-if="detailItem">
+        <div class="detail-actions">
+          <el-button
+            type="primary"
+            plain
+            size="small"
+            :icon="CopyDocument"
+            @click="copyTroubleshootIds(detailItem)"
+          >
+            一键复制 reqId / conversationId
+          </el-button>
+        </div>
+
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="记录 ID">#{{ detailItem.id }}</el-descriptions-item>
           <el-descriptions-item label="时间">{{ formatTime(detailItem.createdAt) }}</el-descriptions-item>
@@ -461,6 +783,32 @@ onMounted(() => {
           <el-descriptions-item label="脱敏设备号">{{ detailItem.deviceIdMasked || '--' }}</el-descriptions-item>
           <el-descriptions-item label="供应商">{{ detailItem.provider || '--' }}</el-descriptions-item>
           <el-descriptions-item label="模型">{{ detailItem.model || '--' }}</el-descriptions-item>
+          <el-descriptions-item label="conversationId">
+            <span v-if="detailItem.conversationId" class="mono-text">{{ detailItem.conversationId }}</span>
+            <span v-else class="sub-line">接口未返回</span>
+            <el-button
+              v-if="detailItem.conversationId"
+              link
+              type="primary"
+              size="small"
+              @click="copyField(detailItem.conversationId, 'conversationId')"
+            >
+              复制
+            </el-button>
+          </el-descriptions-item>
+          <el-descriptions-item label="reqId">
+            <span v-if="resolveReqId(detailItem)" class="mono-text">{{ resolveReqId(detailItem) }}</span>
+            <span v-else class="sub-line">接口未返回</span>
+            <el-button
+              v-if="resolveReqId(detailItem)"
+              link
+              type="primary"
+              size="small"
+              @click="copyField(resolveReqId(detailItem), 'reqId')"
+            >
+              复制
+            </el-button>
+          </el-descriptions-item>
           <el-descriptions-item label="关联观察点">{{ detailItem.spotName || '--' }}</el-descriptions-item>
           <el-descriptions-item label="关联物种">{{ detailItem.speciesName || '--' }}</el-descriptions-item>
         </el-descriptions>
@@ -472,6 +820,10 @@ onMounted(() => {
         <div class="detail-section">
           <h4>AI 完整答复（共 {{ detailItem.answerLength ?? (detailItem.answer || '').length }} 字）</h4>
           <pre class="detail-pre">{{ detailItem.answer || detailItem.errorMsg || '（无内容）' }}</pre>
+        </div>
+        <div v-if="detailItem.errorMsg" class="detail-section">
+          <h4>异常信息</h4>
+          <pre class="detail-pre error-pre">{{ detailItem.errorMsg }}</pre>
         </div>
         <div v-if="detailItem.isBad" class="detail-section">
           <el-alert :title="`已标记为差评：${detailItem.badReason || '未填原因'}`" type="error" :closable="false" show-icon />
@@ -540,14 +892,64 @@ onMounted(() => {
 }
 
 .err-line {
+  margin-top: 2px;
+  overflow: hidden;
   color: var(--ocean-danger);
   font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+  border-bottom: 1px dashed var(--ocean-border);
+}
+
+.quick-filter-label {
+  color: var(--ocean-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.quick-filter-hint {
+  margin-left: auto;
+  color: var(--ocean-muted);
+  font-size: 12px;
+}
+
+.quick-tip {
+  margin-bottom: 14px;
+}
+
+.trouble-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.trouble-id {
+  overflow: hidden;
+  color: var(--ocean-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .detail-box {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.detail-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .detail-section h4 {
@@ -569,6 +971,12 @@ onMounted(() => {
   background: #f8fbfe;
   border: 1px solid var(--ocean-border);
   border-radius: 8px;
+}
+
+.error-pre {
+  color: var(--ocean-danger);
+  background: #fef2f2;
+  border-color: #fecaca;
 }
 
 .bad-question {
