@@ -7,7 +7,6 @@ import {
   fetchAiLogs,
   fetchChatLogDetail,
   fetchChatLogs,
-  fetchRecentChatLogs,
   fetchSpots,
   markChatLogBad
 } from '../../api'
@@ -21,10 +20,6 @@ const activeTab = shallowRef('chat-logs')
 const spotOptions = shallowRef([])
 
 /* ==================== Tab 1: AI 完整问答质检 ==================== */
-const CHAT_WINDOW_PAGE_SIZE = 100
-const CHAT_WINDOW_MAX_PAGES = 5
-const CHAT_WINDOW_SIZE = CHAT_WINDOW_PAGE_SIZE * CHAT_WINDOW_MAX_PAGES
-
 const chatQuery = reactive({
   keyword: '',
   isBad: '',
@@ -36,87 +31,17 @@ const chatQuery = reactive({
   pageSize: 20
 })
 const chatDateRange = shallowRef([])
-const chatWindow = shallowRef({ active: false, sampled: 0, truncated: false, windowSize: CHAT_WINDOW_SIZE })
-let chatFilterSeq = 0
 
-function parseLocalDayMs(text, endOfDay = false) {
-  const value = String(text || '')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 0
-  const [y, m, d] = value.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  if (Number.isNaN(date.getTime())) return 0
-  if (endOfDay) {
-    date.setHours(23, 59, 59, 999)
-  } else {
-    date.setHours(0, 0, 0, 0)
-  }
-  return date.getTime()
-}
-
-function toTimestamp(value) {
-  const num = Number(value) || 0
-  if (num <= 0) return 0
-  return num < 1e12 ? num * 1000 : num
-}
-
-/**
- * 后端 /api/admin/chat-logs 当前仅支持 keyword / isBad / spotId 过滤；
- * 「有报错」「时间段」在管理端基于最近窗口记录做本地过滤，不改动后端接口。
- */
-async function fetchChatLogsFiltered(params) {
-  const filterSeq = ++chatFilterSeq
-  const { hasError, startDate, endDate, ...rest } = params
-  const page = Math.max(1, Number(rest.page) || 1)
-  const pageSize = Math.max(1, Number(rest.pageSize) || 20)
-  const serverParams = {
-    keyword: rest.keyword || '',
-    isBad: rest.isBad,
-    spotId: rest.spotId
-  }
-  const useLocalFilter = Boolean(hasError) || Boolean(startDate || endDate)
-
-  if (!useLocalFilter) {
-    const res = await fetchChatLogs({ ...serverParams, page, pageSize })
-    if (filterSeq === chatFilterSeq) {
-      chatWindow.value = { active: false, sampled: 0, truncated: false, windowSize: CHAT_WINDOW_SIZE }
-    }
-    return res
-  }
-
-  const startMs = startDate ? parseLocalDayMs(startDate, false) : 0
-  const endMs = endDate ? parseLocalDayMs(endDate, true) : 0
-  const batch = await fetchRecentChatLogs(serverParams, {
-    pageSize: CHAT_WINDOW_PAGE_SIZE,
-    maxPages: CHAT_WINDOW_MAX_PAGES,
-    stopBeforeMs: startMs
-  })
-
-  let rows = batch.list
-  if (hasError) {
-    rows = rows.filter((row) => String(row.errorMsg || '').trim() !== '')
-  }
-  if (startMs > 0 || endMs > 0) {
-    rows = rows.filter((row) => {
-      const ts = toTimestamp(row.createdAt)
-      if (startMs > 0 && ts < startMs) return false
-      if (endMs > 0 && ts > endMs) return false
-      return true
-    })
-  }
-
-  if (filterSeq === chatFilterSeq) {
-    chatWindow.value = {
-      active: true,
-      sampled: batch.list.length,
-      truncated: batch.truncated,
-      windowSize: CHAT_WINDOW_SIZE
-    }
-  }
-
-  const offset = (page - 1) * pageSize
+function buildChatParams(query) {
   return {
-    list: rows.slice(offset, offset + pageSize),
-    total: rows.length
+    keyword: query.keyword,
+    isBad: query.isBad,
+    spotId: query.spotId,
+    hasError: query.hasError ? 1 : '',
+    startDate: query.startDate,
+    endDate: query.endDate,
+    page: query.page,
+    pageSize: query.pageSize
   }
 }
 
@@ -130,7 +55,8 @@ const {
   handleSizeChange: sizeChangeChatLogs
 } = usePagedList({
   query: chatQuery,
-  fetcher: fetchChatLogsFiltered
+  fetcher: fetchChatLogs,
+  buildParams: buildChatParams
 })
 
 function todayText(offsetDays = 0) {
@@ -499,16 +425,16 @@ onMounted(() => {
             >
               清空时间
             </el-button>
-            <span class="quick-filter-hint">关键字可在下方输入框组合筛选</span>
+            <span class="quick-filter-hint">关键字支持直接输入 reqId / conversationId 定位记录</span>
           </div>
 
           <el-form :inline="true" @submit.prevent="searchChatLogs">
             <el-form-item label="关键字">
               <el-input
                 v-model.trim="chatQuery.keyword"
-                placeholder="提问 / 回答 / 差评原因 / 模型"
+                placeholder="提问 / 回答 / 模型 / reqId / 会话ID"
                 clearable
-                style="width: 230px"
+                style="width: 300px"
                 @clear="searchChatLogs"
                 @keyup.enter="searchChatLogs"
               />
@@ -541,14 +467,6 @@ onMounted(() => {
               <el-button @click="resetChatFilters">重置</el-button>
             </el-form-item>
           </el-form>
-          <el-alert
-            v-if="chatWindow.active"
-            class="quick-tip"
-            :title="`「有报错 / 时间段」由管理端本地筛选：基于最近 ${chatWindow.windowSize} 条匹配记录采样（本次采样 ${chatWindow.sampled} 条${chatWindow.truncated ? '，可能未覆盖更早数据' : ''}）`"
-            type="info"
-            :closable="false"
-            show-icon
-          />
         </div>
 
         <div class="table-card">
@@ -632,9 +550,7 @@ onMounted(() => {
           </el-table>
 
           <div class="table-footer">
-            <span class="table-total">
-              共 {{ chatTotal }} 条问答明细{{ chatWindow.active ? '（窗口内筛选结果）' : '' }}
-            </span>
+            <span class="table-total">共 {{ chatTotal }} 条问答明细（服务端全库筛选）</span>
             <el-pagination
               v-model:current-page="chatQuery.page"
               v-model:page-size="chatQuery.pageSize"
@@ -692,31 +608,62 @@ onMounted(() => {
 
         <div class="table-card">
           <el-table :data="aiList" v-loading="aiLoading" stripe empty-text="暂无遥测调用记录">
-            <el-table-column label="时间" width="142">
+            <el-table-column type="expand" width="44">
+              <template #default="{ row }">
+                <div class="trace-expand">
+                  <div v-if="!Array.isArray(row.toolTrace) || row.toolTrace.length === 0" class="trace-empty">
+                    本次调用未记录工具调用轨迹
+                  </div>
+                  <template v-else>
+                    <div class="trace-head">工具调用链路（{{ row.toolTrace.length }} 步）</div>
+                    <div
+                      v-for="(step, idx) in row.toolTrace"
+                      :key="`${row.id}-${idx}`"
+                      class="trace-row"
+                    >
+                      <span class="trace-index">{{ idx + 1 }}</span>
+                      <div class="trace-main">
+                        <div class="trace-title">
+                          <strong>{{ step.label || step.tool || '工具调用' }}</strong>
+                          <code class="mono-text trace-tool">{{ step.tool || '-' }}</code>
+                          <el-tag :type="step.ok ? 'success' : 'danger'" size="small">
+                            {{ step.ok ? '成功' : '失败' }}
+                          </el-tag>
+                          <el-tag v-if="step.cached" type="info" size="small">缓存命中</el-tag>
+                        </div>
+                        <div class="trace-summary">{{ step.summary || '无摘要' }}</div>
+                      </div>
+                      <span class="trace-duration">{{ formatMs(step.durationMs) }}</span>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="时间" width="136">
               <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
             </el-table-column>
-            <el-table-column label="类型" width="110">
+            <el-table-column label="类型" width="104">
               <template #default="{ row }">
                 <el-tag size="small" effect="plain">{{ KIND_TAG_MAP[row.kind] || row.kind }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="用户" width="120" show-overflow-tooltip>
+            <el-table-column label="用户" width="110" show-overflow-tooltip>
               <template #default="{ row }">{{ row.nickname || row.username || '游客' }}</template>
             </el-table-column>
-            <el-table-column label="模型与路由" min-width="170" show-overflow-tooltip>
+            <el-table-column label="模型与路由" min-width="160" show-overflow-tooltip>
               <template #default="{ row }">
                 <div>{{ row.model || row.requestedModel || '--' }}</div>
                 <div class="sub-line">{{ row.provider || 'primary' }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="100" align="center">
+            <el-table-column label="状态" width="90" align="center">
               <template #default="{ row }">
                 <el-tag :type="(STATUS_TAG_MAP[row.status] || { type: 'info' }).type" size="small">
                   {{ (STATUS_TAG_MAP[row.status] || { label: row.status }).label }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="耗时 / 首字" width="136" align="right">
+            <el-table-column label="耗时 / 首字" width="126" align="right">
               <template #default="{ row }">
                 <div>{{ formatMs(row.latencyMs) }}</div>
                 <div v-if="row.firstTokenMs > 0" class="sub-line">TTFT {{ formatMs(row.firstTokenMs) }}</div>
@@ -727,9 +674,10 @@ onMounted(() => {
                 <span class="sub-line">
                   Tokens {{ row.totalTokens || 0 }} · RAG {{ row.ragHits || 0 }}
                 </span>
+                <div class="sub-line">工具调用 {{ row.toolCallCount || 0 }} 次</div>
               </template>
             </el-table-column>
-            <el-table-column label="摘要 / 异常" min-width="200" show-overflow-tooltip>
+            <el-table-column label="摘要 / 异常" min-width="180" show-overflow-tooltip>
               <template #default="{ row }">
                 <span v-if="row.errorMessage" class="err-line">{{ row.errorMessage }}</span>
                 <span v-else>{{ row.summary || '--' }}</span>
@@ -922,8 +870,78 @@ onMounted(() => {
   font-size: 12px;
 }
 
-.quick-tip {
-  margin-bottom: 14px;
+.trace-expand {
+  padding: 4px 8px 6px 16px;
+}
+
+.trace-head {
+  margin-bottom: 6px;
+  color: var(--ocean-deep-900);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trace-empty {
+  padding: 6px 0;
+  color: var(--ocean-muted);
+  font-size: 12px;
+}
+
+.trace-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px dashed var(--ocean-border-soft);
+}
+
+.trace-index {
+  display: grid;
+  flex: 0 0 20px;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ocean-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  background: #e2e8f0;
+  border-radius: 50%;
+}
+
+.trace-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.trace-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--ocean-ink);
+  font-size: 13px;
+}
+
+.trace-tool {
+  padding: 1px 6px;
+  color: var(--ocean-secondary);
+  font-size: 11px;
+  background: #eef5fb;
+  border-radius: 6px;
+}
+
+.trace-summary {
+  margin-top: 4px;
+  color: var(--ocean-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.trace-duration {
+  flex: 0 0 auto;
+  color: var(--ocean-muted);
+  font-size: 12px;
 }
 
 .trouble-line {

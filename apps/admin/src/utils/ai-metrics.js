@@ -113,6 +113,7 @@ export function buildAgentMetrics(logs, nowMs = Date.now(), windowDays = 7) {
 
   const kindMap = new Map()
   const statusMap = new Map()
+  const toolMap = new Map()
   let totalCalls = 0
   let errorCalls = 0
   let degradedCalls = 0
@@ -154,6 +155,37 @@ export function buildAgentMetrics(logs, nowMs = Date.now(), windowDays = 7) {
     ragHits += Number(row.ragHits) || 0
     if (hasToolField(row)) toolFieldSeen = true
     toolCalls += rowToolCalls(row)
+    if (Array.isArray(row.toolTrace)) {
+      for (const step of row.toolTrace) {
+        if (!step) continue
+        const toolKey = String(step.tool || '').trim() || 'unknown'
+        let toolItem = toolMap.get(toolKey)
+        if (!toolItem) {
+          toolItem = {
+            tool: toolKey,
+            label: String(step.label || '').trim() || toolKey,
+            calls: 0,
+            okCalls: 0,
+            cachedCalls: 0,
+            durationSum: 0,
+            durationSamples: 0
+          }
+          toolMap.set(toolKey, toolItem)
+        }
+        if (!toolItem.label || toolItem.label === toolItem.tool) {
+          const label = String(step.label || '').trim()
+          if (label) toolItem.label = label
+        }
+        toolItem.calls += 1
+        if (step.ok !== false) toolItem.okCalls += 1
+        if (step.cached) toolItem.cachedCalls += 1
+        const duration = Number(step.durationMs) || 0
+        if (duration > 0) {
+          toolItem.durationSum += duration
+          toolItem.durationSamples += 1
+        }
+      }
+    }
 
     const kind = String(row.kind || 'other')
     let kindItem = kindMap.get(kind)
@@ -219,6 +251,20 @@ export function buildAgentMetrics(logs, nowMs = Date.now(), windowDays = 7) {
     }))
     .sort((a, b) => b.count - a.count)
 
+  const byTool = Array.from(toolMap.values())
+    .map((item) => ({
+      tool: item.tool,
+      label: item.label,
+      calls: item.calls,
+      okCalls: item.okCalls,
+      failedCalls: item.calls - item.okCalls,
+      successRate: ratio(item.okCalls, item.calls),
+      cachedCalls: item.cachedCalls,
+      cacheHitRate: ratio(item.cachedCalls, item.calls),
+      avgDurationMs: avg(item.durationSum, item.durationSamples)
+    }))
+    .sort((a, b) => b.calls - a.calls || b.avgDurationMs - a.avgDurationMs)
+
   const trend = dayBuckets.map((bucket) => ({
     dateKey: bucket.dateKey,
     label: bucket.label,
@@ -256,6 +302,7 @@ export function buildAgentMetrics(logs, nowMs = Date.now(), windowDays = 7) {
     },
     trend,
     byKind,
-    byStatus
+    byStatus,
+    byTool
   }
 }

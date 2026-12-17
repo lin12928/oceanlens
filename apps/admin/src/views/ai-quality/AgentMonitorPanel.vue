@@ -228,6 +228,42 @@ defineExpose({ ensureLoaded, refresh })
       </section>
     </div>
 
+    <section class="card monitor-section">
+      <div class="monitor-section__head">
+        <h3>工具调用明细分布（近 7 日）</h3>
+        <span class="monitor-section__sub">按 tool 聚合 toolTrace · 成功率 / 缓存命中 / 平均耗时</span>
+      </div>
+      <el-table
+        :data="monitorMetrics.byTool"
+        v-loading="monitorLoading"
+        size="small"
+        stripe
+        empty-text="近 7 日暂无工具调用轨迹"
+      >
+        <el-table-column label="工具" min-width="220">
+          <template #default="{ row }">
+            <div class="tool-name">{{ row.label || row.tool }}</div>
+            <div class="tool-code mono-text">{{ row.tool }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="调用次数" width="96" align="right">
+          <template #default="{ row }">{{ formatCount(row.calls) }}</template>
+        </el-table-column>
+        <el-table-column label="成功率" width="150" align="right">
+          <template #default="{ row }">
+            <span>{{ row.successRate }}%</span>
+            <span class="tool-sub">（{{ row.okCalls }}/{{ row.calls }}）</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="缓存命中" width="110" align="right">
+          <template #default="{ row }">{{ formatCount(row.cachedCalls) }}</template>
+        </el-table-column>
+        <el-table-column label="平均耗时" width="120" align="right">
+          <template #default="{ row }">{{ formatMs(row.avgDurationMs) }}</template>
+        </el-table-column>
+      </el-table>
+    </section>
+
     <div class="monitor-grid monitor-grid--equal">
       <section class="card monitor-panel">
         <div class="monitor-section__head">
@@ -251,7 +287,7 @@ defineExpose({ ensureLoaded, refresh })
         <p class="monitor-hint">
           {{
             monitorSummary.toolFieldSeen
-              ? '已检测到调用日志中的工具调用字段，按记录汇总 toolTrace / toolCallCount。'
+              ? '已按调用日志中的 toolTrace / toolCallCount 汇总工具调用次数，并在上方按 tool 聚合明细分布。'
               : '当前 /api/admin/ai-logs 尚未返回 toolTrace / toolCallCount 字段，工具调用明细暂无法统计；接口补充该只读字段后本面板会自动汇总，无需再改前端。'
           }}
         </p>
@@ -298,6 +334,23 @@ defineExpose({ ensureLoaded, refresh })
 }
 
 .monitor-section__sub {
+  color: var(--ocean-muted);
+  font-size: 12px;
+}
+
+.tool-name {
+  color: var(--ocean-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.tool-code {
+  margin-top: 2px;
+  color: var(--ocean-muted);
+  font-size: 11px;
+}
+
+.tool-sub {
   color: var(--ocean-muted);
   font-size: 12px;
 }
