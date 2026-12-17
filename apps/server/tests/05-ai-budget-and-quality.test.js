@@ -142,3 +142,88 @@ test('管理端可查询质检记录、标差评、筛选并撤销标定', async
 	const cleared = await expectJson(await request('GET', '/api/admin/chat-logs?isBad=1', { token }), 200)
 	assert.deepEqual(cleared.list, [])
 })
+
+test('管理端问答质检支持 hasError / startDate / endDate 服务端全库组合筛选', async (t) => {
+	const { request, adminLogin } = await startServer(t)
+	const { token } = await adminLogin()
+	const { insertChatLog } = require('../repositories/chat-logs')
+
+	const day10 = new Date(2026, 11, 10, 10, 0, 0).getTime()
+	const day15 = new Date(2026, 11, 15, 14, 30, 0).getTime()
+	const day17 = new Date(2026, 11, 17, 9, 15, 0).getTime()
+
+	const okOld = insertChatLog({
+		reqId: 'req-filter-ok-10',
+		conversationId: 'conv-10',
+		question: '潮间带寄居蟹',
+		answer: '正常回答',
+		errorMsg: '',
+		createdAt: day10
+	})
+	const errMid = insertChatLog({
+		reqId: 'req-filter-err-15',
+		conversationId: 'conv-15',
+		question: '平潭潮汐预测',
+		answer: '',
+		errorMsg: 'upstream timeout 504',
+		isBad: true,
+		badReason: '超时无回答',
+		createdAt: day15
+	})
+	const okNew = insertChatLog({
+		reqId: 'req-filter-ok-17',
+		conversationId: 'conv-17',
+		question: '白海豚栖息地',
+		answer: '厦门湾与泉州湾',
+		errorMsg: '   ',
+		createdAt: day17
+	})
+
+	const onlyErrors = await expectJson(await request('GET', '/api/admin/chat-logs?hasError=1', { token }), 200)
+	assert.equal(onlyErrors.total, 1)
+	assert.deepEqual(onlyErrors.list.map((r) => r.id), [errMid.id])
+
+	const boolErrors = await expectJson(await request('GET', '/api/admin/chat-logs?hasError=true', { token }), 200)
+	assert.deepEqual(boolErrors.list.map((r) => r.id), [errMid.id])
+
+	const noErrors = await expectJson(await request('GET', '/api/admin/chat-logs?hasError=0', { token }), 200)
+	assert.equal(noErrors.total, 2)
+	assert.deepEqual(noErrors.list.map((r) => r.id), [okNew.id, okOld.id])
+
+	const rangeRes = await expectJson(
+		await request('GET', '/api/admin/chat-logs?startDate=2026-12-12&endDate=2026-12-16', { token }),
+		200
+	)
+	assert.equal(rangeRes.total, 1)
+	assert.deepEqual(rangeRes.list.map((r) => r.id), [errMid.id])
+
+	const comboRes = await expectJson(
+		await request(
+			'GET',
+			'/api/admin/chat-logs?hasError=1&isBad=1&startDate=2026-12-15&endDate=2026-12-15&keyword=req-filter-err-15',
+			{ token }
+		),
+		200
+	)
+	assert.equal(comboRes.total, 1)
+	assert.equal(comboRes.list[0].reqId, 'req-filter-err-15')
+})
+
+test('管理端问答质检拒绝非法 hasError、非法日期与倒置日期区间', async (t) => {
+	const { request, adminLogin } = await startServer(t)
+	const { token } = await adminLogin()
+
+	const cases = [
+		['/api/admin/chat-logs?hasError=invalid', 'hasError'],
+		['/api/admin/chat-logs?startDate=2026/12/17', 'startDate'],
+		['/api/admin/chat-logs?endDate=2026-02-30', 'endDate'],
+		['/api/admin/chat-logs?startDate=2026-12-17&endDate=2026-12-10', 'startDate']
+	]
+	for (const [path, expectedField] of cases) {
+		const res = await request('GET', path, { token })
+		assert.equal(res.status, 400)
+		const body = await res.json()
+		assert.equal(body.code, 400)
+		assert.equal(body.errors[0].field, expectedField)
+	}
+})

@@ -72,7 +72,17 @@ function insertChatLog(entry = {}) {
 	return getChatLogById(Number(info.lastInsertRowid))
 }
 
-function listChatLogs({ keyword = '', isBad = null, spotId = null, speciesId = null, page = 1, pageSize = 20 } = {}) {
+function listChatLogs({
+	keyword = '',
+	isBad = null,
+	hasError = null,
+	startMs = null,
+	endMs = null,
+	spotId = null,
+	speciesId = null,
+	page = 1,
+	pageSize = 20
+} = {}) {
 	const database = getDb()
 	const clauses = []
 	const params = []
@@ -80,6 +90,19 @@ function listChatLogs({ keyword = '', isBad = null, spotId = null, speciesId = n
 	if (isBad === 0 || isBad === 1) {
 		clauses.push('l.is_bad = ?')
 		params.push(isBad)
+	}
+	if (hasError === 1) {
+		clauses.push("TRIM(COALESCE(l.error_msg, '')) <> ''")
+	} else if (hasError === 0) {
+		clauses.push("TRIM(COALESCE(l.error_msg, '')) = ''")
+	}
+	if (Number.isFinite(startMs)) {
+		clauses.push('l.created_at >= ?')
+		params.push(Number(startMs))
+	}
+	if (Number.isFinite(endMs)) {
+		clauses.push('l.created_at <= ?')
+		params.push(Number(endMs))
 	}
 	if (spotId !== null && spotId !== undefined) {
 		clauses.push('l.spot_id = ?')
