@@ -17,7 +17,7 @@ const appTools = require('./app-tools')
 const MAX_TOOL_ROUNDS = 4
 const MAX_TOOLS_PER_ROUND = 3
 
-/** 暴露给原生 Function Calling 模型与管理端文档的 5 个标准工具契约 */
+/** 暴露给原生 Function Calling 模型与管理端文档的 7 个标准工具契约 */
 const TOOL_DEFINITIONS = Object.freeze([
 	{
 		type: 'function',
@@ -31,6 +31,39 @@ const TOOL_DEFINITIONS = Object.freeze([
 					localOnly: { type: 'boolean', description: '是否仅筛选福建近海本土物种' }
 				},
 				required: ['query']
+			}
+		}
+	},
+	{
+		type: 'function',
+		function: {
+			name: 'compare_species',
+			description: '从本地 300 物种图鉴并行查询两个海洋物种，按栖息带、体型、食性、IUCN 保护等级与接触安全等级生成科学对比，并返回两张 species_detail 图鉴直达卡片',
+			parameters: {
+				type: 'object',
+				properties: {
+					speciesA: { type: 'string', description: '第一个物种的中文名、俗称/别名或学名，例如：大白鲨、藤壶', minLength: 1, maxLength: 40 },
+					speciesB: { type: 'string', description: '第二个物种的中文名、俗称/别名或学名，例如：鲸鲨、牡蛎', minLength: 1, maxLength: 40 }
+				},
+				required: ['speciesA', 'speciesB'],
+				additionalProperties: false
+			}
+		}
+	},
+	{
+		type: 'function',
+		function: {
+			name: 'generate_tide_checklist',
+			description: '根据指定沿海地点或坐标的实时风力、气温、气象预警与潮汐状态，生成赶海防滑鞋/防晒防风/急救等分项装备清单、安全与保护物种禁捕红线，并附观察点打卡入口卡片',
+			parameters: {
+				type: 'object',
+				properties: {
+					place: { type: 'string', description: '沿海城市、海滩、观察点或地标名称，如：平潭、洛阳桥、厦门鼓浪屿', minLength: 1, maxLength: 40 },
+					lat: { type: 'number', description: '可选 WGS84/GCJ02 纬度（与 lng 成对提供）', minimum: -90, maximum: 90 },
+					lng: { type: 'number', description: '可选 WGS84/GCJ02 经度（与 lat 成对提供）', minimum: -180, maximum: 180 }
+				},
+				required: ['place'],
+				additionalProperties: false
 			}
 		}
 	},
@@ -96,6 +129,8 @@ const TOOL_DEFINITIONS = Object.freeze([
 
 const TOOL_LABELS = Object.freeze({
 	search_species_kb: '检索海洋图鉴与讲解词库',
+	compare_species: '双物种科学对比',
+	generate_tide_checklist: '生成赶海安全与装备清单',
 	get_coastal_weather_tide: '调取实时海况与海洋潮汐',
 	search_nearby_spots: '检索高德周边海岸地标',
 	web_search: '联网检索权威公开资料',
@@ -126,6 +161,48 @@ async function executeTool(toolName, rawArgs = {}, { geoContext = null, signal }
 				refs: res.refs || [],
 				sources: [],
 				actions: res.actions || []
+			}
+		}
+
+		if (toolName === 'compare_species') {
+			const res = await appTools.compareSpecies(args)
+			return {
+				ok: Boolean(res.ok),
+				cached: false,
+				degraded: Boolean(res.partial),
+				durationMs: Date.now() - startedAt,
+				summary: res.summary || '',
+				promptText: res.promptText || '',
+				refs: res.refs || [],
+				sources: [],
+				actions: res.actions || [],
+				comparison: res.comparison || null
+			}
+		}
+
+		if (toolName === 'generate_tide_checklist') {
+			const merged = Object.assign({}, args)
+			const hasOwnCoords = merged.lat !== undefined || merged.lng !== undefined
+			if (!merged.place && !hasOwnCoords && geoContext && Number.isFinite(Number(geoContext.lat)) && Number.isFinite(Number(geoContext.lng))) {
+				merged.lat = Number(geoContext.lat)
+				merged.lng = Number(geoContext.lng)
+				merged.datum = geoContext.datum || 'WGS84'
+				merged.place = String(geoContext.label || '').trim()
+				if (Number.isInteger(Number(geoContext.spotId)) && Number(geoContext.spotId) > 0) merged.spotId = Number(geoContext.spotId)
+			}
+			const res = await appTools.generateTideChecklist(merged)
+			return {
+				ok: Boolean(res.ok),
+				cached: Boolean(res.cached),
+				degraded: Boolean(res.degraded),
+				durationMs: Date.now() - startedAt,
+				summary: res.summary || '',
+				promptText: res.promptText || '',
+				refs: [],
+				sources: [],
+				actions: res.actions || [],
+				checklist: res.checklist || null,
+				riskLevel: res.riskLevel || null
 			}
 		}
 
@@ -276,6 +353,20 @@ function extractCleanSearchQuery(question) {
 		.slice(0, 64)
 }
 
+/** 从“去<某地>赶海要带什么”类问句里抽取地点短语（仅作地名候选，仍由本地/高德坐标解析校验）。 */
+function extractChecklistPlace(question) {
+	const q = String(question || '').replace(/\s+/g, '')
+	const patterns = [
+		/(?:去|到|在|前往|来)([\u4e00-\u9fa5]{1,12}?)(?:赶海|赶潮|下滩|拾贝|捡贝壳|挖蛤)/,
+		/(?:赶海|赶潮)(?:去|到|在)?([\u4e00-\u9fa5]{1,12}?)(?:要|需要|带|注意|穿|准备|安全|玩|怎么样)/
+	]
+	for (const pattern of patterns) {
+		const hit = q.match(pattern)
+		if (hit && hit[1] && hit[1].length >= 2) return hit[1]
+	}
+	return ''
+}
+
 /**
  * 智能工具意图规划器：零额外 LLM 往返延迟，根据本轮提问决定是否并行调取工具。
  * 故意克制：
@@ -286,12 +377,23 @@ function planIntentTools(userQuestion, { mentionedSpecies = [], geoContext = nul
 	const q = String(userQuestion || '').trim()
 	if (!q) return []
 
-	// 防幻觉守卫：明显虚构商业购票/订票请求不触发联网，交由原有边界守门直接拒答
-	if (/游乐园|海底隧道|门票多少钱|帮我订|买票|订票|学生票/.test(q)) {
+	// Q9/Q10 防幻觉：虚构商业票务与库外虚构物种一律零工具触发，交由边界守门规则直接拒答。
+	const looksLikeFictionalBait = /沙漠骆驼蟹|蓝光飞鱼|外星|火星鱼/.test(q)
+	if (/游乐园|海底隧道|门票多少钱|帮我订|买票|订票|学生票/.test(q) || looksLikeFictionalBait) {
 		return []
 	}
 
 	const plan = []
+
+	// 0. 双物种对比：仅当对比句式成立且至少一个名称真实命中本地图鉴时规划；缺失方由工具内部优雅降级。
+	const comparePair = appTools.extractComparisonPair(q)
+	if (comparePair && (comparePair.matchedA || comparePair.matchedB)) {
+		plan.push({
+			tool: 'compare_species',
+			args: { speciesA: comparePair.speciesA, speciesB: comparePair.speciesB },
+			argsSummary: `${comparePair.matchedA ? comparePair.matchedA.name : comparePair.speciesA} vs ${comparePair.matchedB ? comparePair.matchedB.name : comparePair.speciesB}`
+		})
+	}
 
 	// 1. 用户直接粘贴了 https:// 网页链接 → 触发防 SSRF 网页正文读取
 	const urlMatch = q.match(/https:\/\/[^\s"'<>）)]+/i)
@@ -306,7 +408,36 @@ function planIntentTools(userQuestion, { mentionedSpecies = [], geoContext = nul
 	// 2. 提到具体沿海城市/地标且问天气/潮汐/赶海/风力/海况 → 实时调取该地高德 + 和风潮汐
 	const mentionedPlace = appTools.QUICK_COASTAL_PLACES.find((p) => p.kw.some((k) => q.includes(k)))
 	const asksSeaWeather = /天气|潮汐|退潮|涨潮|干潮|满潮|赶海|海况|风力|气温|适合去|几点去|路线/.test(q)
-	if (mentionedPlace && asksSeaWeather) {
+	const asksTideChecklist = /赶海|赶潮|下滩|挖蛤|拾贝|捡贝壳/.test(q) && /带什么|带啥|要带|装备|清单|准备什么|准备啥|注意事项|注意什么|注意哪些|安全|穿什么|穿啥|防护/.test(q)
+	if (asksTideChecklist) {
+		let checklistArgs = null
+		if (mentionedPlace) {
+			checklistArgs = {
+				place: mentionedPlace.name,
+				lat: mentionedPlace.lat,
+				lng: mentionedPlace.lng,
+				datum: 'WGS84',
+				spotId: mentionedPlace.spotId || null
+			}
+		} else if (geoContext && Number.isFinite(Number(geoContext.lat)) && Number.isFinite(Number(geoContext.lng))) {
+			checklistArgs = {
+				place: String(geoContext.label || '').trim(),
+				lat: Number(geoContext.lat),
+				lng: Number(geoContext.lng),
+				datum: geoContext.datum || 'WGS84'
+			}
+		} else {
+			const place = extractChecklistPlace(q)
+			if (place) checklistArgs = { place }
+		}
+		if (checklistArgs) {
+			plan.push({
+				tool: 'generate_tide_checklist',
+				args: checklistArgs,
+				argsSummary: checklistArgs.place || '当前定位'
+			})
+		}
+	} else if (mentionedPlace && asksSeaWeather) {
 		plan.push({
 			tool: 'get_coastal_weather_tide',
 			args: {
@@ -345,7 +476,6 @@ function planIntentTools(userQuestion, { mentionedSpecies = [], geoContext = nul
 	// 4. 明确要求联网搜索 / 查维基百科 / 查最新海洋资讯 / 查学名国际档案 / 或本地库未命中的严肃海洋科普提问
 	const explicitWeb = /联网|网上搜|网上查|搜索|查一下最新|维基|百科链接|外部网页|来源链接|gbif|赤潮|台风|最新新闻|最新动态/i.test(q)
 	const looksLikeRealMarineQuestion = /海洋|鲸|鲨|海豚|海龟|珊瑚|水母|海星|潮汐|蓝眼泪|红树林|滩涂|鱼|蟹|虾|贝|螺|藻|海鸟|湿地|保护区|平潭|泉州|厦门|霞浦|东山|青岛|三亚/.test(q)
-	const looksLikeFictionalBait = /沙漠骆驼蟹|蓝光飞鱼|外星|火星鱼/.test(q)
 	if (explicitWeb && !looksLikeFictionalBait) {
 		const cleanQ = extractCleanSearchQuery(q)
 		if (cleanQ.length >= 2) {
@@ -571,6 +701,7 @@ module.exports = {
 	TOOL_LABELS,
 	AGENT_TOOL_SYSTEM_GUARD,
 	executeTool,
+	extractChecklistPlace,
 	planIntentTools,
 	runAgentPreflight,
 	runNativeToolLoop
