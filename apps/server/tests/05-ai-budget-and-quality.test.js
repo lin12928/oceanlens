@@ -227,3 +227,38 @@ test('管理端问答质检拒绝非法 hasError、非法日期与倒置日期�
 		assert.equal(body.errors[0].field, expectedField)
 	}
 })
+
+test('管理端 /api/admin/ai-logs/export 导出包含工具调用次数、调用工具与防公式注入保护', async (t) => {
+	const { request, adminLogin } = await startServer(t)
+	const { token } = await adminLogin()
+	const aiLogsRepo = require('../repositories/ai-logs')
+
+	aiLogsRepo.insertAiCallLog({
+		kind: 'chat_http',
+		provider: 'qa-local',
+		requestedModel: 'deepseek-v4.1-flash',
+		model: 'deepseek-v4.1-flash',
+		status: 'ok',
+		latencyMs: 320,
+		firstTokenMs: 110,
+		totalTokens: 256,
+		ragHits: 2,
+		toolTrace: [
+			{ tool: 'compare_species', label: '双物种科学对比', ok: true, durationMs: 8 },
+			{ tool: 'get_coastal_context', label: '海岸海况潮汐', ok: true, cached: true, durationMs: 3 }
+		],
+		summary: '=HYPERLINK("http://evil.invalid","click")'
+	})
+
+	const res = await request('GET', '/api/admin/ai-logs/export?kind=chat_http', { token })
+	assert.equal(res.status, 200)
+	assert.match(res.headers.get('content-type') || '', /^text\/csv\b/i)
+	const bytes = Buffer.from(await res.arrayBuffer())
+	assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'AI 遥测 CSV 应带 UTF-8 BOM')
+	const text = bytes.subarray(3).toString('utf8').trimEnd()
+	const [header, ...rows] = text.split(/\r?\n/)
+	assert.match(header, /工具调用次数,调用工具/)
+	assert.equal(rows.length, 1)
+	assert.ok(rows[0].includes(',2,"compare_species, get_coastal_context",'), '应包含真实工具调用次数与工具列表')
+	assert.ok(rows[0].includes(`"'=HYPERLINK`), '危险公式摘要应前置单引号转义')
+})

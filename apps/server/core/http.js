@@ -90,9 +90,9 @@ function applyCors(req, res) {
 		res.setHeader('Access-Control-Allow-Origin', origin)
 		appendVary(res, 'Origin')
 	}
-	res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Device-Id, X-Request-Id')
+	res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Device-Id, X-Request-Id, If-None-Match')
 	res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS')
-	res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, Content-Disposition')
+	res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, Content-Disposition, ETag')
 	res.setHeader('Access-Control-Max-Age', '86400')
 }
 
@@ -122,12 +122,91 @@ function sendJSON(res, status, payload) {
 	res.end(body)
 }
 
+function matchesIfNoneMatch(req, etag) {
+	const raw = String((req && req.headers && req.headers['if-none-match']) || '').trim()
+	if (!raw || !etag) return false
+	return raw.split(',').some((item) => {
+		const token = item.trim()
+		return token === '*' || token === etag || token.replace(/^W\//, '') === etag.replace(/^W\//, '')
+	})
+}
+
 function sendOk(res, data) {
 	sendJSON(res, 200, {
 		code: CODES.OK,
 		message: 'ok',
 		data: data === undefined ? null : data
 	})
+}
+
+/**
+ * 面向公开只读目录接口（首页/瀑布流/群系）的条件缓存出口：
+ * - 返回弱 ETag 与短周期 Cache-Control，客户端带 If-None-Match 命中时直返 304 零响应体；
+ * - 完整保留 X-Request-Id 与安全响应头三件套，不改动私密/鉴权接口的 no-store 策略。
+ */
+function sendOkCached(req, res, dataOrFactory, options = {}) {
+	if (res.writableEnded) return
+	const cacheControl = options.cacheControl || 'public, max-age=30, must-revalidate'
+	const reqId = res.requestId || res.getHeader('X-Request-Id')
+	let etag = options.etag || ''
+
+	if (etag && matchesIfNoneMatch(req, etag)) {
+		const headers = {
+			ETag: etag,
+			'Cache-Control': cacheControl,
+			'X-Content-Type-Options': SECURITY_HEADERS['X-Content-Type-Options'],
+			'X-Frame-Options': SECURITY_HEADERS['X-Frame-Options'],
+			'Referrer-Policy': SECURITY_HEADERS['Referrer-Policy']
+		}
+		if (reqId) headers['X-Request-Id'] = String(reqId)
+		appendVary(res, 'Accept-Encoding')
+		res.writeHead(304, headers)
+		res.end()
+		return
+	}
+
+	const data = typeof dataOrFactory === 'function' ? dataOrFactory() : dataOrFactory
+	const raw = JSON.stringify({
+		code: CODES.OK,
+		message: 'ok',
+		data: data === undefined ? null : data
+	})
+	if (!etag) {
+		etag = 'W/"' + crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16) + '"'
+		if (matchesIfNoneMatch(req, etag)) {
+			const headers = {
+				ETag: etag,
+				'Cache-Control': cacheControl,
+				'X-Content-Type-Options': SECURITY_HEADERS['X-Content-Type-Options'],
+				'X-Frame-Options': SECURITY_HEADERS['X-Frame-Options'],
+				'Referrer-Policy': SECURITY_HEADERS['Referrer-Policy']
+			}
+			if (reqId) headers['X-Request-Id'] = String(reqId)
+			appendVary(res, 'Accept-Encoding')
+			res.writeHead(304, headers)
+			res.end()
+			return
+		}
+	}
+
+	let body = Buffer.from(raw, 'utf8')
+	const headers = {
+		'Content-Type': 'application/json; charset=utf-8',
+		'Cache-Control': cacheControl,
+		ETag: etag,
+		'X-Content-Type-Options': SECURITY_HEADERS['X-Content-Type-Options'],
+		'X-Frame-Options': SECURITY_HEADERS['X-Frame-Options'],
+		'Referrer-Policy': SECURITY_HEADERS['Referrer-Policy']
+	}
+	if (reqId) headers['X-Request-Id'] = String(reqId)
+	if (body.length > GZIP_MIN_BYTES && acceptsGzip(res)) {
+		body = zlib.gzipSync(body)
+		headers['Content-Encoding'] = 'gzip'
+		appendVary(res, 'Accept-Encoding')
+	}
+	headers['Content-Length'] = body.length
+	res.writeHead(200, headers)
+	res.end(body)
 }
 
 function sendError(res, error) {
@@ -240,6 +319,7 @@ module.exports = {
 	attachRequestContext,
 	sendJSON,
 	sendOk,
+	sendOkCached,
 	sendError,
 	sendOptions,
 	clientIp,
