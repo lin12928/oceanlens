@@ -104,34 +104,47 @@ function isRecentDays(days) {
   return chatQuery.startDate === todayText(-(days - 1)) && chatQuery.endDate === todayText(0)
 }
 
-/* 高频差评原因 / 异常模型快捷摘要（基于当前页筛选结果聚合，点击可继续筛选） */
+/* 高频差评原因 / 异常模型快捷摘要（保留当前页统计；有值条目用关键词搜索，空值分组仅展示） */
 const chatSummary = computed(() => {
   const rows = Array.isArray(chatList.value) ? chatList.value : []
   const badReasonMap = new Map()
   const errorModelMap = new Map()
   let badCount = 0
   let errorCount = 0
+  const addGroup = (map, rawValue, emptyLabel) => {
+    const value = String(rawValue || '').trim()
+    const isEmpty = value === ''
+    const mapKey = isEmpty ? `__empty__:${emptyLabel}` : `value:${value}`
+    const existing = map.get(mapKey)
+    if (existing) {
+      existing.count += 1
+      return
+    }
+    map.set(mapKey, {
+      label: isEmpty ? emptyLabel : value,
+      value,
+      isEmpty,
+      count: 1
+    })
+  }
   for (const row of rows) {
     if (!row) continue
     if (row.isBad) {
       badCount += 1
-      const reason = String(row.badReason || '').trim() || '未填写原因'
-      badReasonMap.set(reason, (badReasonMap.get(reason) || 0) + 1)
+      addGroup(badReasonMap, row.badReason, '未填写原因')
     }
     if (String(row.errorMsg || '').trim()) {
       errorCount += 1
-      const model = String(row.model || '').trim() || '未知模型'
-      errorModelMap.set(model, (errorModelMap.get(model) || 0) + 1)
+      addGroup(errorModelMap, row.model, '未知模型')
     }
   }
   const toTop = (map, total) =>
-    Array.from(map.entries())
-      .map(([label, count]) => ({
-        label,
-        count,
-        percent: total ? Math.round((count / total) * 100) : 0
+    Array.from(map.values())
+      .map((item) => ({
+        ...item,
+        percent: total ? Math.round((item.count / total) * 100) : 0
       }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      .sort((a, b) => b.count - a.count || Number(a.isEmpty) - Number(b.isEmpty) || a.label.localeCompare(b.label))
       .slice(0, 5)
   return {
     total: rows.length,
@@ -143,16 +156,18 @@ const chatSummary = computed(() => {
 })
 
 function filterByBadReason(item) {
+  if (!item || item.isEmpty) return
   chatQuery.isBad = 1
   chatQuery.hasError = false
-  chatQuery.keyword = item.label === '未填写原因' ? '' : item.label
+  chatQuery.keyword = item.value
   searchChatLogs()
 }
 
 function filterByErrorModel(item) {
+  if (!item || item.isEmpty) return
   chatQuery.hasError = true
   chatQuery.isBad = ''
-  chatQuery.keyword = item.label === '未知模型' ? '' : item.label
+  chatQuery.keyword = item.value
   searchChatLogs()
 }
 
@@ -443,21 +458,34 @@ onMounted(() => {
             </div>
             <div v-if="chatSummary.badReasons.length === 0" class="summary-empty">当前页暂无差评原因样本</div>
             <div v-else class="summary-list">
-              <button
+              <template
                 v-for="item in chatSummary.badReasons"
-                :key="`reason-${item.label}`"
-                type="button"
-                class="summary-row"
-                title="点击按该差评原因筛选"
-                @click="filterByBadReason(item)"
+                :key="`reason-${item.isEmpty ? 'empty' : 'value'}-${item.label}`"
               >
-                <span class="summary-label" :title="item.label">{{ item.label }}</span>
-                <span class="summary-bar">
-                  <el-progress :percentage="item.percent" :stroke-width="6" :show-text="false" color="#dc2626" />
-                </span>
-                <span class="summary-count">{{ item.count }} 条 · {{ item.percent }}%</span>
-              </button>
+                <button
+                  v-if="!item.isEmpty"
+                  type="button"
+                  class="summary-row"
+                  :title="`用此关键词搜索：${item.label}`"
+                  :aria-label="`用此关键词搜索 ${item.label}`"
+                  @click="filterByBadReason(item)"
+                >
+                  <span class="summary-label">{{ item.label }}</span>
+                  <span class="summary-bar">
+                    <el-progress :percentage="item.percent" :stroke-width="6" :show-text="false" color="#dc2626" />
+                  </span>
+                  <span class="summary-count">{{ item.count }} 条 · {{ item.percent }}%</span>
+                </button>
+                <div v-else class="summary-row summary-row--static" aria-disabled="true">
+                  <span class="summary-label">{{ item.label }}</span>
+                  <span class="summary-bar">
+                    <el-progress :percentage="item.percent" :stroke-width="6" :show-text="false" color="#dc2626" />
+                  </span>
+                  <span class="summary-count">{{ item.count }} 条 · {{ item.percent }}%</span>
+                </div>
+              </template>
             </div>
+            <p class="summary-note">点击有值条目将用此关键词搜索并保留“有差评”条件；空值分组仅统计</p>
           </section>
           <section class="card summary-card">
             <div class="summary-card__head">
@@ -466,21 +494,34 @@ onMounted(() => {
             </div>
             <div v-if="chatSummary.errorModels.length === 0" class="summary-empty">当前页暂无异常模型样本</div>
             <div v-else class="summary-list">
-              <button
+              <template
                 v-for="item in chatSummary.errorModels"
-                :key="`model-${item.label}`"
-                type="button"
-                class="summary-row"
-                title="点击按该模型且有报错筛选"
-                @click="filterByErrorModel(item)"
+                :key="`model-${item.isEmpty ? 'empty' : 'value'}-${item.label}`"
               >
-                <span class="summary-label" :title="item.label">{{ item.label }}</span>
-                <span class="summary-bar">
-                  <el-progress :percentage="item.percent" :stroke-width="6" :show-text="false" color="#f59e0b" />
-                </span>
-                <span class="summary-count">{{ item.count }} 条 · {{ item.percent }}%</span>
-              </button>
+                <button
+                  v-if="!item.isEmpty"
+                  type="button"
+                  class="summary-row"
+                  :title="`用此关键词搜索：${item.label}`"
+                  :aria-label="`用此关键词搜索 ${item.label}`"
+                  @click="filterByErrorModel(item)"
+                >
+                  <span class="summary-label">{{ item.label }}</span>
+                  <span class="summary-bar">
+                    <el-progress :percentage="item.percent" :stroke-width="6" :show-text="false" color="#f59e0b" />
+                  </span>
+                  <span class="summary-count">{{ item.count }} 条 · {{ item.percent }}%</span>
+                </button>
+                <div v-else class="summary-row summary-row--static" aria-disabled="true">
+                  <span class="summary-label">{{ item.label }}</span>
+                  <span class="summary-bar">
+                    <el-progress :percentage="item.percent" :stroke-width="6" :show-text="false" color="#f59e0b" />
+                  </span>
+                  <span class="summary-count">{{ item.count }} 条 · {{ item.percent }}%</span>
+                </div>
+              </template>
             </div>
+            <p class="summary-note">点击有值条目将用此关键词搜索并保留“有报错”条件；空值分组仅统计</p>
           </section>
         </div>
 
@@ -997,6 +1038,27 @@ onMounted(() => {
 .summary-row:hover {
   background: #f8fbfe;
   border-color: var(--ocean-border-soft);
+}
+
+.summary-row:focus-visible {
+  outline: 2px solid var(--ocean-cyan);
+  outline-offset: 1px;
+}
+
+.summary-row--static {
+  cursor: default;
+}
+
+.summary-row--static:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+.summary-note {
+  margin: 10px 0 0;
+  color: var(--ocean-muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .summary-label {
